@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.geckowebview.externalhost'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.geckowebview.externalhost'
+        minSdk 33
+        targetSdk 33
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir(rootProject.file('probe-support/src/main/java'))
+}
+

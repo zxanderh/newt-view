@@ -1,0 +1,221 @@
+package dev.geckowebview.frameworkhost;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.webkit.CookieManager;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.view.ViewGroup;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Stock framework observations; values are recorded before defining candidate assertions. */
+public final class ProviderCookiePolicyInstrumentation extends Instrumentation {
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final JSONObject observations = new JSONObject(), checks = new JSONObject();
+    private final JSONArray callbacks = new JSONArray();
+    private final AtomicReference<CountDownLatch> page = new AtomicReference<>();
+    private volatile String expectedPage;
+    private String base, httpsBase, expectedProvider, token, cookieName, phase = "startup";
+    private long deadline;
+    private HostActivity activity;
+    private WebView view, secondView;
+    private CookieManager manager;
+    private Boolean originalAccept;
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args); base = args.getString("baseUrl"); httpsBase = args.getString("httpsBaseUrl"); expectedProvider = args.getString("expectedProvider"); start();
+    }
+    private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
+    private void require(boolean value, String message) { if (!value) throw new AssertionError(message); }
+    private void ui(Runnable action) throws Exception {
+        CountDownLatch done = new CountDownLatch(1); AtomicReference<Throwable> error = new AtomicReference<>();
+        ui.post(() -> { try { action.run(); } catch (Throwable t) { error.set(t); } finally { done.countDown(); } });
+        require(done.await(remaining(8000), TimeUnit.MILLISECONDS), "UI timeout: " + phase);
+        if (error.get() != null) throw new RuntimeException(error.get());
+    }
+    private String path(String path) { return base + path + "?token=" + token; }
+    private JSONObject set(String label, String value) throws Exception { return setFor(base + "/", label, value); }
+    private JSONObject setFor(String target, String label, String value) throws Exception {
+        CountDownLatch done = new CountDownLatch(1); AtomicInteger count = new AtomicInteger();
+        AtomicReference<Boolean> returned = new AtomicReference<>(); AtomicReference<String> thread = new AtomicReference<>();
+        AtomicReference<Boolean> onCreator = new AtomicReference<>();
+        ui(() -> manager.setCookie(target, value, accepted -> {
+            returned.set(accepted); thread.set(Thread.currentThread().getName());
+            onCreator.set(Looper.myLooper() == Looper.getMainLooper()); count.incrementAndGet(); done.countDown();
+        }));
+        require(done.await(remaining(7000), TimeUnit.MILLISECONDS), "setCookie callback timeout: " + label);
+        JSONObject item = new JSONObject().put("name", label).put("result", returned.get() == null ? JSONObject.NULL : returned.get())
+            .put("thread", thread.get() == null ? JSONObject.NULL : thread.get()).put("creatorLooper", onCreator.get())
+            .put("callbackCount", count.get());
+        synchronized (callbacks) { callbacks.put(item); }
+        return item;
+    }
+    private String nativeGet() throws Exception {
+        AtomicReference<String> value = new AtomicReference<>(); ui(() -> value.set(manager.getCookie(base + "/"))); return value.get();
+    }
+    private String evaluate(String script) throws Exception { return evaluate(view, script); }
+    private String evaluate(WebView target, String script) throws Exception {
+        CountDownLatch done = new CountDownLatch(1); AtomicReference<String> value = new AtomicReference<>();
+        ui(() -> target.evaluateJavascript(script, result -> { value.set(result); done.countDown(); }));
+        require(done.await(remaining(5000), TimeUnit.MILLISECONDS), "JavaScript timeout: " + phase); return value.get();
+    }
+    private JSONObject poll(String expression) throws Exception { return poll(view, expression); }
+    private JSONObject poll(WebView target, String expression) throws Exception {
+        long until = SystemClock.elapsedRealtime() + 10000;
+        while (remaining(1) > 0 && SystemClock.elapsedRealtime() < until) {
+            String raw = evaluate(target, "JSON.stringify(" + expression + ")");
+            JSONObject value = new JSONObject(new JSONArray("[" + raw + "]").getString(0));
+            if (value.optBoolean("done")) return value;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Timed out waiting for " + expression);
+    }
+    private JSONObject live(String label) throws Exception {
+        String name = cookieName + "_" + label;
+        evaluate("window.cookiePolicy={done:false};(()=>{let before=document.cookie;document.cookie="
+            + JSONObject.quote(name + "=written; Path=/; SameSite=Lax") + ";let after=document.cookie;fetch("
+            + JSONObject.quote(path("/cookie-echo")) + ",{cache:'no-store'}).then(r=>r.json()).then(v=>window.cookiePolicy={done:true,before,after,network:v.cookie})"
+            + ".catch(e=>window.cookiePolicy={done:true,error:String(e),before,after})})();true");
+        JSONObject result = poll("window.cookiePolicy");
+        result.put("nativeGet", nativeGet() == null ? JSONObject.NULL : nativeGet());
+        return result;
+    }
+    private JSONObject thirdParty(WebView target, String label) throws Exception {
+        CountDownLatch loaded = new CountDownLatch(1);
+        String targetUrl = base + "/cookie-policy-top?token=" + token + "&view=" + label;
+        ui(() -> {
+            target.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView source, String current) {
+                    if (source == target && targetUrl.equals(current)) loaded.countDown();
+                }
+            });
+            target.loadUrl(targetUrl);
+        });
+        require(loaded.await(remaining(10000), TimeUnit.MILLISECONDS), "Third-party top page timeout: " + label);
+        return poll(target, "window.thirdPartyResult||{done:false}");
+    }
+    @Override public void onStart() {
+        Bundle out = new Bundle(); JSONObject result = new JSONObject(); boolean passed = false;
+        deadline = SystemClock.elapsedRealtime() + 70000;
+        try {
+            require(base != null && httpsBase != null && httpsBase.matches("https://localhost:[0-9]{1,5}") && expectedProvider != null, "baseUrl, local HTTPS fixture and expectedProvider required");
+            require(WebView.getCurrentWebViewPackage() != null && expectedProvider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
+            base = base.replaceAll("/+$", ""); token = UUID.randomUUID().toString().replace("-", ""); cookieName = "p" + token;
+            phase = "manager-before-view";
+            ui(() -> { manager = CookieManager.getInstance(); originalAccept = manager.acceptCookie(); manager.setAcceptCookie(true); });
+            observations.put("managerBeforeView", true).put("originalAccept", originalAccept);
+            phase = "set-callbacks";
+            observations.put("valid", set("valid", cookieName + "=one; Path=/"));
+            observations.put("idempotent", set("idempotent", cookieName + "=one; Path=/"));
+            observations.put("invalidDomain", set("invalidDomain", cookieName + "_invalid=x; Domain=invalid.invalid; Path=/"));
+            observations.put("deleteMissing", set("deleteMissing", cookieName + "_missing=x; Max-Age=0; Path=/"));
+            observations.put("deleteExisting", set("deleteExisting", cookieName + "=; Max-Age=0; Path=/"));
+            observations.put("httpOnlySet", set("httpOnlySet", cookieName + "_http=secret; HttpOnly; Path=/"));
+            observations.put("nativeBeforeView", nativeGet() == null ? JSONObject.NULL : nativeGet());
+            checks.put("setCallbacksRecorded", "passed");
+            phase = "view";
+            activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            view = activity.webView;
+            CountDownLatch loaded = new CountDownLatch(1); page.set(loaded); expectedPage = path("/cookie-probe");
+            ui(() -> { view.getSettings().setJavaScriptEnabled(true); view.setWebViewClient(new WebViewClient() {
+                @Override public void onPageFinished(WebView source, String url) { CountDownLatch latch = page.get(); if (source == view && url != null && url.equals(expectedPage) && latch != null) latch.countDown(); }
+            }); view.loadUrl(expectedPage); });
+            require(loaded.await(remaining(12000), TimeUnit.MILLISECONDS), "cookie fixture load timed out");
+            phase = "global-enabled";
+            observations.put("enabled", live("enabled"));
+            phase = "global-disabled";
+            ui(() -> manager.setAcceptCookie(false));
+            observations.put("disabled", live("disabled"));
+            phase = "global-disabled-manager-set";
+            observations.put("disabledManagerSet", set("disabledManagerSet", cookieName + "_manager_disabled=manager; Path=/"));
+            String disabledManagerNative = nativeGet();
+            observations.put("disabledManagerNative", disabledManagerNative == null ? JSONObject.NULL : disabledManagerNative);
+            phase = "global-disabled-new-document";
+            CountDownLatch disabledReload = new CountDownLatch(1);
+            page.set(disabledReload); expectedPage = path("/cookie-probe");
+            ui(() -> view.loadUrl(expectedPage));
+            require(disabledReload.await(remaining(12000), TimeUnit.MILLISECONDS), "disabled cookie fixture reload timed out");
+            observations.put("disabledNewDocument", live("disabled_new"));
+            phase = "global-reenabled";
+            ui(() -> manager.setAcceptCookie(true));
+            observations.put("reenabled", live("reenabled"));
+            checks.put("livePolicyRecorded", "passed");
+            phase = "third-party-seed";
+            String localhost = httpsBase;
+            String thirdSeed = cookieName + "_third_seed";
+            JSONObject seed = setFor(localhost + "/", "thirdPartySeed", thirdSeed + "=seed; Path=/; SameSite=None; Secure");
+            AtomicReference<String> seedGet = new AtomicReference<>();
+            ui(() -> seedGet.set(manager.getCookie(localhost + "/")));
+            observations.put("thirdPartySeed", seed).put("thirdPartySeedNative", seedGet.get() == null ? JSONObject.NULL : seedGet.get());
+            require(Boolean.TRUE.equals(seed.opt("result")) && seedGet.get() != null && seedGet.get().contains(thirdSeed + "=seed"), "HTTPS Secure third-party seed unavailable; policy result inconclusive");
+            ui(() -> {
+                secondView = new WebView(activity);
+                activity.addContentView(secondView, new ViewGroup.LayoutParams(1, 1));
+                secondView.getSettings().setJavaScriptEnabled(true);
+                manager.setAcceptThirdPartyCookies(view, true);
+                manager.setAcceptThirdPartyCookies(secondView, false);
+            });
+            AtomicReference<Boolean> allowSetting = new AtomicReference<>(), blockSetting = new AtomicReference<>();
+            ui(() -> { allowSetting.set(manager.acceptThirdPartyCookies(view)); blockSetting.set(manager.acceptThirdPartyCookies(secondView)); });
+            observations.put("thirdPartyAllowSetting", allowSetting.get()).put("thirdPartyBlockSetting", blockSetting.get());
+            phase = "third-party-allow";
+            JSONObject allowed = thirdParty(view, "allow");
+            observations.put("thirdPartyAllowed", allowed);
+            require(allowed.isNull("error") && allowed.optString("before").contains(thirdSeed + "=seed")
+                && allowed.optString("network").contains(thirdSeed + "=seed"), "Allowed third-party positive control unavailable: " + allowed);
+            phase = "third-party-live-block";
+            ui(() -> manager.setAcceptThirdPartyCookies(view, false));
+            evaluate(view, "window.cookiePolicyProbe('blockedLive');true");
+            JSONObject blockedLive = poll(view, "window.thirdPartyResult||{done:false}");
+            require("blockedLive".equals(blockedLive.optString("step")) && blockedLive.isNull("error"), "Live blocked frame probe failed: " + blockedLive);
+            observations.put("thirdPartyBlockedLive", blockedLive);
+            phase = "third-party-live-reenable";
+            ui(() -> manager.setAcceptThirdPartyCookies(view, true));
+            evaluate(view, "window.cookiePolicyProbe('reenabledLive');true");
+            JSONObject reenabledLive = poll(view, "window.thirdPartyResult||{done:false}");
+            require("reenabledLive".equals(reenabledLive.optString("step")) && reenabledLive.isNull("error"), "Live reenabled frame probe failed: " + reenabledLive);
+            observations.put("thirdPartyReenabledLive", reenabledLive);
+            phase = "third-party-block";
+            JSONObject blocked = thirdParty(secondView, "block");
+            observations.put("thirdPartyBlocked", blocked);
+            require(blocked.isNull("error"), "Blocked view frame/echo unavailable: " + blocked);
+            checks.put("thirdPartyPolicyRecorded", "passed");
+            passed = true;
+        } catch (Throwable error) {
+            try { result.put("error", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { }
+        } finally {
+            try {
+                if (manager != null && cookieName != null) {
+                    ui(() -> {
+                        manager.setAcceptCookie(true);
+                        for (String suffix : new String[] {"", "_http", "_enabled", "_disabled", "_disabled_new", "_manager_disabled", "_reenabled", "_invalid", "_missing"})
+                            manager.setCookie(base + "/", cookieName + suffix + "=; Max-Age=0; Path=/");
+                        String localhost = httpsBase;
+                        for (String suffix : new String[] {"_third_seed", "_js_allow", "_js_block", "_set_allow", "_set_block",
+                                "_js_allow_initial", "_js_allow_blockedLive", "_js_allow_reenabledLive", "_js_block_initial"})
+                            manager.setCookie(localhost + "/", cookieName + suffix + "=; Max-Age=0; Path=/; SameSite=None; Secure");
+                        manager.flush();
+                        if (originalAccept != null) manager.setAcceptCookie(originalAccept);
+                    });
+                }
+            } catch (Throwable error) { passed = false; try { result.put("cleanupError", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { } }
+            if (activity != null) try { ui(() -> { if (secondView != null) { if (secondView.getParent() instanceof ViewGroup) ((ViewGroup) secondView.getParent()).removeView(secondView); secondView.destroy(); } activity.finish(); }); } catch (Throwable ignored) { }
+            try {
+                synchronized (callbacks) { result.put("callbacks", callbacks); }
+                result.put("status", passed ? "passed" : "failed").put("phase", phase).put("token", token)
+                    .put("cookieName", cookieName).put("observations", observations).put("checks", checks);
+            } catch (Exception ignored) { }
+            out.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, out);
+        }
+    }
+}

@@ -1,0 +1,38 @@
+plugins {
+    id 'com.android.library' version '9.5.0'
+}
+
+android {
+    namespace 'dev.geckowebview.platformapi.probe'
+    compileSdk 33
+    buildToolsVersion '36.0.0'
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    sourceSets {
+        main.java.srcDir('../compile-probe')
+    }
+}
+
+dependencies {
+    compileOnly files('../build/generated/webview-provider-api33.jar')
+}
+
+def sdkRoot = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT')
+if (!sdkRoot) {
+    def sdkProperties = new Properties()
+    rootProject.file('../../local.properties').withInputStream { sdkProperties.load(it) }
+    sdkRoot = sdkProperties.getProperty('sdk.dir')
+}
+def androidApiJar = file("${sdkRoot}/platforms/android-33/android.jar")
+def webViewApiStubs = file('../build/generated/webview-provider-api33.jar')
+
+tasks.withType(JavaCompile).configureEach {
+    // AGP configures this after initial task configuration. Override immediately
+    // before javac; source/target 8 permits an explicit bootclasspath on JDK 21.
+    doFirst {
+        options.bootstrapClasspath = files(webViewApiStubs, androidApiJar,
+            file("${sdkRoot}/build-tools/36.0.0/core-lambda-stubs.jar"))
+    }
+}

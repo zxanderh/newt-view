@@ -1,0 +1,132 @@
+ACTIVITY MANAGER SERVICES (dumpsys activity services)
+  User 0 active services:
+  * ServiceRecord{dc83765 u0 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b}
+    intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b}
+    packageName=dev.geckowebview.externalhostb
+    processName=dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b
+    baseDir=/data/app/~~ZQvqF-XFeFSoXJSkvERyYQ==/dev.geckowebview.engineprobe-VYGMLYTxu3WchP3b33OYAA==/base.apk
+    dataDir=/data/user/0/dev.geckowebview.engineprobe
+    app=ProcessRecord{29382e2 15938:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b/u0a23i13}
+    isolationHostProc=ProcessRecord{29382e2 15938:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b/u0a23i13}
+    allowWhileInUsePermissionInFgs=true
+    recentCallingPackage=dev.geckowebview.externalhostb
+    recentCallingUid=10023
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=0
+    infoAllowStartForeground=[callingPackage: dev.geckowebview.externalhostb; callingUid: 10023; uidState: TOP ; intent: Intent { cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:33; callerTargetSdkVersion:33; startForegroundCount:0; bindFromPackage:null]
+    createTime=-3s199ms startingBgTimeout=--
+    lastActivity=-3s92ms restartTime=-3s157ms createdFromFg=true
+    Bindings:
+    * IntentBindRecord{944c851 CREATE}:
+      intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b}
+      binder=android.os.BinderProxy@6f828b6
+      requested=true received=true hasBound=true doRebind=false
+      * Client AppBindRecord{6d4f9b7 ProcessRecord{afa030e 15790:dev.geckowebview.externalhostb/u0a23}}
+        Per-process Connections:
+          ConnectionRecord{5c114c4 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+          ConnectionRecord{61cb930 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@77bc673}
+          ConnectionRecord{a927e48 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+          ConnectionRecord{d6aeb2e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@5c7a9a9}
+    All Connections:
+      ConnectionRecord{d6aeb2e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@5c7a9a9}
+      ConnectionRecord{61cb930 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@77bc673}
+      ConnectionRecord{5c114c4 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+      ConnectionRecord{a927e48 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+
+  * ServiceRecord{63ea6f5 u0 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8}
+    intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8}
+    packageName=dev.geckowebview.externalhostb
+    processName=dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8
+    baseDir=/data/app/~~ZQvqF-XFeFSoXJSkvERyYQ==/dev.geckowebview.engineprobe-VYGMLYTxu3WchP3b33OYAA==/base.apk
+    dataDir=/data/user/0/dev.geckowebview.engineprobe
+    app=ProcessRecord{6d26932 15873:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8/u0a23i12}
+    isolationHostProc=ProcessRecord{6d26932 15873:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8/u0a23i12}
+    allowWhileInUsePermissionInFgs=true
+    recentCallingPackage=dev.geckowebview.externalhostb
+    recentCallingUid=10023
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=0
+    infoAllowStartForeground=[callingPackage: dev.geckowebview.externalhostb; callingUid: 10023; uidState: TOP ; intent: Intent { cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8 }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:33; callerTargetSdkVersion:33; startForegroundCount:0; bindFromPackage:null]
+    createTime=-3s324ms startingBgTimeout=--
+    lastActivity=-226ms restartTime=-3s290ms createdFromFg=true
+    Bindings:
+    * IntentBindRecord{74e4524 CREATE}:
+      intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8}
+      binder=android.os.BinderProxy@33c988d
+      requested=true received=true hasBound=true doRebind=false
+      * Client AppBindRecord{1561a42 ProcessRecord{afa030e 15790:dev.geckowebview.externalhostb/u0a23}}
+        Per-process Connections:
+          ConnectionRecord{e428adb u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+          ConnectionRecord{fb9e67e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+    All Connections:
+      ConnectionRecord{fb9e67e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+      ConnectionRecord{e428adb u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+
+  * ServiceRecord{a4c91bf u0 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7}
+    intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7}
+    packageName=dev.geckowebview.externalhostb
+    processName=dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7
+    baseDir=/data/app/~~ZQvqF-XFeFSoXJSkvERyYQ==/dev.geckowebview.engineprobe-VYGMLYTxu3WchP3b33OYAA==/base.apk
+    dataDir=/data/user/0/dev.geckowebview.engineprobe
+    app=ProcessRecord{c7536f4 16025:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7/u0a23i14}
+    isolationHostProc=ProcessRecord{c7536f4 16025:dev.geckowebview.engineprobe:isolatedTab_disable_art_image_0:org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7/u0a23i14}
+    allowWhileInUsePermissionInFgs=true
+    recentCallingPackage=dev.geckowebview.externalhostb
+    recentCallingUid=10023
+    allowStartForeground=PROC_STATE_TOP
+    startForegroundCount=0
+    infoAllowStartForeground=[callingPackage: dev.geckowebview.externalhostb; callingUid: 10023; uidState: TOP ; intent: Intent { cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7 }; code:PROC_STATE_TOP; tempAllowListReason:<null>; targetSdkVersion:33; callerTargetSdkVersion:33; startForegroundCount:0; bindFromPackage:null]
+    createTime=-2s324ms startingBgTimeout=--
+    lastActivity=-2s238ms restartTime=-2s288ms createdFromFg=true
+    Bindings:
+    * IntentBindRecord{eb57a53 CREATE}:
+      intent={cmp=dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7}
+      binder=android.os.BinderProxy@dbc8f90
+      requested=true received=true hasBound=true doRebind=false
+      * Client AppBindRecord{6673089 ProcessRecord{afa030e 15790:dev.geckowebview.externalhostb/u0a23}}
+        Per-process Connections:
+          ConnectionRecord{1666892 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+          ConnectionRecord{228ce60 u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@f633263}
+          ConnectionRecord{47277ea u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+    All Connections:
+      ConnectionRecord{1666892 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+      ConnectionRecord{47277ea u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+      ConnectionRecord{228ce60 u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@f633263}
+
+  Connection bindings to services:
+  * ConnectionRecord{d6aeb2e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@5c7a9a9}
+    binding=AppBindRecord{6d4f9b7 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@5c7a9a9 flags=0x80000021
+  * ConnectionRecord{61cb930 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@77bc673}
+    binding=AppBindRecord{6d4f9b7 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@77bc673 flags=0x80000001
+  * ConnectionRecord{5c114c4 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+    binding=AppBindRecord{6d4f9b7 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@958c3d7 flags=0x80000041
+  * ConnectionRecord{a927e48 u0 CR IMP dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:@958c3d7}
+    binding=AppBindRecord{6d4f9b7 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:c1f8d72b501c403786164558e5d1257b:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@958c3d7 flags=0x80000041
+  * ConnectionRecord{1666892 u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+    binding=AppBindRecord{6673089 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@95eee1d flags=0x80000001
+  * ConnectionRecord{47277ea u0 CR dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@95eee1d}
+    binding=AppBindRecord{6673089 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@95eee1d flags=0x80000001
+  * ConnectionRecord{fb9e67e u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+    binding=AppBindRecord{1561a42 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@c734039 flags=0x80000021
+  * ConnectionRecord{e428adb u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:@c734039}
+    binding=AppBindRecord{1561a42 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:5dfdf3bb1d624183b98abf66395650e8:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@c734039 flags=0x80000021
+  * ConnectionRecord{228ce60 u0 CR WPRI dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:@f633263}
+    binding=AppBindRecord{6673089 dev.geckowebview.externalhostb/org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0:14be8e7794424265b0a6411630c371e7:dev.geckowebview.externalhostb}
+    activity=ActivityRecord{d2a6340 u0 dev.geckowebview.externalhostb/dev.geckowebview.externalhost.ExternalActivity} t152}
+    conn=android.os.BinderProxy@f633263 flags=0x80000021

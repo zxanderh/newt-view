@@ -1,0 +1,37 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="Gecko engine feasibility probe" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false">
+        <activity android:name=".ProbeActivity" android:exported="true" />
+        <activity android:name=".JavaBridgeFeasibilityActivity" android:exported="false" />
+        <activity android:name=".InterceptionFeasibilityActivity" android:exported="false" />
+        <activity android:name=".InterceptionRoutingActivity" android:exported="false" />
+        <activity android:name=".JavaBridgeActorProbeActivity" android:exported="false" />
+        <activity android:name=".JavaBridgeGcProbeActivity" android:exported="false" />
+        <activity android:name=".CookieProbeActivity" android:exported="false" />
+        <activity android:name=".ImageLifecycleProbeActivity" android:exported="false" />
+        <activity android:name=".SettingsImagesProbeActivity" android:exported="false" />
+        <activity android:name=".CookieFlushFaultActivity" android:exported="false" />
+        <!--
+          Provider-side experiment: let an external consumer bind only to Gecko's
+          already-isolated content service. Gecko's other child services stay private.
+          The external consumer still needs to route this binding to the provider APK.
+        -->
+        <service
+            android:name="org.mozilla.gecko.process.GeckoChildProcessServices$isolatedTab0"
+            android:exported="true"
+            android:externalService="true"
+            tools:replace="android:exported,android:externalService" />
+    </application>
+    <instrumentation android:name="dev.geckowebview.testing.ProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".JavaBridgeFeasibilityInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".InterceptionFeasibilityInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".InterceptionRoutingInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".JavaBridgeActorProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".JavaBridgeGcProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".CookieProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".ImageLifecycleProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".SettingsImagesProbeInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+    <instrumentation android:name=".CookieFlushFaultInstrumentation" android:targetPackage="dev.geckowebview.engineprobe" />
+</manifest>
+

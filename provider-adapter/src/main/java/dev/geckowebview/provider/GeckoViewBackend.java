@@ -1,0 +1,734 @@
+package dev.geckowebview.provider;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.net.Uri;
+import android.view.DragEvent;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AbsoluteLayout;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityNodeProvider;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebViewDelegate;
+import android.webkit.WebViewProvider;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.ValueCallback;
+import android.content.Intent;
+import android.content.res.Configuration;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.Collections;
+import org.mozilla.gecko.util.ThreadUtils;
+import org.mozilla.gecko.util.BundleEventListener;
+import org.mozilla.geckoview.AllowOrDeny;
+import org.mozilla.geckoview.GeckoResult;
+import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoSessionSettings;
+import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.WebRequestError;
+
+/** WebViewProvider facade around a GeckoView child of the real framework WebView. */
+public final class GeckoViewBackend implements InvocationHandler {
+    private final WebView host;
+    private final WebView.PrivateAccess privateAccess;
+    private final WebViewDelegate webViewDelegate;
+    private final Handler callbackHandler;
+    private final GeckoWebSettings settings = new GeckoWebSettings();
+
+    private GeckoRuntime runtime;
+    private GeckoSession session;
+    private GeckoView geckoView;
+    private JavaScriptInterfaceRegistry javaInterfaces;
+    private WebResourceInterceptor resourceInterceptor;
+    private boolean interceptionEnabled;
+    private WebViewClient webViewClient;
+    private WebChromeClient webChromeClient;
+    private String currentUrl;
+    private String originalUrl;
+    private String title;
+    private int progress;
+    private int scrollX;
+    private int scrollY;
+    private boolean canGoBack;
+    private boolean canGoForward;
+    private int historyIndex = -1;
+    private int historySize;
+    private boolean paused;
+    private boolean destroyed;
+    // A newly opened Gecko session reports its implicit initial document.
+    // Framework clients should only see subsequent navigations.
+    private boolean firstPageStart = true;
+    private boolean suppressBootstrapDocument;
+    // Session history events arrive on the WebView creator Looper.
+    private final BundleEventListener historyStateListener = (event, data, callback) -> {
+        if (destroyed) return;
+        int index = data.getInt("index");
+        int count = data.getInt("count");
+        historySize = Math.max(0, count);
+        historyIndex = index >= 0 && index < historySize ? index : -1;
+        canGoBack = historyIndex > 0;
+        canGoForward = historyIndex >= 0 && historyIndex + 1 < historySize;
+    };
+    private long navigationGeneration;
+    // Accessed on the WebView creator Looper. Engine requests are submitted
+    // immediately; only callback delivery waits for earlier evaluations.
+    private long nextEvaluationSequence;
+    private long nextEvaluationCallback;
+    private final TreeMap<Long, Runnable> completedEvaluations = new TreeMap<>();
+    private GeckoSession.NavigationDelegate.LoadRequest lastLoadRequest;
+    private Integer configuredOverScrollMode;
+    private Integer configuredScrollBarStyle;
+    private Integer configuredLayerType;
+    private android.graphics.Paint configuredLayerPaint;
+    private Integer configuredBackgroundColor;
+
+    private GeckoViewBackend(
+            WebView host, WebView.PrivateAccess privateAccess, WebViewDelegate webViewDelegate) {
+        this.host = host;
+        this.privateAccess = privateAccess;
+        this.webViewDelegate = webViewDelegate;
+        // WebView can create its provider from View's super-constructor, before
+        // WebView's own creator-Looper field has been assigned.
+        Looper constructorLooper = Looper.myLooper();
+        this.callbackHandler = constructorLooper == null ? null : new Handler(constructorLooper);
+    }
+
+    public static WebViewProvider create(
+            WebView host, WebView.PrivateAccess privateAccess, WebViewDelegate delegate) {
+        GeckoViewBackend backend = new GeckoViewBackend(host, privateAccess, delegate);
+        return (WebViewProvider) Proxy.newProxyInstance(
+            WebViewProvider.class.getClassLoader(),
+            new Class<?>[] {WebViewProvider.class},
+            backend);
+    }
+
+    @Override public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
+        String name = method.getName();
+        if (method.getDeclaringClass() == Object.class) {
+            if ("toString".equals(name)) return "GeckoViewBackend{" + host.getContext().getPackageName() + "}";
+            if ("hashCode".equals(name)) return System.identityHashCode(proxy);
+            if ("equals".equals(name)) return proxy == args[0];
+        }
+        if ("init".equals(name)) {
+            initialize(args == null ? null : (Map<?, ?>) args[0], args != null && (Boolean) args[1]);
+            return null;
+        }
+        if ("getSettings".equals(name)) return settings;
+        if ("getViewDelegate".equals(name)) return createViewDelegate();
+        if ("getScrollDelegate".equals(name)) return createScrollDelegate();
+        if ("setWebViewClient".equals(name)) {
+            webViewClient = (WebViewClient) args[0];
+            enableInterceptionIfNeeded();
+            return null;
+        }
+        if ("getWebViewClient".equals(name)) return webViewClient;
+        if ("setWebChromeClient".equals(name)) { webChromeClient = (WebChromeClient) args[0]; return null; }
+        if ("getWebChromeClient".equals(name)) return webChromeClient;
+        if ("loadUrl".equals(name)) {
+            requireSession();
+            if (args.length == 2 && args[1] != null && !((Map<?, ?>) args[1]).isEmpty()) {
+                String uri = (String) args[0];
+                if (uri == null) throw new IllegalArgumentException("url must not be null");
+                @SuppressWarnings("unchecked")
+                Map<String, String> headers = new java.util.LinkedHashMap<>((Map<String, String>) args[1]);
+                GeckoSession.Loader loader = new GeckoSession.Loader().uri(uri)
+                    .headerFilter(GeckoSession.HEADER_FILTER_UNRESTRICTED_UNSAFE).additionalHeaders(headers);
+                originalUrl = uri;
+                currentUrl = uri;
+                title = null;
+                progress = 0;
+                navigate(uri, () -> session.load(loader));
+                return null;
+            }
+            load((String) args[0]);
+            return null;
+        }
+        if ("canGoBack".equals(name)) return validHistoryOffset(-1);
+        if ("canGoForward".equals(name)) return validHistoryOffset(1);
+        if ("canGoBackOrForward".equals(name)) {
+            int steps = (Integer) args[0];
+            // The captured stock provider returns true for these queries even
+            // with empty history. Actual navigation keeps its bounded check.
+            return steps == 0 || steps == Integer.MIN_VALUE || validHistoryOffset(steps);
+        }
+        if ("goBack".equals(name)) { navigate(currentUrl, () -> session.goBack()); return null; }
+        if ("goForward".equals(name)) { navigate(currentUrl, () -> session.goForward()); return null; }
+        if ("goBackOrForward".equals(name)) {
+            requireSession();
+            int steps = (Integer) args[0];
+            if (steps != 0 && validHistoryOffset(steps)) {
+                int target = (int) ((long) historyIndex + steps);
+                navigate(currentUrl, () -> session.gotoHistoryIndex(target));
+            }
+            return null;
+        }
+        if ("reload".equals(name)) { navigate(currentUrl, () -> session.reload()); return null; }
+        if ("stopLoading".equals(name)) {
+            requireSession(); navigationGeneration++;
+            if (resourceInterceptor != null) resourceInterceptor.cancelPending();
+            session.stop(); return null;
+        }
+        if ("clearHistory".equals(name)) { requireSession(); session.purgeHistory(); return null; }
+        if ("getUrl".equals(name)) return currentUrl;
+        if ("getOriginalUrl".equals(name)) return originalUrl;
+        if ("getTitle".equals(name)) return title;
+        if ("getProgress".equals(name)) return progress;
+        if ("onPause".equals(name)) { setActive(false); return null; }
+        if ("onResume".equals(name)) { setActive(true); return null; }
+        if ("isPaused".equals(name)) return paused;
+        if ("destroy".equals(name)) { destroy(); return null; }
+        if ("evaluateJavaScript".equals(name)) {
+            evaluateJavascript((String) args[0], (ValueCallback<String>) args[1]);
+            return null;
+        }
+        if ("addJavascriptInterface".equals(name)) {
+            requireSession(); javaInterfaces.add(args[0], (String) args[1]); return null;
+        }
+        if ("removeJavascriptInterface".equals(name)) {
+            requireSession(); javaInterfaces.remove((String) args[0]); return null;
+        }
+        if ("loadData".equals(name)) {
+            String mime = (String) args[1];
+            String encoding = (String) args[2];
+            String data = (String) args[0];
+            if (encoding != null && encoding.toLowerCase().contains("base64")) {
+                load("data:" + (mime == null ? "text/html" : mime) + ";base64," + data);
+            } else {
+                try {
+                    String charset = encoding == null ? "UTF-8" : encoding;
+                    String encoded = java.net.URLEncoder.encode(data, charset).replace("+", "%20");
+                    load("data:" + (mime == null ? "text/html" : mime) + ";charset=" + charset + "," + encoded);
+                } catch (java.io.UnsupportedEncodingException error) {
+                    throw new IllegalArgumentException("Unsupported loadData encoding", error);
+                }
+            }
+            return null;
+        }
+        if ("getRendererPriorityWaivedWhenNotVisible".equals(name)
+                || "getRendererRequestedPriority".equals(name)
+                || "getWebViewRenderProcess".equals(name)
+                || "getWebViewRenderProcessClient".equals(name)) {
+            throw unsupported(name);
+        }
+        if ("setWebViewRenderProcessClient".equals(name)) throw unsupported(name);
+        throw unsupported(name);
+    }
+
+    private void initialize(Map<?, ?> javaScriptInterfaces, boolean privateBrowsing) {
+        if (session != null) throw new IllegalStateException("WebView backend initialized twice");
+        Looper creatorLooper = host.getWebViewLooper();
+        if (creatorLooper == null || creatorLooper != Looper.myLooper()
+                || callbackHandler == null || callbackHandler.getLooper() != creatorLooper) {
+            throw new IllegalStateException("WebView must initialize on its creator Looper");
+        }
+        ThreadUtils.bindUiLooper(creatorLooper);
+        Context runtimeContext = GeckoRuntimeHost.getRuntimeContext(host.getContext());
+        Context viewContext = GeckoRuntimeHost.getViewContext(host.getContext());
+        runtime = GeckoRuntimeHost.getRuntime(host.getContext());
+        GeckoSessionSettings sessionSettings = new GeckoSessionSettings.Builder()
+            .usePrivateMode(privateBrowsing)
+            .allowJavascript(settings.getJavaScriptEnabled())
+            .build();
+        session = new GeckoSession(sessionSettings);
+        settings.attachSession(session);
+        geckoView = new GeckoView(viewContext);
+        if (configuredOverScrollMode != null) geckoView.setOverScrollMode(configuredOverScrollMode);
+        if (configuredScrollBarStyle != null) geckoView.setScrollBarStyle(configuredScrollBarStyle);
+        if (configuredLayerType != null) geckoView.setLayerType(configuredLayerType, configuredLayerPaint);
+        if (configuredBackgroundColor != null) geckoView.setBackgroundColor(configuredBackgroundColor);
+        installDelegates();
+        session.getWebViewEventDispatcher().registerUiThreadListener(
+            historyStateListener, "GeckoView:WebViewHistory:State");
+        session.open(runtime);
+        session.getWebViewEventDispatcher().dispatch("GeckoView:WebViewHistory:Enable", null);
+        javaInterfaces = new JavaScriptInterfaceRegistry(host.getContext(), session, callbackHandler);
+        if (javaScriptInterfaces != null) {
+            for (Map.Entry<?, ?> entry : javaScriptInterfaces.entrySet()) {
+                javaInterfaces.add(entry.getValue(), (String) entry.getKey());
+            }
+        }
+        resourceInterceptor = new WebResourceInterceptor(host, session, () -> webViewClient);
+        enableInterceptionIfNeeded();
+        geckoView.setSession(session);
+        host.addView(geckoView, new AbsoluteLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 0, 0));
+    }
+
+    private void enableInterceptionIfNeeded() {
+        if (resourceInterceptor == null || interceptionEnabled || webViewClient == null) return;
+        try {
+            Class<?> type = webViewClient.getClass();
+            boolean modern = type.getMethod("shouldInterceptRequest", WebView.class, WebResourceRequest.class)
+                .getDeclaringClass() != WebViewClient.class;
+            boolean legacy = type.getMethod("shouldInterceptRequest", WebView.class, String.class)
+                .getDeclaringClass() != WebViewClient.class;
+            if (modern || legacy) { resourceInterceptor.enable(); interceptionEnabled = true; }
+        } catch (NoSuchMethodException error) {
+            throw new IllegalStateException("Framework WebViewClient interception ABI mismatch", error);
+        }
+    }
+
+    private boolean validHistoryOffset(int steps) {
+        long target = (long) historyIndex + steps;
+        return historyIndex >= 0 && historyIndex < historySize && target >= 0 && target < historySize;
+    }
+
+    private void installDelegates() {
+        session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override public void onLocationChange(
+                    GeckoSession ignored, String uri,
+                    List<GeckoSession.PermissionDelegate.ContentPermission> permissions,
+                    Boolean isReload) {
+                if (firstPageStart || suppressBootstrapDocument) return;
+                currentUrl = uri;
+            }
+            @Override public void onCanGoBack(GeckoSession ignored, boolean value) { canGoBack = value; }
+            @Override public void onCanGoForward(GeckoSession ignored, boolean value) { canGoForward = value; }
+            @Override public GeckoResult<AllowOrDeny> onLoadRequest(
+                    GeckoSession ignored, GeckoSession.NavigationDelegate.LoadRequest request) {
+                lastLoadRequest = request;
+                WebViewClient client = webViewClient;
+                boolean override = client != null && client.shouldOverrideUrlLoading(host, request.uri);
+                return GeckoResult.fromValue(override ? AllowOrDeny.DENY : AllowOrDeny.ALLOW);
+            }
+            @Override public GeckoResult<String> onLoadError(
+                    GeckoSession ignored, String uri, WebRequestError error) {
+                final WebViewClient client = webViewClient;
+                if (client != null) {
+                    final int code = webViewErrorCode(error.code);
+                    final String description = error.getMessage();
+                    final GeckoSession.NavigationDelegate.LoadRequest loadRequest = lastLoadRequest;
+                    if (uri == null) {
+                        postCallback(() -> client.onReceivedError(host, code, description, null));
+                    } else {
+                        final boolean matches = loadRequest != null && uri.equals(loadRequest.uri);
+                        final boolean redirect = matches && loadRequest.isRedirect;
+                        final boolean gesture = matches && loadRequest.hasUserGesture;
+                        WebResourceRequest request = new WebResourceRequest() {
+                            @Override public Uri getUrl() { return Uri.parse(uri); }
+                            @Override public boolean isForMainFrame() { return true; }
+                            @Override public boolean isRedirect() { return redirect; }
+                            @Override public boolean hasGesture() { return gesture; }
+                            @Override public String getMethod() { return "GET"; }
+                            @Override public Map<String, String> getRequestHeaders() { return Collections.emptyMap(); }
+                        };
+                        WebResourceError resourceError = new WebResourceError() {
+                            @Override public int getErrorCode() { return code; }
+                            @Override public CharSequence getDescription() { return description; }
+                        };
+                        postCallback(() -> client.onReceivedError(host, request, resourceError));
+                    }
+                }
+                return null;
+            }
+        });
+        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override public void onPageStart(GeckoSession ignored, String uri) {
+                suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
+                firstPageStart = false;
+                if (suppressBootstrapDocument) return;
+                currentUrl = uri;
+                originalUrl = uri;
+                progress = 0;
+                final WebViewClient client = webViewClient;
+                if (client != null) postCallback(() -> client.onPageStarted(host, uri, null));
+            }
+            @Override public void onPageStop(GeckoSession ignored, boolean success) {
+                if (firstPageStart || suppressBootstrapDocument) return;
+                boolean reportCompleteProgress = success && progress < 100;
+                progress = success ? 100 : progress;
+                final WebViewClient client = webViewClient;
+                final WebChromeClient chrome = webChromeClient;
+                final String finishedUrl = currentUrl;
+                if (success && client != null) {
+                    postCallback(() -> client.onPageFinished(host, finishedUrl));
+                }
+                if (reportCompleteProgress && chrome != null) {
+                    postCallback(() -> chrome.onProgressChanged(host, 100));
+                }
+            }
+            @Override public void onProgressChange(GeckoSession ignored, int value) {
+                if (firstPageStart || suppressBootstrapDocument) return;
+                progress = value;
+                final WebChromeClient client = webChromeClient;
+                if (client != null) postCallback(() -> client.onProgressChanged(host, value));
+            }
+        });
+        session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onFirstContentfulPaint(GeckoSession ignored) {
+                android.util.Log.i("GeckoProvider", "First contentful paint; host=" + host.getWidth() + "x" + host.getHeight()
+                    + "; child=" + geckoView.getWidth() + "x" + geckoView.getHeight());
+            }
+            @Override public void onFirstComposite(GeckoSession ignored) {
+                android.util.Log.i("GeckoProvider", "First composite");
+            }
+            @Override public void onTitleChange(GeckoSession ignored, String value) {
+                if (firstPageStart || suppressBootstrapDocument) return;
+                title = value;
+                final WebChromeClient client = webChromeClient;
+                if (client != null) postCallback(() -> client.onReceivedTitle(host, value));
+            }
+        });
+        session.setScrollDelegate(new GeckoSession.ScrollDelegate() {
+            @Override public void onScrollChanged(GeckoSession ignored, int x, int y) {
+                scrollX = x;
+                scrollY = y;
+                privateAccess.setScrollXRaw(x);
+                privateAccess.setScrollYRaw(y);
+                host.invalidate();
+            }
+        });
+    }
+
+    private static int webViewErrorCode(int code) {
+        switch (code) {
+            case WebRequestError.ERROR_UNKNOWN_HOST: return WebViewClient.ERROR_HOST_LOOKUP;
+            case WebRequestError.ERROR_NET_TIMEOUT: return WebViewClient.ERROR_TIMEOUT;
+            case WebRequestError.ERROR_CONNECTION_REFUSED: return WebViewClient.ERROR_CONNECT;
+            case WebRequestError.ERROR_MALFORMED_URI: return WebViewClient.ERROR_BAD_URL;
+            case WebRequestError.ERROR_UNKNOWN_PROTOCOL: return WebViewClient.ERROR_UNSUPPORTED_SCHEME;
+            case WebRequestError.ERROR_REDIRECT_LOOP: return WebViewClient.ERROR_REDIRECT_LOOP;
+            case WebRequestError.ERROR_FILE_NOT_FOUND: return WebViewClient.ERROR_FILE_NOT_FOUND;
+            case WebRequestError.ERROR_FILE_ACCESS_DENIED: return WebViewClient.ERROR_FILE;
+            case WebRequestError.ERROR_SECURITY_SSL: return WebViewClient.ERROR_FAILED_SSL_HANDSHAKE;
+            default: return WebViewClient.ERROR_UNKNOWN;
+        }
+    }
+
+    private void load(String uri) {
+        requireSession();
+        if (uri == null) throw new IllegalArgumentException("url must not be null");
+        originalUrl = uri;
+        currentUrl = uri;
+        title = null;
+        progress = 0;
+        navigate(uri, () -> session.loadUri(uri));
+    }
+
+    private void navigate(String uri, Runnable operation) {
+        requireSession();
+        final long generation = ++navigationGeneration;
+        final GeckoResult<Void> storageBarrier = GeckoWebStorage.pendingClear();
+        awaitNavigationBarrier(settings.pendingApply(), uri, generation, "Settings update failed", () ->
+            awaitNavigationBarrier(storageBarrier, uri, generation, "Storage deletion failed", operation));
+    }
+
+    private void awaitNavigationBarrier(GeckoResult<Void> barrier, String uri,
+            long generation, String failure, Runnable operation) {
+        if (destroyed || generation != navigationGeneration) return;
+        if (barrier == null) {
+            operation.run();
+            return;
+        }
+        barrier.withHandler(callbackHandler).then(value -> {
+            if (!destroyed && generation == navigationGeneration) operation.run();
+            return null;
+        }, error -> {
+            if (!destroyed && generation == navigationGeneration) {
+                android.util.Log.w("GeckoProvider", failure, error);
+                reportPreparationFailure(uri, generation, failure);
+            }
+            return null;
+        });
+    }
+
+    private void reportPreparationFailure(String uri, long generation, String failure) {
+        final WebViewClient client = webViewClient;
+        if (client == null) return;
+        postCallback(() -> {
+            if (generation != navigationGeneration) return;
+            if (uri == null) {
+                client.onReceivedError(host, WebViewClient.ERROR_UNKNOWN, failure, null);
+                return;
+            }
+            client.onReceivedError(host, new WebResourceRequest() {
+                @Override public Uri getUrl() { return Uri.parse(uri); }
+                @Override public boolean isForMainFrame() { return true; }
+                @Override public boolean isRedirect() { return false; }
+                @Override public boolean hasGesture() { return false; }
+                @Override public String getMethod() { return "GET"; }
+                @Override public Map<String, String> getRequestHeaders() { return Collections.emptyMap(); }
+            }, new WebResourceError() {
+                @Override public int getErrorCode() { return WebViewClient.ERROR_UNKNOWN; }
+                @Override public CharSequence getDescription() { return failure; }
+            });
+        });
+    }
+
+    private void postCallback(Runnable callback) {
+        callbackHandler.post(() -> {
+            if (!destroyed) callback.run();
+        });
+    }
+
+    private void completeEvaluation(long sequence, ValueCallback<String> callback, String value) {
+        completedEvaluations.put(sequence, () -> {
+            if (callback != null) callback.onReceiveValue(value);
+        });
+        while (completedEvaluations.containsKey(nextEvaluationCallback)) {
+            Runnable completed = completedEvaluations.remove(nextEvaluationCallback++);
+            // Stock delivers results already requested before destroy(). These
+            // callbacks carry only their captured value and do not access the view.
+            callbackHandler.post(completed);
+        }
+    }
+
+    private void evaluateJavascript(String script, ValueCallback<String> callback) {
+        requireSession();
+        // Stock WebView ignores a null source and does not invoke its callback.
+        if (script == null) return;
+        final long sequence = nextEvaluationSequence++;
+        if (!settings.getJavaScriptEnabled()) {
+            completeEvaluation(sequence, callback, "null");
+            return;
+        }
+        session.evaluateWebViewJavascript(script).withHandler(callbackHandler).then(value -> {
+            completeEvaluation(sequence, callback, value);
+            return null;
+        }, error -> {
+            android.util.Log.w("GeckoProvider", "JavaScript evaluation target unavailable", error);
+            completeEvaluation(sequence, callback, "null");
+            return null;
+        });
+    }
+
+    private void requireSession() {
+        if (destroyed) throw new IllegalStateException("WebView has been destroyed");
+        if (session == null) throw new IllegalStateException("WebView backend is not initialized");
+    }
+
+    private void setActive(boolean active) {
+        if (session == null || destroyed) return;
+        paused = !active;
+        session.setActive(active);
+    }
+
+    private void destroy() {
+        if (destroyed) return;
+        historyIndex = -1;
+        historySize = 0;
+        destroyed = true;
+        navigationGeneration++;
+        if (resourceInterceptor != null) resourceInterceptor.close();
+        if (javaInterfaces != null) javaInterfaces.close();
+        // Release the view's display and ownership while the session is still open.
+        if (geckoView != null) geckoView.releaseSession();
+        if (session != null) {
+            session.getWebViewEventDispatcher().unregisterUiThreadListener(
+                historyStateListener, "GeckoView:WebViewHistory:State");
+            session.close();
+        }
+        if (geckoView != null && geckoView.getParent() == host) host.removeView(geckoView);
+    }
+
+    private Object createViewDelegate() {
+        return Proxy.newProxyInstance(
+            WebViewProvider.ViewDelegate.class.getClassLoader(),
+            new Class<?>[] {WebViewProvider.ViewDelegate.class},
+            (proxy, method, args) -> invokeViewDelegate(proxy, method, args));
+    }
+
+    private Object invokeViewDelegate(Object proxy, Method method, Object[] args) throws Throwable {
+        String name = method.getName();
+        if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+        if ("onMeasure".equals(name)) {
+            if (geckoView == null) return null;
+            geckoView.measure((Integer) args[0], (Integer) args[1]);
+            privateAccess.setMeasuredDimension(geckoView.getMeasuredWidth(), geckoView.getMeasuredHeight());
+            return null;
+        }
+        if ("setFrame".equals(name)) {
+            boolean changed = privateAccess.super_setFrame(
+                (Integer) args[0], (Integer) args[1], (Integer) args[2], (Integer) args[3]);
+            layoutChild();
+            return changed;
+        }
+        if ("onSizeChanged".equals(name)) { layoutChild(); return null; }
+        if ("setLayoutParams".equals(name)) {
+            privateAccess.super_setLayoutParams((ViewGroup.LayoutParams) args[0]);
+            layoutChild();
+            return null;
+        }
+        if ("onTouchEvent".equals(name)) return geckoView != null && geckoView.dispatchTouchEvent((MotionEvent) args[0]);
+        if ("onGenericMotionEvent".equals(name)) return geckoView != null && geckoView.dispatchGenericMotionEvent((MotionEvent) args[0]);
+        if ("onHoverEvent".equals(name)) return geckoView != null && geckoView.onGenericMotionEvent((MotionEvent) args[0]);
+        if ("dispatchKeyEvent".equals(name)) {
+            return (geckoView != null && geckoView.dispatchKeyEvent((KeyEvent) args[0]))
+                || privateAccess.super_dispatchKeyEvent((KeyEvent) args[0]);
+        }
+        if ("onKeyDown".equals(name)) return geckoView != null && geckoView.dispatchKeyEvent((KeyEvent) args[1]);
+        if ("onKeyUp".equals(name)) return geckoView != null && geckoView.dispatchKeyEvent((KeyEvent) args[1]);
+        if ("onKeyMultiple".equals(name)) return geckoView != null && geckoView.dispatchKeyEvent((KeyEvent) args[2]);
+        if ("onApplyWindowInsets".equals(name)) return args[0];
+        if ("onFocusChanged".equals(name)) {
+            if (geckoView != null && (Boolean) args[0]) {
+                geckoView.requestFocus((Integer) args[1], (Rect) args[2]);
+            }
+            return null;
+        }
+        if ("onScrollChanged".equals(name)) {
+            scrollX = (Integer) args[0];
+            scrollY = (Integer) args[1];
+            privateAccess.setScrollXRaw(scrollX);
+            privateAccess.setScrollYRaw(scrollY);
+            host.invalidate();
+            return null;
+        }
+        if ("onOverScrolled".equals(name)) {
+            scrollX = (Integer) args[0];
+            scrollY = (Integer) args[1];
+            privateAccess.setScrollXRaw(scrollX);
+            privateAccess.setScrollYRaw(scrollY);
+            host.invalidate();
+            return null;
+        }
+        if ("computeScroll".equals(name)) {
+            if (geckoView != null) geckoView.computeScroll();
+            privateAccess.super_computeScroll();
+            return null;
+        }
+        if ("onDrawVerticalScrollBar".equals(name)) {
+            privateAccess.super_onDrawVerticalScrollBar(
+                (Canvas) args[0], (Drawable) args[1], (Integer) args[2], (Integer) args[3],
+                (Integer) args[4], (Integer) args[5]);
+            return null;
+        }
+        if ("getHandler".equals(name)) {
+            if (geckoView == null) return args[0];
+            Handler childHandler = geckoView.getHandler();
+            return childHandler == null ? args[0] : childHandler;
+        }
+        if ("findFocus".equals(name)) return geckoView == null ? args[0] : geckoView.findFocus();
+        if ("getAccessibilityNodeProvider".equals(name)) return geckoView == null ? null : geckoView.getAccessibilityNodeProvider();
+        if ("onInitializeAccessibilityEvent".equals(name)) { if (geckoView != null) geckoView.onInitializeAccessibilityEvent((AccessibilityEvent) args[0]); return null; }
+        if ("onInitializeAccessibilityNodeInfo".equals(name)) { if (geckoView != null) geckoView.onInitializeAccessibilityNodeInfo((AccessibilityNodeInfo) args[0]); return null; }
+        if ("performAccessibilityAction".equals(name)) return geckoView != null && geckoView.performAccessibilityAction((Integer) args[0], (android.os.Bundle) args[1]);
+        if ("onCreateInputConnection".equals(name)) return geckoView == null ? null : geckoView.onCreateInputConnection((EditorInfo) args[0]);
+        if ("onCheckIsTextEditor".equals(name)) {
+            return geckoView != null && geckoView.hasFocus()
+                && geckoView.onCreateInputConnection(new EditorInfo()) != null;
+        }
+        if ("onProvideVirtualStructure".equals(name)) { if (geckoView != null) geckoView.onProvideVirtualStructure((android.view.ViewStructure) args[0]); return null; }
+        if ("onProvideAutofillVirtualStructure".equals(name)) {
+            if (geckoView != null) geckoView.onProvideAutofillVirtualStructure((android.view.ViewStructure) args[0], (Integer) args[1]);
+            return null;
+        }
+        if ("onProvideContentCaptureStructure".equals(name)) {
+            if (geckoView != null) geckoView.onProvideContentCaptureStructure((android.view.ViewStructure) args[0], (Integer) args[1]);
+            return null;
+        }
+        if ("autofill".equals(name)) {
+            if (geckoView != null) geckoView.autofill((android.util.SparseArray) args[0]);
+            return null;
+        }
+        if ("isVisibleToUserForAutofill".equals(name)) {
+            return geckoView != null && geckoView.isVisibleToUserForAutofill((Integer) args[0]);
+        }
+        if ("requestFocus".equals(name)) {
+            boolean hostFocused = privateAccess.super_requestFocus((Integer) args[0], (Rect) args[1]);
+            return (geckoView != null && geckoView.requestFocus((Integer) args[0], (Rect) args[1])) || hostFocused;
+        }
+        if ("performLongClick".equals(name)) return geckoView != null && geckoView.performLongClick();
+        if ("shouldDelayChildPressedState".equals(name)) return geckoView != null && geckoView.shouldDelayChildPressedState();
+        if ("requestChildRectangleOnScreen".equals(name)) {
+            return geckoView != null && geckoView.requestRectangleOnScreen((Rect) args[1], (Boolean) args[2]);
+        }
+        if ("setBackgroundColor".equals(name)) {
+            configuredBackgroundColor = (Integer) args[0];
+            if (geckoView != null) geckoView.setBackgroundColor(configuredBackgroundColor);
+            return null;
+        }
+        if ("setLayerType".equals(name)) {
+            configuredLayerType = (Integer) args[0];
+            configuredLayerPaint = (android.graphics.Paint) args[1];
+            if (geckoView != null) geckoView.setLayerType(configuredLayerType, configuredLayerPaint);
+            return null;
+        }
+        if ("setOverScrollMode".equals(name)) {
+            configuredOverScrollMode = (Integer) args[0];
+            if (geckoView != null) geckoView.setOverScrollMode(configuredOverScrollMode);
+            return null;
+        }
+        if ("setScrollBarStyle".equals(name)) {
+            configuredScrollBarStyle = (Integer) args[0];
+            if (geckoView != null) geckoView.setScrollBarStyle(configuredScrollBarStyle);
+            return null;
+        }
+        if ("onDragEvent".equals(name)) return geckoView != null && geckoView.dispatchDragEvent((DragEvent) args[0]);
+        // The child is in the host's real ViewGroup tree. Android dispatches drawing,
+        // attach/detach, configuration and temporary-detach lifecycle to it directly.
+        if ("onDraw".equals(name) || "preDispatchDraw".equals(name)
+                || "onAttachedToWindow".equals(name) || "onDetachedFromWindow".equals(name)
+                || "onWindowFocusChanged".equals(name) || "onWindowVisibilityChanged".equals(name)
+                || "onVisibilityChanged".equals(name) || "onConfigurationChanged".equals(name)
+                || "onMovedToDisplay".equals(name) || "onStartTemporaryDetach".equals(name)
+                || "onFinishTemporaryDetach".equals(name)) return null;
+        throw unsupported("ViewDelegate." + name);
+    }
+
+    private Object createScrollDelegate() {
+        return Proxy.newProxyInstance(
+            WebViewProvider.ScrollDelegate.class.getClassLoader(),
+            new Class<?>[] {WebViewProvider.ScrollDelegate.class},
+            (proxy, method, args) -> {
+                if (method.getDeclaringClass() == Object.class) return objectMethod(proxy, method, args);
+                String name = method.getName();
+                if ("computeHorizontalScrollOffset".equals(name)) return scrollX;
+                if ("computeVerticalScrollOffset".equals(name)) return scrollY;
+                if ("computeHorizontalScrollExtent".equals(name)) return viewportWidth();
+                if ("computeVerticalScrollExtent".equals(name)) return viewportHeight();
+                // GeckoView exposes scroll offsets but not document extents through this API.
+                // Report a viewport-sized lower bound until a content-size bridge exists.
+                if ("computeHorizontalScrollRange".equals(name)) return Math.max(viewportWidth(), scrollX + viewportWidth());
+                if ("computeVerticalScrollRange".equals(name)) return Math.max(viewportHeight(), scrollY + viewportHeight());
+                if ("computeScroll".equals(name)) { if (geckoView != null) geckoView.computeScroll(); return null; }
+                throw unsupported("ScrollDelegate." + name);
+            });
+    }
+
+    private void layoutChild() {
+        if (geckoView == null) return;
+        int width = Math.max(0, host.getWidth() - host.getPaddingLeft() - host.getPaddingRight());
+        int height = Math.max(0, host.getHeight() - host.getPaddingTop() - host.getPaddingBottom());
+        geckoView.layout(host.getPaddingLeft(), host.getPaddingTop(),
+            host.getPaddingLeft() + width, host.getPaddingTop() + height);
+    }
+
+    private int viewportWidth() {
+        return geckoView == null ? Math.max(0, host.getWidth()) : Math.max(0, geckoView.getWidth());
+    }
+
+    private int viewportHeight() {
+        return geckoView == null ? Math.max(0, host.getHeight()) : Math.max(0, geckoView.getHeight());
+    }
+
+    private Object objectMethod(Object proxy, Method method, Object[] args) {
+        if ("toString".equals(method.getName())) return "GeckoViewBackendDelegate{" + host + "}";
+        if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
+        if ("equals".equals(method.getName())) return proxy == args[0];
+        throw unsupported(method.getName());
+    }
+
+    private UnsupportedOperationException unsupported(String operation) {
+        return new UnsupportedOperationException("Gecko WebView operation is not implemented: " + operation);
+    }
+}

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="dev.geckowebview.engineprobe" /></queries>
+    <application android:label="External Gecko host feasibility probe" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="true">
+        <activity android:name=".ExternalActivity" android:exported="true" />
+    </application>
+    <instrumentation android:name="dev.geckowebview.testing.ProbeInstrumentation" android:targetPackage="${applicationId}" />
+</manifest>
+

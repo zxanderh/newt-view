@@ -1,0 +1,98 @@
+# API33 Waydroid provider prototype
+
+## Verified behavior
+
+The APK package is `com.android.webview`. Android loads the captured API33 entry point `com.android.webview.chromium.WebViewChromiumFactoryProviderForT.create(WebViewDelegate)` and creates a real framework `WebViewProvider` backed by a GeckoView child of the framework WebView. No replacement public WebView class or consumer Gecko dependency is needed.
+
+Guarded trial `artifacts/provider-trial-20261031-144817-659082/` passed:
+
+- Candidate selected through Android's WebView update service.
+- Framework-only test APK constructed `android.webkit.WebView` and received its own view in callbacks.
+- Data document loaded, title became `Gecko system provider`, progress reached 100.
+- All 17,052 sampled document-background pixels matched, with a 2444×1365 WebView and child.
+- Controller restored `com.google.android.webview` 156.0.8078.47 and verified the detached watchdog acknowledged cancellation.
+
+The screenshot is `artifacts/provider-trial-20261031-144817-659082/provider-navigation.png`. Earlier failed trials remain recorded. One found an APK transitive-dependency wiring mistake (stock instead of patched Gecko); the app now checks runtime resolution. Another screenshot was obscured by an Android post-boot warning dialog; the captured image showed Gecko already painting underneath it. Dismissing only that identified notice allowed the pixel assertion to pass. A later installer timeout led to avoiding identical APK reinstalls and using non-streaming installation.
+
+At the October 31 checkpoint, the rebuilt APK matched the tested candidate and synchronized system-overlay APK. Later debug updates use the normal Android data-update path; the base overlay remains that earlier recovery version.
+
+November 1 trial `artifacts/provider-trial-20261101-132236-772780/` passes the new `http-lifecycle` scenario against both Google and Gecko through genuine framework WebViews. It covers HTTP A/B pages, back/forward, reload, a redirect, two live views, sibling survival after destroying the first, pause/detach/reattach/resume, and a fresh view after destruction. All 69 recorded candidate callbacks used the main thread and the expected framework view. Title and URL are asserted; original URL and progress are recorded, without claiming complete semantics for those getters. First navigation took 10,771 ms for Gecko versus 175 ms for Google in this run; these are single-run observations, not performance benchmarks.
+
+The scenario exposed a native `MOZ_CRASH(JNI exception)` in Gecko's page-load network telemetry. A Java-only `GeckoAppShell.getNetworkLinkType()` fallback now handles denied `ACCESS_NETWORK_STATE`, returning unknown link type. The passing trial records the actual caught SecurityException; the framework host still declares only INTERNET. See [the network patch](gecko-network-permission-patch.md). The adapter also captures completion URLs before queuing callbacks, suppresses queued callbacks after destruction, and releases view/session ownership before closing a session.
+
+That checkpoint's tested APK SHA-256 is `1dc4d0bd9bdcfced481268c18623a5c47cfbd40a5c553e385b556efb70f78e9e`.
+
+Expanded trial `artifacts/provider-trial-20261101-134311-617330/` additionally passes server-gated stop/replacement/destruction during pending loads, Activity recreation after explicit view disposal, and disconnected main-frame GET failures with modern-only and legacy-only clients followed by successful recovery. Server evidence confirms request arrival, explicit release and response-attempt completion for all six held requests across the two providers. The candidate's sampled host and two attributed isolated renderers disappear after host force-stop; this does not establish per-view renderer exit, pool bounds or absence of memory leaks. The Chromium baseline sampler covers its host, not its renderers.
+
+The adapter no longer invents a generic error for `onPageStop(false)`, which can represent cancellation. Actual errors come from Gecko's URI-bearing `onLoadError` and are dispatched through the modern framework callback; Android's default implementation forwards main-frame errors to legacy clients. The disconnected GET receives code -1 under both providers. The current request adapter is limited to main-frame GET/empty headers; POST, subframe, same-URI overlap and redirect metadata, callback multiplicity/order and error-page behavior remain open. The platform's captured public `WebResourceError` constructor is exposed only in the compile-time ABI overlay, with no replacement framework classes packaged.
+
+That lifecycle checkpoint's tested APK SHA-256 is `b90b38ff951005f0a71ae1682fbb7bd5d0890916750723b2292ceef5a6968aa1`. Google WebView 156.0.8078.47 was restored and watchdog cancellation verified. Its 56 Python tests passed, including gated/disconnected fixtures and process-observation checks. Earlier trials remain recorded. The verified original backup is intact; this batch required no additional root or system-overlay changes.
+
+The subsequent [profile trial](../artifacts/provider-trial-20261101-142449-852783/provider-trial-result.json) passes with suffix-aware runtime startup. Default/A/B/A/default visits verify separate cookies and retained state within each live process, with three concurrent processes under one application UID. In-app file descriptor evidence confirms separate native A/B profile directories; default Gecko profile selection is preserved. The same APK passes [HTTP/lifecycle regression](../artifacts/provider-trial-20261101-142548-848566/provider-trial-result.json). Its SHA-256 is `b16724afb4b02d43e1f4a8165b2c8ba247d1f5122890b035dcc96b95688bc865`, and all 67 Python tests pass. Google WebView is restored after both trials. No additional root or system-overlay changes were required; the original backup remains intact. [Profile ownership](profile-ownership.md) details implementation and evidence.
+
+The profile test covers default-user-agent acquisition before the first view and rejection of late suffix changes. It does not cover global managers before view creation, other loopers, same-profile lock conflicts, localStorage policy, or flush/crash persistence. The initial immediate-force-stop experiment failed on the original provider; the retained artifacts describe that test limitation.
+
+The [lock/recovery trial](../artifacts/provider-trial-20261101-215739-152703/provider-trial-result.json) adds process-held profile coordination before native startup. Default and `suffix_a` competitors receive a Java `IllegalStateException` while their owner is alive, then load successfully in the same PID after owner exit. PID-scoped logs show the competitor's first Gecko launch during recovery. The stock baseline's in-place retry fails; restarting its competitor permits recovery, which is recorded separately rather than asserted as identical behavior.
+
+At the lock checkpoint, the tested APK SHA-256 was `8393873438d3f152260a4de7e9a8f6767e58eae7985ee66a7e3b72d370beffc8`. Its full rebuild matched the tested APK, and paired [distinct-profile](../artifacts/provider-trial-20261101-220055-699776/provider-trial-result.json) and [HTTP/lifecycle](../artifacts/provider-trial-20261101-220246-076277/provider-trial-result.json) regressions passed. All 76 Python tests passed. Google WebView was restored after each trial; the backup remained intact and no additional root or system-overlay changes were required.
+
+November 2: the final JDK 21 APK (`d228d945c89976bb88cac412b16ba3c14ece1baa968f5f6b45bd5954e236aaad`) passes [all six final-build scenarios](../artifacts/provider-trial-20261102-064424-917269/regression-batch.json). This adds cold background-Looper construction and callbacks, unattached main-thread callbacks, and same-PID recovery after an owned profile-directory obstruction is repaired. Both providers reject the tested main-thread second view after background-first initialization. All 85 Python tests pass. The Gecko native libraries/resources remain byte-identical to upstream; six Java overrides now include UI-thread binding and main-thread lifecycle registration. Google WebView is restored after every trial, and the original backup remains intact.
+
+The same APK also passes the [main-thread paint check](../artifacts/provider-trial-20261102-070504-326817/provider-trial-result.json): all 17,052 sampled document pixels match the expected background, with the correct title and progress 100.
+
+The subsequent [lifecycle checkpoint](../artifacts/provider-trial-20261102-072746-353525/validation-summary.json) adds process lifecycle delivery for framework-only hosts without AndroidX Startup. Main and background creator-loop cases each receive foreground/background/foreground events in the same process and load a fresh document after HOME. An internal companion Activity handoff produces no extra transition. The [final batch](../artifacts/provider-trial-20261102-072746-353525/final-regression-batch.json) passes those two cases and seven regressions: creator-thread/mixed-thread behavior, unattached main-thread callbacks, pre-start recovery, HTTP/lifecycle, distinct profiles, profile locks and paint. All 102 Python tests pass. The tested provider APK SHA-256 is `74de90e27ac98afd52e48c79115c774ce04ce7e99dd01af32cd6ae1e33d9bf17`; only `classes.jar` differs from the pinned upstream AAR, with native libraries and resources unchanged.
+
+An earlier [failed HTTP trial](../artifacts/provider-trial-20261102-073035-272236/provider-trial-result.json) exposed a rollback false positive when the current provider was Google but a candidate selection was still pending behind incomplete RELRO work. The original preference was explicitly restored and only the Waydroid container/session were restarted; no data reset or additional system-overlay change was made. The controller now always selects the original provider during restoration and waits for matching current/preferred providers, a clean state and completed RELRO work. All nine final trials verified settled restoration and cancelled their watchdogs. Google WebView 156.0.8078.47 remains selected and preferred; the original backup remains intact.
+
+[Threading](threading.md) records the exact tested cases and remaining lifecycle policy limits. Global managers, complete lifecycle/Looper ownership, non-main window/media/input integration, and post-native startup fault handling are still unfinished; these probes do not establish full provider compatibility.
+
+The next [storage checkpoint](../artifacts/provider-trial-20261102-172204-665416/validation-summary.json) adds a real WebStorage singleton and `deleteAllData()` using Gecko's existing storage controller. Three fresh host processes verify IndexedDB seed/restart/clear/reuse; the clear process deletes before first-view construction and again after new data is written, with its cookie preserved across the second deletion. A navigation barrier waits asynchronously for clearing and cancels stale queued navigation on stop/destruction. The [final batch](../artifacts/provider-trial-20261102-172204-665416/final-regression-batch.json) passes this case and all nine preceding regressions; all 110 Python tests pass. Tested APK SHA-256: `d3dd6c73372e45d66590d4b4f3c5f580fc7216dc2088558ce9ce369c58d581c4`. The engine AAR is identical to the preceding lifecycle checkpoint, including unchanged upstream native libraries. The compile-only ABI overlay additionally captures the real WebStorage constructor and Origin type; no framework classes are packaged. Every final trial restored settled Google WebView state and cancelled its watchdog. The backup remains intact, and no additional root or system-overlay change was required. [Storage manager limits](storage-manager.md) remain explicit.
+
+November 6 adds [WebStorage origin operations](storage-manager.md) for HTTP(S) origins in the default context. The [checkpoint](../artifacts/provider-trial-20261106-194511-106137/validation-summary.json) passes 120 host tests and eleven paired Waydroid scenarios on APK `6f89f5222a7017c73e938ae928f523e9eab417100dfc042cd49b3fdd6f2bf880`. Fifteen callbacks verify origin maps, actual Gecko usage/quota, the ignored quota setter and per-port deletion isolation. A 45-callback matrix covers malformed/absent inputs and path normalization. A warm-profile test loads the new protocol after old compiled caches, upgrades, restarts and re-upgrades while checking IndexedDB retention; the downgrade phase deliberately clears and reseeds its test data. Seven Java overrides and two JavaScript module overrides are now packaged, with all native APK libraries byte-identical to the previous checkpoint. Runtime startup currently purges compiled caches; performance and broader context/storage contracts remain open.
+
+Final paint matched all 17,052 samples. A stalled RELRO helper required a Waydroid container/session restart, and its informational boot dialog was acknowledged before retrying the unchanged pixel check. Raw failed attempts and recovery records are retained. The original backup remains intact, and Google WebView 156.0.8078.47 is restored as both current and preferred provider. No additional system-overlay or security-policy change was made.
+
+## Build and trial
+
+```bash
+./tools/build_provider.sh
+python3 tools/provider_trial.py \
+  --candidate-apk provider-app/build/outputs/apk/debug/provider-app-debug.apk
+```
+
+The default controller mode verifies without installing or selecting. `--install-and-link` installs the known project APKs and checks class linkage only. `--navigation-trial` additionally selects the prototype briefly, runs the framework navigation test, and restores the previous provider. Both mutation modes require the matching loader/framework APK paths:
+
+```bash
+python3 tools/provider_trial.py --navigation-trial \
+  --candidate-apk provider-app/build/outputs/apk/debug/provider-app-debug.apk \
+  --loader-apk provider-loader-host/build/outputs/apk/debug/provider-loader-host-debug.apk \
+  --framework-apk framework-host/build/outputs/apk/debug/framework-host-debug.apk
+```
+
+The controller checks the verified backup record and archive size, exact device fingerprint/framework SHA-256, API33/x86_64 target, candidate structure/signature, and any existing project candidate. It refuses to replace an unknown installed package. The watchdog must signal readiness before provider selection; timeout, exception and SIGTERM paths restore the original provider. The watchdog can also restore independently if the controller disappears. Tests cover these control paths. It does not rehash the entire 49 GiB backup on every trial.
+
+## Waydroid installation and removal
+
+Effective properties are `ro.build.type=user`, `ro.debuggable=0`, `ro.secure=1`; the fingerprint's `userdebug/test-keys` label is not the effective signature policy. This image's AOSP WebView provider entry has no allowed application signing certificate, and Android rejected an ordinary data-installed candidate. Installing the prototype as a regular system app made it eligible under the existing provider policy.
+
+Only this new overlay file was added:
+
+`/var/lib/waydroid/overlay/system/app/GeckoWebViewPrototype/GeckoWebViewPrototype.apk`
+
+It is not a privileged app or a system-UID process. Placement occurred with the Waydroid container stopped. Existing images, framework resources, signing policy, root configuration and build properties were left intact. Later debug updates use the same signing key and normal APK installation. The base overlay was synchronized to the tested candidate and its hash verified after cold boot. Google WebView stayed selected across restart. The exact before/after record is `artifacts/waydroid-system-provider-20261031-143701/change.json`.
+
+To remove the prototype, first select and verify the Google provider. Remove project APK data updates if present using `adb shell cmd package uninstall-system-updates com.android.webview`. Stop the Waydroid session/container, remove only the added APK and its empty `GeckoWebViewPrototype` directory, then restart. Inspect provider state afterward; if a remaining data-installed project candidate appears, verify its project version/signature before uninstalling it. Never remove the original Google provider. The full original backup and restore instructions remain at `/home/zane/waydroid-backups/20261031-095143/`.
+
+## Current limits
+
+The ordered work to close these gaps is in [implementation-backlog.md](implementation-backlog.md); the [compatibility ledger](compatibility.md) tracks captured entries and their current disposition.
+
+This is not ready as the default provider for arbitrary apps. Unimplemented operations explicitly fail rather than claiming compatibility. In particular, `CookieManager` and other global managers, broader `evaluateJavascript` contracts, synchronous `addJavascriptInterface`, framework synthetic request interception, many WebSettings options, and broad WebChromeClient integrations remain incomplete. Scroll ranges currently use a documented viewport-based lower bound. Native GPU-service binds still fail and Gecko falls back for the tested pages. Only the captured API33 build and x86_64 ABI are covered.
+
+P01 remains open for HTTPS/trust fixtures, deeper overlapping-navigation and error ordering, live-view recreation/state retention, and per-view/resource cleanup measurements. Recreation in the current test explicitly disposes the old view before recreating the Activity. The Gecko session-store module still logs a window-null warning during teardown and needs investigation before session-state compatibility is claimed. Subsequent work includes process/data-directory suffixes, resource loading, media, accessibility and input. Previous embedding isolation tests remain useful but do not establish every security property of the real provider. The Waydroid instance's pre-existing disabled SELinux does not validate behavior on the phone under enforcing SELinux.
+
+November 8 adds [working page-world evaluation](javascript-evaluation.md) and [standalone Java bridge](javascript-interface-feasibility.md) / [channel interception](interception-feasibility.md) proofs. The framework evaluation route passes the paired 76-case conversion/CSP scenario; the other two remain diagnostic engine experiments. Their production framework contracts remain open.
+
+November 8 final regression: [the checkpoint](../artifacts/evaluation-checkpoint-20261108-161629/validation-summary.json) records 130 passing host tests and thirteen passing guarded Waydroid scenarios on provider APK `9df819cbf3fd2d9e47c31df20920eb2f3581594cd9a12393f4d64939702a02c6`. This includes both JavaScript scenarios plus the prior storage, lifecycle, threading, profile, HTTP and paint checks. All 13 packaged Gecko native libraries match upstream; the source and artifact hashes are retained. Java interfaces and framework streaming interception remain open, with concrete implementation plans linked from the backlog.
+
+November 9 final validation: [the checkpoint](../artifacts/bridge-stream-checkpoint-20261109-191553/validation-summary.json) passes 132 host tests, thirteen guarded provider scenarios and four standalone engine probes on APK `2edf9976fe7ef3c5c87b8a548ce66a069229bfdb560fc6ee00c4de0c794264a3`. All thirteen packaged Gecko native libraries match upstream. Document-start synchronous scalar calls, binary streaming/cancellation, local pipe pressure and two-session routing are demonstrated; production Java object registration/dispatch and framework interception remain open. Google WebView is selected/preferred with settled RELRO state, and the original backup is preserved.

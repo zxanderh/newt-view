@@ -1,0 +1,36 @@
+plugins { id 'com.android.library' }
+
+android {
+    namespace 'dev.geckowebview.provider'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig { minSdk 33 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+def apiOverlay = rootProject.file('platform-api/build/generated/webview-provider-api33.jar')
+def apiProvenance = rootProject.file('platform-api/build/generated/webview-provider-api33.jar.json')
+dependencies {
+    compileOnly files(apiOverlay)
+    implementation "org.mozilla.geckoview:geckoview:${geckoviewVersion}"
+}
+apply from: rootProject.file('gradle/gecko-patches.gradle')
+
+def sdkProperties = new Properties()
+def localProperties = rootProject.file('local.properties')
+if (localProperties.exists()) localProperties.withInputStream { sdkProperties.load(it) }
+def sdkRoot = System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: sdkProperties.getProperty('sdk.dir')
+tasks.withType(JavaCompile).configureEach {
+    doFirst {
+        if (!apiOverlay.exists()) throw new GradleException('Generate the device-pinned API33 overlay first; see platform-api/README.md')
+        if (!apiProvenance.exists()) throw new GradleException('Missing generated API overlay provenance')
+        def provenance = new groovy.json.JsonSlurper().parse(apiProvenance)
+        def publicApiJar = rootProject.file(provenance.android_sdk_jar)
+        if (!publicApiJar.exists()) throw new GradleException("Missing captured ABI compile support: ${publicApiJar}")
+        options.bootstrapClasspath = files(apiOverlay,
+            publicApiJar,
+            file("${sdkRoot}/build-tools/36.0.0/core-lambda-stubs.jar"))
+    }
+}

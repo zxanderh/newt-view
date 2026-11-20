@@ -1,0 +1,174 @@
+--- a/dom/base/Document.h
++++ b/dom/base/Document.h
+@@ -3653,6 +3653,7 @@
+   HTMLCollection* Images();
+   void TrackWebViewDeferredImage(nsImageLoadingContent* aImage);
+   void ResumeWebViewDeferredImages();
++  void TrackWebViewDeferredImagePreload(Element* aLink);
+   HTMLCollection* Embeds();
+   HTMLCollection* Plugins() { return Embeds(); }
+   HTMLCollection* Links();
+@@ -4989,6 +4990,7 @@
+   nsWeakPtr mDocumentLoadGroup;
+ 
+   nsTArray<WeakPtr<nsImageLoadingContent>> mWebViewDeferredImages;
++  nsTArray<nsWeakPtr> mWebViewDeferredImagePreloads;
+   WeakPtr<nsDocShell> mDocumentContainer;
+ 
+   NotNull<const Encoding*> mCharacterSet;
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -10594,10 +10594,28 @@
+   mWebViewDeferredImages.AppendElement(WeakPtr<nsImageLoadingContent>(aImage));
+ }
+ 
++void Document::TrackWebViewDeferredImagePreload(Element* aLink) {
++  mWebViewDeferredImagePreloads.RemoveElementsBy([](const nsWeakPtr& aWeak) {
++    nsCOMPtr<Element> element = do_QueryReferent(aWeak);
++    return !element;
++  });
++  nsWeakPtr weak = do_GetWeakReference(aLink);
++  if (weak && !mWebViewDeferredImagePreloads.Contains(weak)) {
++    mWebViewDeferredImagePreloads.AppendElement(std::move(weak));
++  }
++}
++
+ void Document::ResumeWebViewDeferredImages() {
+   auto deferred = std::move(mWebViewDeferredImages);
+   for (const auto& weak : deferred) {
+     if (nsImageLoadingContent* image = weak.get()) image->ResumeWebViewDeferredImage(this);
++  }
++  auto links = std::move(mWebViewDeferredImagePreloads);
++  for (const auto& weak : links) {
++    nsCOMPtr<Element> element = do_QueryReferent(weak);
++    if (element && element->IsHTMLElement(nsGkAtoms::link)) {
++      static_cast<HTMLLinkElement*>(element.get())->ResumeWebViewImagePreload(this);
++    }
+   }
+ }
+ 
+--- a/dom/html/HTMLLinkElement.h
++++ b/dom/html/HTMLLinkElement.h
+@@ -165,6 +165,8 @@
+   nsDOMTokenList* Blocking();
+   bool IsPotentiallyRenderBlocking() override;
+ 
++  void ResumeWebViewImagePreload(Document* aRegisteredDocument);
++
+   void NodeInfoChanged(Document* aOldDoc) final {
+     mCachedURI = nullptr;
+     nsGenericHTMLElement::NodeInfoChanged(aOldDoc);
+--- a/dom/html/HTMLLinkElement.cpp
++++ b/dom/html/HTMLLinkElement.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "mozilla/dom/HTMLLinkElement.h"
++#include "mozilla/dom/BrowsingContext.h"
+ 
+ #include "DecoderDoctorDiagnostics.h"
+ #include "DecoderTraits.h"
+@@ -732,8 +733,36 @@
+   }
+ }
+ 
++void HTMLLinkElement::ResumeWebViewImagePreload(Document* aRegisteredDocument) {
++  if (OwnerDoc() != aRegisteredDocument || !IsInComposedDoc() || mPreload) {
++    return;
++  }
++  nsAutoString rel;
++  if (!GetAttr(nsGkAtoms::rel, rel) || !(ParseLinkTypes(rel) & ePRELOAD) ||
++      !nsContentUtils::PrefetchPreloadEnabled(OwnerDoc()->GetDocShell())) {
++    return;
++  }
++  nsAttrValue as;
++  nsContentPolicyType policy;
++  nsAutoString mime, media;
++  GetContentPolicyMimeTypeMedia(as, policy, mime, media);
++  if (policy != nsIContentPolicy::TYPE_IMAGE ||
++      !net::CheckPreloadAttrs(as, mime, media, OwnerDoc()) ||
++      (!GetURI() && !HasAttr(nsGkAtoms::imagesrcset))) {
++    return;
++  }
++  StartPreload(policy);
++}
++
+ void HTMLLinkElement::StartPreload(nsContentPolicyType aPolicyType) {
+   MOZ_ASSERT(!mPreload, "Forgot to cancel the running preload");
++  if (aPolicyType == nsIContentPolicy::TYPE_IMAGE) {
++    if (auto* bc = OwnerDoc()->GetBrowsingContext();
++        bc && !bc->Top()->GetWebViewLoadsImages()) {
++      OwnerDoc()->TrackWebViewDeferredImagePreload(this);
++      return;
++    }
++  }
+   RefPtr<PreloaderBase> preload =
+       OwnerDoc()->Preloads().PreloadLinkElement(this, aPolicyType);
+   mPreload = preload.get();
+--- a/docshell/test/browser/browser.toml
++++ b/docshell/test/browser/browser.toml
+@@ -392,3 +392,5 @@
+ ["browser_watchedByDevTools_canset.js"]
+ 
+ ["browser_webview_localstorage_policy.js"]
++
++["browser_webview_image_preload_policy.js"]
+--- /dev/null
++++ b/docshell/test/browser/browser_webview_image_preload_policy.js
+@@ -0,0 +1,56 @@
++/* Exercise the actual HTTP preload, not only an element's state. */
++add_task(async function test_webview_dynamic_preload_rebind() {
++  const prefix = "https://example.com/browser/docshell/test/browser/file_bug852909.png?webview-preload=";
++  const id = String(Date.now()) + "-" + Math.random();
++  const seen = [];
++  const observer = subject => {
++    const channel = subject.QueryInterface(Ci.nsIHttpChannel);
++    const url = channel.URI.spec;
++    if (url.startsWith(prefix + id)) {
++      seen.push(url);
++    }
++  };
++  Services.obs.addObserver(observer, "http-on-modify-request");
++  try {
++    await BrowserTestUtils.withNewTab("https://example.com/", async browser => {
++      const bc = browser.browsingContext;
++      Assert.ok(bc.webViewLoadsImages, "ordinary Gecko starts enabled");
++      bc.webViewLoadsImages = false;
++      await SpecialPowers.spawn(browser, [prefix + id], async root => {
++        const doc = content.document;
++        const frame = doc.createElement("iframe");
++        frame.srcdoc = "<!doctype html><body></body>";
++        const ready = new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
++        doc.body.append(frame);
++        await ready;
++        function preload(suffix) {
++          let link = doc.createElement("link");
++          link.rel = "preload"; link.as = "image"; link.href = root + suffix;
++          doc.head.append(link);
++          return link;
++        }
++        preload("-ordinary");
++        let adopted = preload("-adopted");
++        frame.contentDocument.adoptNode(adopted);
++        frame.contentDocument.head.append(adopted);
++        let removed = preload("-removed");
++        removed.remove();
++        let changed = preload("-old");
++        changed.href = root + "-new";
++      });
++      await new Promise(resolve => setTimeout(resolve, 500));
++      Assert.equal(seen.length, 0, "disabled dynamic image preloads do not open channels");
++      bc.webViewLoadsImages = true;
++      await TestUtils.waitForCondition(() => ["-ordinary", "-adopted", "-new"].every(s => seen.some(url => url.endsWith(s))), "eligible links resume after reenable");
++      await new Promise(resolve => setTimeout(resolve, 250));
++      for (const suffix of ["-ordinary", "-adopted", "-new"]) {
++        Assert.equal(seen.filter(url => url.endsWith(suffix)).length, 1, suffix + " loads once");
++      }
++      for (const suffix of ["-removed", "-old"]) {
++        Assert.equal(seen.filter(url => url.endsWith(suffix)).length, 0, suffix + " is not resumed");
++      }
++    });
++  } finally {
++    Services.obs.removeObserver(observer, "http-on-modify-request");
++  }
++});

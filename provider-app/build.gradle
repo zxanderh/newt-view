@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'dev.geckowebview.providerapk'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId 'com.android.webview'
+        minSdk 33
+        targetSdk 33
+        versionCode 1590000001
+        versionName '159.0-provider-prototype'
+        ndk { abiFilters 'x86_64' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir('generated/loader-libs').get().asFile)
+}
+dependencies { implementation project(':provider-adapter') }
+// Dependency substitution on the adapter's compile configuration does not rewrite
+// its outgoing project metadata. Apply it at the APK runtime resolution boundary too.
+apply from: rootProject.file('gradle/gecko-patches.gradle')
+
+def verifyEngine = tasks.register('verifyEmbeddingEngine') {
+    doLast {
+        if (providers.gradleProperty('geckoNetworkPatch').orNull != 'stock') {
+            def modules = configurations.debugRuntimeClasspath.incoming.resolutionResult.allComponents
+                .collect { it.moduleVersion }.findAll { it != null && it.group == 'org.mozilla.geckoview' }
+            def expected = providers.gradleProperty('geckoNativePatch').orNull == 'true'
+                ? 'geckoview-native-patched' : 'geckoview-network-patched'
+            if (!modules.any { it.name == expected }
+                    || modules.any { it.name in ['geckoview', 'geckoview-network-patched', 'geckoview-native-patched'] && it.name != expected }) {
+                throw new GradleException("Provider APK must resolve the patched embedding engine; found ${modules}")
+            }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn verifyEngine }
+
+def loaderTask = tasks.register('compileLoaderShim', Exec) {
+    inputs.file(rootProject.file('native/loader_shim.c'))
+    outputs.file(layout.buildDirectory.file('generated/loader-libs/x86_64/libgeckowebview_loader.so'))
+    workingDir rootProject.projectDir
+    commandLine 'python3', 'tools/build_loader_shim.py', '--output',
+        layout.buildDirectory.file('generated/loader-libs/x86_64/libgeckowebview_loader.so').get().asFile.absolutePath
+}
+tasks.named('preBuild').configure { dependsOn loaderTask }

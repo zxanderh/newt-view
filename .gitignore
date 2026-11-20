@@ -1,0 +1,11 @@
+.gradle/
+.tools/
+**/build/
+local.properties
+artifacts/
+__pycache__/
+*.pyc
+
+
+# The cookie policy fixture needs only the server key and public test CA.
+/tools/fixtures/cookie-policy-tls/TEST_ONLY_ca.key

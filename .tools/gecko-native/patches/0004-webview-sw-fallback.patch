@@ -1,0 +1,90 @@
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 80be46d..20c2477 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -14620,6 +14620,13 @@
+ 
+ #---------------------------------------------------------------------------
+ # Prefs starting with "network."
++# Internal GeckoView capability gate: permit a tagged service-worker fallback
++# to reach the WebView interception controller once.
++- name: network.webview.sw_fallback_native
++  type: RelaxedAtomicBool
++  value: true
++  mirror: always
++
+ #---------------------------------------------------------------------------
+ 
+ # Force less-secure NTLMv1 when needed (NTLMv2 is the default).
+diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
+index 2d53f5d..00701ec 100644
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -4541,7 +4541,20 @@ bool HttpBaseChannel::ShouldIntercept(nsIURI* aURI) {
+   bool internalRedirect =
+       mLastRedirectFlags & nsIChannelEventSink::REDIRECT_INTERNAL;
+ 
+-  if (controller && mLoadInfo && !BypassServiceWorker() && !internalRedirect) {
++  // GeckoView may offer the network fallback of a service worker fetch to
++  // the embedder. A trusted embedder marks a service-worker delegation;
++  // ResetInterception converts that marker into a distinct fallback marker
++  // on its internal replacement. The embedder consumes the latter before
++  // synthesizing or resetting again. This permits one interception
++  // without dispatching a second service-worker FetchEvent or looping.
++  bool webViewServiceWorkerFallback = false;
++  if (internalRedirect && StaticPrefs::network_webview_sw_fallback_native()) {
++    (void)GetPropertyAsBool(u"geckoview.webview.sw-fallback"_ns,
++                            &webViewServiceWorkerFallback);
++  }
++  if (controller && mLoadInfo &&
++      ((!BypassServiceWorker() && !internalRedirect) ||
++       webViewServiceWorkerFallback)) {
+     nsresult rv = controller->ShouldPrepareForIntercept(
+         aURI ? aURI : mURI.get(), this, &shouldIntercept);
+     if (NS_FAILED(rv)) {
+diff --git a/netwerk/protocol/http/InterceptedHttpChannel.cpp b/netwerk/protocol/http/InterceptedHttpChannel.cpp
+index 551ed5b..2c185cb 100644
+--- a/netwerk/protocol/http/InterceptedHttpChannel.cpp
++++ b/netwerk/protocol/http/InterceptedHttpChannel.cpp
+@@ -8,6 +8,7 @@
+ #include "mozilla/Logging.h"
+ #include "mozilla/SchedulerGroup.h"
+ #include "mozilla/ScopeExit.h"
++#include "mozilla/StaticPrefs_network.h"
+ #include "mozilla/dom/ChannelInfo.h"
+ #include "mozilla/dom/PerformanceStorage.h"
+ #include "mozilla/glean/DomServiceworkersMetrics.h"
+@@ -15,6 +16,8 @@
+ #include "nsEscape.h"
+ #include "nsHttpChannel.h"
+ #include "nsIHttpHeaderVisitor.h"
++#include "nsIWritablePropertyBag.h"
++#include "nsIWritablePropertyBag2.h"
+ #include "nsIRedirectResultListener.h"
+ #include "nsQueryObject.h"
+ #include "nsStreamUtils.h"
+@@ -806,6 +809,24 @@ InterceptedHttpChannel::ResetInterception(bool aBypass) {
+   rv = SetupReplacementChannel(mURI, newChannel, true, flags);
+   NS_ENSURE_SUCCESS(rv, rv);
+ 
++  // Only an actual service-worker ResetInterception creates this marker.
++  // Synthetic service-worker responses and their redirects must never invoke
++  // the embedder merely because the original worker was consulted.
++  bool webViewDelegated = false;
++  if (StaticPrefs::network_webview_sw_fallback_native()) {
++    (void)GetPropertyAsBool(u"geckoview.webview.sw-delegated"_ns,
++                            &webViewDelegated);
++  }
++  if (webViewDelegated) {
++    nsCOMPtr<nsIWritablePropertyBag> bag = do_QueryInterface(newChannel);
++    nsCOMPtr<nsIWritablePropertyBag2> bag2 = do_QueryInterface(newChannel);
++    NS_ENSURE_TRUE(bag && bag2, NS_ERROR_NO_INTERFACE);
++    rv = bag->DeleteProperty(u"geckoview.webview.sw-delegated"_ns);
++    NS_ENSURE_SUCCESS(rv, rv);
++    rv = bag2->SetPropertyAsBool(u"geckoview.webview.sw-fallback"_ns, true);
++    NS_ENSURE_SUCCESS(rv, rv);
++  }
++
+   // Restore the non-default headers for fallback channel.
+   nsCOMPtr<nsIHttpChannel> httpChannel(do_QueryInterface(newChannel));
+   nsCOMPtr<nsIHttpHeaderVisitor> visitor =

@@ -1,0 +1,25 @@
+{
+  "scope": "Native6 adapter r2 with bootstrap callback suppression and explicit blank probe; runtime trials referenced separately",
+  "artifacts": [
+    {
+      "source": "provider-app/build/outputs/apk/debug/provider-app-debug.apk",
+      "retained": "artifacts/native6-checkpoint-20261119/provider-app-debug.apk",
+      "sha256": "083f8f3cf8a7e9301c89804c3ae56943e34c947a69b9c5ad17a3486ec0c3a404"
+    },
+    {
+      "source": "provider-loader-host/build/outputs/apk/debug/provider-loader-host-debug.apk",
+      "retained": "artifacts/native6-checkpoint-20261119/provider-loader-host-debug.apk",
+      "sha256": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0"
+    },
+    {
+      "source": "framework-host/build/outputs/apk/debug/framework-host-debug.apk",
+      "retained": "artifacts/native6-checkpoint-20261119/framework-host-debug.apk",
+      "sha256": "ffff6ee80fc8f0764588400c748ebfa28e2118e13afb9edad094a8e022fab7e8"
+    },
+    {
+      "source": "engine-probe/build/outputs/apk/debug/engine-probe-debug.apk",
+      "retained": "artifacts/native6-checkpoint-20261119/engine-probe-debug.apk",
+      "sha256": "96d3ea9238700584713e24d6d042b00af4d71293779ffc53f82dd1b710f57a3a"
+    }
+  ]
+}

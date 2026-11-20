@@ -1,0 +1,38 @@
+{
+  "status": "bounded-checkpoint-passed",
+  "providerApkSha256": "083f8f3cf8a7e9301c89804c3ae56943e34c947a69b9c5ad17a3486ec0c3a404",
+  "hostTests": {
+    "passed": 185,
+    "log": "/tmp/gecko-host-tests-nov19-final3.log",
+    "retainedLog": "host-tests.txt"
+  },
+  "pairedRegressionResults": "regression-results.json",
+  "domStorageTrial": "../provider-trial-20261119-192050-126374/provider-trial-result.json",
+  "nativeCookieResults": "cookie-engine-results.json",
+  "remainingFailures": [
+    "Custom header lost across redirect: ../provider-trial-20261119-191532-916114/provider-trial-result.json",
+    "Dynamic image preload requested while disabled; stock defers until re-enable."
+  ],
+  "imageLifecycle": "../engine-proofs-20261119-192141-909629/lifecycle-analysis.json",
+  "fullProviderComplete": false,
+  "stockImageLifecycleBaseline": "../image-lifecycle-stock-20261119-192654-903477/baseline-result.json",
+  "unactivatedPreloadDraft": {
+    "path": ".tools/gecko-native/staged-patches/draft-webview-dynamic-image-preload.patch",
+    "sha256": "c254f61d764767a78c917110c9eedae5b54c342893c4e5c83482b6e0ab4f9168",
+    "validation": "dry-run and JS syntax only; not compiled/run"
+  },
+  "finalOriginalProvider": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredMatchesCurrent": true,
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "archiveBytes": 52124066033,
+    "verification": "manifest/recorded SHA/size verified by each guarded trial; original archive preserved"
+  },
+  "imageLifecyclePairedFailure": "../provider-trial-20261119-192930-622989/provider-trial-result.json"
+}

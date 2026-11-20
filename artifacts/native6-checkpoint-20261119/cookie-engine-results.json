@@ -1,0 +1,12 @@
+[
+  {
+    "probe": "cookie-durability",
+    "exitCode": 0,
+    "output": "passed: /home/zane/source/mixed/geckoView-android/artifacts/engine-proofs-20261119-192555-103048\n"
+  },
+  {
+    "probe": "cookie-flush-fault",
+    "exitCode": 0,
+    "output": "passed: /home/zane/source/mixed/geckoView-android/artifacts/engine-proofs-20261119-192623-979990\n"
+  }
+]

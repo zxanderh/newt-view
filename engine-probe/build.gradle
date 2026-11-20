@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.geckowebview.engineprobe'
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+    defaultConfig {
+        applicationId 'dev.geckowebview.engineprobe'
+        minSdk 33
+        targetSdk 33
+        versionCode 1
+        versionName '0.1'
+        buildConfigField 'String', 'GECKO_VERSION', '"' + geckoviewVersion + '"'
+        buildConfigField 'boolean', 'EMBEDDING_PATCHED', (providers.gradleProperty('geckoNetworkPatch').orNull == 'stock' ? 'false' : 'true')
+        ndk { abiFilters 'x86_64' }
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main.java.srcDir(rootProject.file('probe-support/src/main/java'))
+}
+dependencies {
+    implementation "org.mozilla.geckoview:geckoview:${geckoviewVersion}"
+}
+apply from: rootProject.file('gradle/gecko-patches.gradle')
+

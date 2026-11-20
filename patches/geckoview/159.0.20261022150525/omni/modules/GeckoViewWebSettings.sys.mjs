@@ -1,0 +1,68 @@
+import { GeckoViewModule } from "resource://gre/modules/GeckoViewModule.sys.mjs";
+import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
+
+/** Per-session WebView settings; requires GeckoViewWebSettings actor registration. */
+export class GeckoViewWebSettings extends GeckoViewModule {
+  onInit() {
+    this.key = `GeckoViewWebSettings/browser/${this.browser.browsingContext.browserId}`;
+    this.registerListener(["GeckoView:WebSettings:Update", "GeckoView:WebSettings:Inspect"]);
+  }
+  async onEvent(event, data, callback) {
+    try {
+      if (event === "GeckoView:WebSettings:Inspect") {
+        const top = this.browser.browsingContext.top;
+        const frames = [];
+        const requests = [];
+        const visit = context => {
+          const frame = {id: String(context.id), top: context === top};
+          frames.push(frame);
+          try {
+            const actor = context.currentWindowGlobal?.getActor("GeckoViewWebSettings");
+            if (!actor) frame.error = "no actor";
+            else requests.push(actor.sendQuery("Inspect", {}).then(value => { frame.child = value; }, error => { frame.error = String(error); }));
+          } catch (error) { frame.error = String(error); }
+          for (const child of context.children) visit(child);
+        };
+        visit(top);
+        let timer;
+        const timedOut = await Promise.race([
+          Promise.all(requests).then(() => false),
+          new Promise(resolve => { timer = setTimeout(() => resolve(true), 2500); }),
+        ]);
+        clearTimeout(timer);
+        callback?.onSuccess(JSON.stringify({topId: String(top.id), browserId: String(top.browserId), key: this.key, textZoom: top.textZoom,
+          nativeImagePolicy: "webViewLoadsImages" in top ? top.webViewLoadsImages : null,
+          nativeDomStorage: "webViewLocalStorageEnabled" in top ? top.webViewLocalStorageEnabled : null,
+          published: Services.ppmm.sharedData.get(this.key) ?? null, timedOut, frames}));
+        return;
+      }
+      if (event !== "GeckoView:WebSettings:Update") throw new Error("Unknown setting event");
+      const top = this.browser.browsingContext.top;
+      const nativeImagePolicy = data.nativeImagePolicy === true;
+      if (nativeImagePolicy && !("webViewLoadsImages" in top)) {
+        throw new Error("Native image deferral capability is missing");
+      }
+      if (typeof data.domStorageEnabled === "boolean" && !("webViewLocalStorageEnabled" in top)) {
+        throw new Error("Native DOM storage capability is missing");
+      }
+      top.textZoom = data.textZoom / 100;
+      if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;
+      if (typeof data.domStorageEnabled === "boolean") top.webViewLocalStorageEnabled = data.domStorageEnabled;
+      const settings = {loadsImages: data.loadsImages === true, nativeImagePolicy};
+      dump(`WebSettingsImages: parent-update top=${top.id} browser=${top.browserId} allow=${settings.loadsImages}\n`);
+      Services.ppmm.sharedData.set(this.key, settings);
+      Services.ppmm.sharedData.flush();
+      function update(context) {
+        try { context.currentWindowGlobal?.getActor("GeckoViewWebSettings")?.sendAsyncMessage("Update", settings); }
+        catch (error) { console.error("WebSettings actor update", error); }
+        for (const child of context.children) update(child);
+      }
+      update(top);
+      callback?.onSuccess();
+    } catch (error) { callback?.onError(String(error)); }
+  }
+  onDestroy() {
+    Services.ppmm.sharedData.delete(this.key);
+    Services.ppmm.sharedData.flush();
+  }
+}

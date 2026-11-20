@@ -1,0 +1,19 @@
+diff --git a/patches/geckoview/159.0.20261022150525/omni/modules/GeckoViewWebSettings.sys.mjs b/patches/geckoview/159.0.20261022150525/omni/modules/GeckoViewWebSettings.sys.mjs
+index ae8406a..6cee9dc 100644
+--- a/patches/geckoview/159.0.20261022150525/omni/modules/GeckoViewWebSettings.sys.mjs
++++ b/patches/geckoview/159.0.20261022150525/omni/modules/GeckoViewWebSettings.sys.mjs
+@@ -36,6 +36,14 @@ export class GeckoViewWebSettings extends GeckoViewModule {
+       }
+       if (event !== "GeckoView:WebSettings:Update") throw new Error("Unknown setting event");
+       const top = this.browser.browsingContext.top;
++      if (Object.hasOwn(data, "domStorageEnabled")) {
++        if (typeof data.domStorageEnabled !== "boolean" || !("webViewLocalStorageEnabled" in top)) {
++          throw new Error("Native WebView localStorage policy capability unavailable");
++        }
++        // The callback acknowledges the parent field update, not content-process
++        // delivery. The Java bridge must gate loads/observations accordingly.
++        top.webViewLocalStorageEnabled = data.domStorageEnabled;
++      }
+       top.textZoom = data.textZoom / 100;
+       const settings = {loadsImages: data.loadsImages === true};
+       dump(`WebSettingsImages: parent-update top=${top.id} browser=${top.browserId} allow=${settings.loadsImages}\n`);

@@ -1,0 +1,37 @@
+[
+  {
+    "scenario": "settings",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192220-451763\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "cookie-core",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192247-473767\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "history",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192311-971809\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "java-interface",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192344-818549\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "interception-lifecycle",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192424-612579\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "http-lifecycle",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192451-163121\nProvider controller: passed (navigation-trial)\n"
+  },
+  {
+    "scenario": "javascript-lifecycle",
+    "exitCode": 0,
+    "output": "Artifacts: /home/zane/source/mixed/geckoView-android/artifacts/provider-trial-20261119-192520-457122\nProvider controller: passed (navigation-trial)\n"
+  }
+]

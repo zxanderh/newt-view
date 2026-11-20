@@ -1,0 +1,64 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Image deferral observer</title>
+<script>
+// A privileged harness must disable the per-browser image flag before calling
+// start(). Supply distinct HTTP URLs and observe server requests independently.
+window.imageGate = {events: [], ready: false};
+addEventListener("load", () => { imageGate.pageLoaded = true; imageGate.events.push("document-load"); });
+imageGate.start = function(urls) {
+  const watch = (label, image) => {
+    image.addEventListener("load", () => imageGate.events.push(label + ":load"));
+    image.addEventListener("error", () => imageGate.events.push(label + ":error"));
+    image.src = urls[label];
+    return image;
+  };
+  imageGate.top = watch("top", document.createElement("img"));
+  document.body.appendChild(imageGate.top);
+  imageGate.detached = watch("detached", new Image());
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  imageGate.shadow = watch("shadow", document.createElement("img"));
+  host.attachShadow({mode: "open"}).appendChild(imageGate.shadow);
+  imageGate.frame = document.createElement("iframe");
+  imageGate.frame.onload = () => {
+    imageGate.frameImage = watch("frame", imageGate.frame.contentDocument.createElement("img"));
+    imageGate.frame.contentDocument.body.appendChild(imageGate.frameImage);
+    imageGate.ready = true;
+  };
+  imageGate.frame.srcdoc = "<!doctype html><body></body>";
+  document.body.appendChild(imageGate.frame);
+};
+imageGate.snapshot = function() {
+  const sample = image => image ? {complete: image.complete, width: image.naturalWidth} : null;
+  return {pageLoaded: !!imageGate.pageLoaded, ready: imageGate.ready,
+    top: sample(imageGate.top), detached: sample(imageGate.detached),
+    shadow: sample(imageGate.shadow), frame: sample(imageGate.frameImage),
+    events: [...imageGate.events]};
+};
+</script>
+<body></body>
+<script>
+imageGate.exerciseExtras = function(base, token) {
+  const url = name => base + '/image-lifecycle-image?token=' + encodeURIComponent(token) + '&case=' + name;
+  const watch = (name, image) => {
+    image.addEventListener('load', () => imageGate.events.push(name + ':load'));
+    image.addEventListener('error', () => imageGate.events.push(name + ':error'));
+    image.src = url(name);
+    return image;
+  };
+  imageGate.adopted = watch('adopted', document.createElement('img'));
+  imageGate.frame.contentDocument.adoptNode(imageGate.adopted);
+  imageGate.frame.contentDocument.body.appendChild(imageGate.adopted);
+  imageGate.preload = document.createElement('link');
+  imageGate.preload.rel = 'preload'; imageGate.preload.as = 'image';
+  imageGate.preload.href = url('preload'); document.head.appendChild(imageGate.preload);
+};
+imageGate.snapshotAll = function() {
+  const snapshot = imageGate.snapshot();
+  snapshot.adopted = imageGate.adopted ? {complete: imageGate.adopted.complete,
+    width: imageGate.adopted.naturalWidth,
+    ownerIsFrame: imageGate.adopted.ownerDocument === imageGate.frame.contentDocument} : null;
+  return snapshot;
+};
+</script>

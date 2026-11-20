@@ -1,0 +1,48 @@
+"""Local TLS cookie fixture; its public test CA is scoped to the test APK."""
+import contextlib
+import http.server
+import pathlib
+import ssl
+import subprocess
+import threading
+
+import waydroid
+
+MATERIAL = pathlib.Path(__file__).resolve().parent / "fixtures/cookie-policy-tls"
+CERTIFICATE = MATERIAL / "TEST_ONLY_server.pem"
+PRIVATE_KEY = MATERIAL / "TEST_ONLY_server.key"
+CA_CERTIFICATE = MATERIAL / "TEST_ONLY_ca.pem"
+
+
+def new_server():
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), waydroid.Fixtures)
+    try:
+        waydroid.Fixtures.initialize_state(server)
+        server.cookie_policy_tls = True
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(CERTIFICATE, PRIVATE_KEY)
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        return server
+    except BaseException:
+        server.server_close()
+        raise
+
+
+@contextlib.contextmanager
+def fixtures(device):
+    server = new_server()
+    port = server.server_port
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    mapped = False
+    try:
+        device.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
+        mapped = True
+        yield f"https://localhost:{port}", server
+    finally:
+        if mapped:
+            try:
+                device.adb("reverse", "--remove", f"tcp:{port}", check=False, timeout=10)
+            except (RuntimeError, subprocess.TimeoutExpired, OSError):
+                pass
+        server.shutdown(); server.server_close(); thread.join(timeout=5)

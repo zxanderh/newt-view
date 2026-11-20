@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        maven {
+            url = uri("$rootDir/.tools/gecko-patched-maven")
+            content {
+                includeModule('org.mozilla.geckoview', 'geckoview-network-patched')
+                includeModule('org.mozilla.geckoview', 'geckoview-native-patched')
+            }
+        }
+        google()
+        mavenCentral()
+        maven { url = uri('https://maven.mozilla.org/maven2/') }
+    }
+}
+rootProject.name = 'gecko-webview-provider'
+include ':framework-host', ':engine-probe', ':external-host', ':external-host-b', ':provider-adapter', ':provider-app', ':provider-loader-host'
+

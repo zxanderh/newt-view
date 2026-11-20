@@ -1,0 +1,296 @@
+diff --git a/netwerk/cookie/CookieDBWriteQueue.cpp b/netwerk/cookie/CookieDBWriteQueue.cpp
+index 5db0327..de8d2a8 100644
+--- a/netwerk/cookie/CookieDBWriteQueue.cpp
++++ b/netwerk/cookie/CookieDBWriteQueue.cpp
+@@ -187,6 +187,7 @@ void CookieDBWriteQueue::Flush() {
+   if (mStorage->ExecuteWriteBatch(removals, insertions, updates)) {
+     ++mFlushesInFlight;
+   } else {
++    mStorage->MarkPersistenceFailure();
+     // Dispatching only fails when the connection or the statements are gone,
+     // which never recovers on its own. Retrying would spin the timer forever.
+     COOKIE_LOGSTRING(LogLevel::Warning,
+diff --git a/netwerk/cookie/CookiePersistentStorage.cpp b/netwerk/cookie/CookiePersistentStorage.cpp
+index 4ad483f..0e29876 100644
+--- a/netwerk/cookie/CookiePersistentStorage.cpp
++++ b/netwerk/cookie/CookiePersistentStorage.cpp
+@@ -15,6 +15,9 @@
+ #include "mozIStorageBindingParamsArray.h"
+ #include "mozIStorageError.h"
+ #include "mozIStorageFunction.h"
++#include "mozIStorageResultSet.h"
++#include "mozIStorageRow.h"
++#include "mozilla/dom/Promise.h"
+ #include "mozIStorageService.h"
+ #include "mozStorageHelper.h"
+ #include "mozilla/AppShutdown.h"
+@@ -376,6 +379,7 @@ class DBListenerErrorHandler : public mozIStorageStatementCallback {
+            result, GetOpType(), message.get()));
+     }
+ 
++    mStorage->MarkPersistenceFailure();
+     // Rebuild the database.
+     mStorage->HandleCorruptDB();
+ 
+@@ -434,7 +438,12 @@ class RemoveCookieDBListener final : public DBListenerErrorHandler {
+         "RemoveCookieDBListener::HandleResult");
+     return NS_OK;
+   }
+-  NS_IMETHOD HandleCompletion(uint16_t /*aReason*/) override { return NS_OK; }
++  NS_IMETHOD HandleCompletion(uint16_t aReason) override {
++    if (aReason != mozIStorageStatementCallback::REASON_FINISHED) {
++      mStorage->MarkPersistenceFailure();
++    }
++    return NS_OK;
++  }
+ };
+ 
+ NS_IMPL_ISUPPORTS(RemoveCookieDBListener, mozIStorageStatementCallback)
+@@ -556,8 +565,9 @@ void CookiePersistentStorage::RemoveAllInternal() {
+     if (NS_SUCCEEDED(rv)) {
+       nsCOMPtr<mozIStoragePendingStatement> handle;
+       rv = stmt->ExecuteAsync(mRemoveListener, getter_AddRefs(handle));
+-      MOZ_ASSERT(NS_SUCCEEDED(rv));
++      if (NS_FAILED(rv)) mPersistenceFailure = true;
+     } else {
++      mPersistenceFailure = true;
+       // Recreate the database.
+       COOKIE_LOGSTRING(LogLevel::Debug,
+                        ("RemoveAll(): corruption detected with rv 0x%" PRIx32,
+@@ -783,6 +793,9 @@ void CookiePersistentStorage::OnWriteBatchCompleted(uint16_t aReason) {
+     mCorruptFlag = OK;
+   }
+ 
++  if (aReason != mozIStorageStatementCallback::REASON_FINISHED) {
++    mPersistenceFailure = true;
++  }
+   mWriteQueue->OnFlushCompleted();
+ 
+   // This notification is just for testing. It means "every change made so far
+@@ -797,6 +810,72 @@ void CookiePersistentStorage::OnWriteBatchCompleted(uint16_t aReason) {
+   }
+ }
+ 
++// A checkpoint statement is submitted to the same asynchronous connection
++// after FlushNow. Storage serializes this work after prior batches and removes.
++class WebViewCookieFlushListener final : public mozIStorageStatementCallback {
++ public:
++  NS_DECL_ISUPPORTS
++  WebViewCookieFlushListener(CookiePersistentStorage* aStorage,
++                             dom::Promise* aPromise)
++      : mStorage(aStorage), mPromise(aPromise) {}
++  NS_IMETHOD HandleResult(mozIStorageResultSet* aResults) override {
++    nsCOMPtr<mozIStorageRow> row;
++    nsresult rv = aResults->GetNextRow(getter_AddRefs(row));
++    int32_t busy = -1, log = -1, checkpointed = -1;
++    if (NS_FAILED(rv) || !row || NS_FAILED(row->GetInt32(0, &busy)) ||
++        NS_FAILED(row->GetInt32(1, &log)) ||
++        NS_FAILED(row->GetInt32(2, &checkpointed)) || busy != 0 ||
++        (log < 0 || checkpointed != log)) {
++      mFailed = true;
++    } else {
++      mSawResult = true;
++    }
++    return NS_OK;
++  }
++  NS_IMETHOD HandleError(mozIStorageError*) override {
++    mFailed = true;
++    return NS_OK;
++  }
++  NS_IMETHOD HandleCompletion(uint16_t aReason) override {
++    if (mFailed || !mSawResult || mStorage->PersistenceFailed() ||
++        aReason != mozIStorageStatementCallback::REASON_FINISHED) {
++      mPromise->MaybeReject(NS_ERROR_FAILURE);
++    } else {
++      mPromise->MaybeResolveWithUndefined();
++    }
++    return NS_OK;
++  }
++ private:
++  ~WebViewCookieFlushListener() = default;
++  RefPtr<CookiePersistentStorage> mStorage;
++  RefPtr<dom::Promise> mPromise;
++  bool mFailed = false;
++  bool mSawResult = false;
++};
++NS_IMPL_ISUPPORTS(WebViewCookieFlushListener, mozIStorageStatementCallback)
++
++void CookiePersistentStorage::AsyncWebViewFlush(dom::Promise* aPromise) {
++  MOZ_ASSERT(NS_IsMainThread());
++  if (!mDBConn || mPersistenceFailure) {
++    aPromise->MaybeReject(NS_ERROR_FAILURE);
++    return;
++  }
++  mWriteQueue->FlushNow();
++  if (mPersistenceFailure || !mDBConn) {
++    aPromise->MaybeReject(NS_ERROR_FAILURE);
++    return;
++  }
++  nsCOMPtr<mozIStorageAsyncStatement> stmt;
++  nsresult rv = mDBConn->CreateAsyncStatement(
++      "PRAGMA wal_checkpoint(FULL)"_ns, getter_AddRefs(stmt));
++  if (NS_FAILED(rv)) { aPromise->MaybeReject(rv); return; }
++  nsCOMPtr<mozIStoragePendingStatement> handle;
++  RefPtr<WebViewCookieFlushListener> listener =
++      new WebViewCookieFlushListener(this, aPromise);
++  rv = stmt->ExecuteAsync(listener, getter_AddRefs(handle));
++  if (NS_FAILED(rv)) aPromise->MaybeReject(rv);
++}
++
+ // nsIAsyncShutdownBlocker
+ 
+ NS_IMETHODIMP
+diff --git a/netwerk/cookie/CookiePersistentStorage.h b/netwerk/cookie/CookiePersistentStorage.h
+index 1af7e99..de1b495 100644
+--- a/netwerk/cookie/CookiePersistentStorage.h
++++ b/netwerk/cookie/CookiePersistentStorage.h
+@@ -22,6 +22,7 @@ class nsIEffectiveTLDService;
+ class nsIURI;
+ 
+ namespace mozilla {
++namespace dom { class Promise; }
+ namespace net {
+ 
+ class CookieDBWriteQueue;
+@@ -37,6 +38,8 @@ class CookiePersistentStorage final : public CookieStorage,
+ 
+   static already_AddRefed<CookiePersistentStorage> Create();
+ 
++  CookiePersistentStorage* AsPersistentStorage() override { return this; }
++
+   void HandleCorruptDB();
+ 
+   void StaleCookies(const nsTArray<RefPtr<Cookie>>& aCookieList,
+@@ -62,6 +65,9 @@ class CookiePersistentStorage final : public CookieStorage,
+   };
+ 
+   void OnWriteBatchCompleted(uint16_t aReason);
++  void MarkPersistenceFailure() { mPersistenceFailure = true; }
++  bool PersistenceFailed() const { return mPersistenceFailure; }
++  void AsyncWebViewFlush(dom::Promise* aPromise);
+ 
+  protected:
+   const char* NotificationTopic() const override { return "cookie-changed"; }
+@@ -112,6 +118,8 @@ class CookiePersistentStorage final : public CookieStorage,
+ 
+   void CollectCookieJarSizeData() override;
+ 
++  // Sticky: an earlier failed write must not be hidden by a later checkpoint.
++  bool mPersistenceFailure = false;
+   UniquePtr<CookieDBWriteQueue> mWriteQueue;
+ 
+   nsCOMPtr<nsIThread> mThread;
+diff --git a/netwerk/cookie/CookieService.cpp b/netwerk/cookie/CookieService.cpp
+index bb956d3..2c19bae 100644
+--- a/netwerk/cookie/CookieService.cpp
++++ b/netwerk/cookie/CookieService.cpp
+@@ -1554,6 +1554,25 @@ class RemoveAllSinceRunnable : public Runnable {
+ 
+ }  // namespace
+ 
++NS_IMETHODIMP
++CookieService::AsyncWebViewFlush(JSContext* aCx, Promise** aRetVal) {
++  nsIGlobalObject* global = xpc::CurrentNativeGlobal(aCx);
++  NS_ENSURE_TRUE(global, NS_ERROR_UNEXPECTED);
++  ErrorResult error;
++  RefPtr<Promise> promise = Promise::Create(global, error);
++  if (error.Failed()) {
++    return error.StealNSResult();
++  }
++  if (!IsInitialized() || !mPersistentStorage->AsPersistentStorage()) {
++    promise->MaybeReject(NS_ERROR_NOT_AVAILABLE);
++  } else {
++    mPersistentStorage->EnsureInitialized();
++    mPersistentStorage->AsPersistentStorage()->AsyncWebViewFlush(promise);
++  }
++  promise.forget(aRetVal);
++  return NS_OK;
++}
++
+ NS_IMETHODIMP
+ CookieService::RemoveAllSince(int64_t aSinceWhen, JSContext* aCx,
+                               Promise** aRetVal) {
+diff --git a/netwerk/cookie/CookieStorage.h b/netwerk/cookie/CookieStorage.h
+index 85aa487..1a33bf1 100644
+--- a/netwerk/cookie/CookieStorage.h
++++ b/netwerk/cookie/CookieStorage.h
+@@ -23,6 +23,7 @@ namespace mozilla {
+ namespace net {
+ 
+ class CookieParser;
++class CookiePersistentStorage;
+ 
+ // Inherit from CookieKey so this can be stored in nsTHashTable
+ // TODO: why aren't we using nsClassHashTable<CookieKey, ArrayType>?
+@@ -55,6 +56,7 @@ class CookieEntry : public CookieKey {
+ 
+ class CookieStorage : public nsIObserver, public nsSupportsWeakReference {
+  public:
++  virtual CookiePersistentStorage* AsPersistentStorage() { return nullptr; }
+   NS_DECL_THREADSAFE_ISUPPORTS
+   NS_DECL_NSIOBSERVER
+ 
+diff --git a/netwerk/cookie/nsICookieManager.idl b/netwerk/cookie/nsICookieManager.idl
+index 064d86f..1883b3a 100644
+--- a/netwerk/cookie/nsICookieManager.idl
++++ b/netwerk/cookie/nsICookieManager.idl
+@@ -38,6 +38,10 @@ interface nsICookieManager : nsISupports
+    */
+   void removeAll();
+ 
++  /** Flush queued persistent cookie mutations and durably checkpoint the WAL. */
++  [implicit_jscontext]
++  Promise asyncWebViewFlush();
++
+   /**
+    * Returns an array of cookies in the cookie list.
+    * The objects in the array are of type nsICookie
+diff --git a/b/netwerk/test/unit/test_webview_cookie_flush.js b/netwerk/test/unit/test_webview_cookie_flush.js
+new file mode 100644
+index 0000000..bce5062
+--- /dev/null
++++ b/netwerk/test/unit/test_webview_cookie_flush.js
+@@ -0,0 +1,30 @@
++/* Verify flush observes writes, overwrites and removals before its barrier. */
++add_task(async function test_webview_cookie_flush() {
++  const profile = do_get_profile();
++  await promise_load_profile();
++  const host = "flush.example.com";
++  const expiry = Math.floor(Date.now() / 1000) + 3600;
++  const add = (name, value) => Services.cookies.add(
++    host, "/", name, value, false, false, false, expiry, {},
++    Ci.nsICookie.SAMESITE_UNSET, Ci.nsICookie.SCHEME_HTTP
++  );
++  add("one", "before");
++  add("one", "after");
++  add("two", "temporary");
++  Services.cookies.remove(host, "two", "/", {});
++  await Services.cookies.asyncWebViewFlush();
++  let db = Services.storage.openDatabase(do_get_cookie_file(profile));
++  let stmt = db.createStatement("SELECT name, value FROM moz_cookies WHERE host = :host ORDER BY name");
++  stmt.bindByName("host", host);
++  Assert.ok(stmt.executeStep());
++  Assert.equal(stmt.getUTF8String(0), "one");
++  Assert.equal(stmt.getUTF8String(1), "after");
++  Assert.ok(!stmt.executeStep());
++  stmt.finalize();
++  db.close();
++  Services.cookies.removeAll();
++  await Services.cookies.asyncWebViewFlush();
++  db = Services.storage.openDatabase(do_get_cookie_file(profile));
++  Assert.equal(do_count_cookies_in_db(db, host), 0);
++  db.close();
++});
+diff --git a/netwerk/test/unit/xpcshell.toml b/netwerk/test/unit/xpcshell.toml
+index cf3edc4..feb1961 100644
+--- a/netwerk/test/unit/xpcshell.toml
++++ b/netwerk/test/unit/xpcshell.toml
+@@ -600,6 +600,8 @@ prefs = [
+ 
+ ["test_content_sniffer.js"]
+ 
++["test_webview_cookie_flush.js"]
++
+ ["test_cookie_blacklist.js"]
+ 
+ ["test_cookie_header.js"]

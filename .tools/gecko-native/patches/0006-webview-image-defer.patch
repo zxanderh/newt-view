@@ -1,0 +1,234 @@
+--- a/docshell/base/BrowsingContext.cpp
++++ b/docshell/base/BrowsingContext.cpp
+@@ -4100,6 +4100,15 @@
+   // state when new iframes are inserted.
+ }
+ 
++void BrowsingContext::DidSet(FieldIndex<IDX_WebViewLoadsImages>, bool aOldValue) {
++  if (!GetWebViewLoadsImages() || aOldValue == GetWebViewLoadsImages()) return;
++  PreOrderWalk([](BrowsingContext* context) {
++    Document* document = context->GetDocument();
++    if (!document) return;
++    document->ResumeWebViewDeferredImages();
++  });
++}
++
+ void BrowsingContext::DidSet(FieldIndex<IDX_TextZoom>, float aOldValue) {
+   if (GetTextZoom() == aOldValue) {
+     return;
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -242,6 +242,9 @@
+         {.mCanSet = CanSet::Unrestricted, .mDefault = [] { return 1.0f; }})    \
+   FIELD(WatchedByDevToolsInternal, bool,                                       \
+         {.mTopOnly = true, .mCanSet = CanSet::Custom})                         \
++  FIELD(WebViewLoadsImages, bool,                                             \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                     \
++         .mDefault = [] { return true; }})                                    \
+   FIELD(TextZoom, float,                                                       \
+         {.mCanSet = CanSet::Unrestricted, .mDefault = [] { return 1.0f; }})    \
+   FIELD(OverrideDPPX, float,                                                   \
+@@ -1487,6 +1490,7 @@
+   // void DidSet(FieldIndex<IDX_ForceDesktopViewport>, bool aOldValue);
+ 
+   void DidSet(FieldIndex<IDX_FullZoom>, float aOldValue);
++  void DidSet(FieldIndex<IDX_WebViewLoadsImages>, bool aOldValue);
+   void DidSet(FieldIndex<IDX_TextZoom>, float aOldValue);
+   void DidSet(FieldIndex<IDX_AuthorStyleDisabledDefault>);
+ 
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -305,6 +305,7 @@
+   // SetWithoutSyncing can be used if context hasn't been attached.
+   Transaction txn;
+   txn.SetBrowserId(GetBrowserId());
++  txn.SetWebViewLoadsImages(GetWebViewLoadsImages());
+   txn.SetIsAppTab(GetIsAppTab());
+   txn.SetIsCaptivePortalTab(GetIsCaptivePortalTab());
+   txn.SetHasSiblings(GetHasSiblings());
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -10590,6 +10590,17 @@
+   }
+ }
+ 
++void Document::TrackWebViewDeferredImage(nsImageLoadingContent* aImage) {
++  mWebViewDeferredImages.AppendElement(WeakPtr<nsImageLoadingContent>(aImage));
++}
++
++void Document::ResumeWebViewDeferredImages() {
++  auto deferred = std::move(mWebViewDeferredImages);
++  for (const auto& weak : deferred) {
++    if (nsImageLoadingContent* image = weak.get()) image->ResumeWebViewDeferredImage(this);
++  }
++}
++
+ HTMLCollection* Document::Images() {
+   if (!mImages) {
+     mImages = new ContentList(this, kNameSpaceID_XHTML, nsGkAtoms::img,
+--- a/dom/base/Document.h
++++ b/dom/base/Document.h
+@@ -134,6 +134,7 @@
+ class PolicyContainer;
+ class gfxUserFontSet;
+ class mozIDOMWindowProxy;
++class nsImageLoadingContent;
+ class nsCommandManager;
+ class nsCycleCollectionTraversalCallback;
+ class nsDOMCaretPosition;
+@@ -3650,6 +3651,8 @@
+   void GetDir(nsAString& aDirection) const;
+   void SetDir(const nsAString& aDirection);
+   HTMLCollection* Images();
++  void TrackWebViewDeferredImage(nsImageLoadingContent* aImage);
++  void ResumeWebViewDeferredImages();
+   HTMLCollection* Embeds();
+   HTMLCollection* Plugins() { return Embeds(); }
+   HTMLCollection* Links();
+@@ -4985,6 +4988,7 @@
+ 
+   nsWeakPtr mDocumentLoadGroup;
+ 
++  nsTArray<WeakPtr<nsImageLoadingContent>> mWebViewDeferredImages;
+   WeakPtr<nsDocShell> mDocumentContainer;
+ 
+   NotNull<const Encoding*> mCharacterSet;
+--- a/dom/base/nsImageLoadingContent.cpp
++++ b/dom/base/nsImageLoadingContent.cpp
+@@ -27,6 +27,7 @@
+ #include "mozilla/StaticPrefs_image.h"
+ #include "mozilla/StaticPrefs_svg.h"
+ #include "mozilla/dom/BindContext.h"
++#include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/ContentList.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/Element.h"
+@@ -104,7 +105,10 @@
+       JSCallingLocation::AutoFallback fallback(&mCallingLocation);
+       mElement->mUseUrgentStartForChannel = mUseUrgentStartForChannel;
+       mElement->ClearImageLoadTask();
+-      mElement->LoadSelectedImage(mAlwaysLoad, /* aStopLazyLoading = */ false);
++      // A setting change can occur after the task was queued.
++      if (!mElement->MaybeDeferWebViewImage()) {
++        mElement->LoadSelectedImage(mAlwaysLoad, /* aStopLazyLoading = */ false);
++      }
+     }
+     mDocument->UnblockOnload(false);
+   }
+@@ -162,6 +166,7 @@
+   // Roughly step 1 and 2.
+   // FIXME(emilio): Would be great to do this more per-spec. We don't cancel
+   // existing loads etc.
++  if (MaybeDeferWebViewImage()) return;
+   if (!LoadingEnabled() || !GetOurOwnerDoc()->ShouldLoadImages()) {
+     return;
+   }
+@@ -230,6 +235,30 @@
+   // The task checks this to determine if it was the last queued event, and so
+   // earlier tasks are implicitly canceled.
+   CycleCollectedJSContext::Get()->DispatchToMicroTask(task.forget());
++}
++
++bool nsImageLoadingContent::MaybeDeferWebViewImage() {
++  Document* document = GetOurOwnerDoc();
++  auto* bc = document->GetBrowsingContext();
++  if (bc && !bc->Top()->GetWebViewLoadsImages()) {
++    if (!mWebViewImageDeferred || mWebViewDeferredDocument.get() != document) {
++      mWebViewImageDeferred = true;
++      mWebViewDeferredDocument = document;
++      document->TrackWebViewDeferredImage(this);
++    }
++    return true;
++  }
++  mWebViewImageDeferred = false;
++  mWebViewDeferredDocument = nullptr;
++  return false;
++}
++
++void nsImageLoadingContent::ResumeWebViewDeferredImage(Document* aRegisteredDocument) {
++  if (!mWebViewImageDeferred || GetOurOwnerDoc() != aRegisteredDocument ||
++      mWebViewDeferredDocument.get() != aRegisteredDocument) return;
++  // A concurrent setting change can disable this document again.
++  if (MaybeDeferWebViewImage()) return;
++  QueueImageTask(nullptr, nullptr, true, false, true);
+ }
+ 
+ void nsImageLoadingContent::ClearImageLoadTask() {
+--- a/dom/base/nsImageLoadingContent.h
++++ b/dom/base/nsImageLoadingContent.h
+@@ -18,6 +18,7 @@
+ #include "mozilla/dom/BindingDeclarations.h"
+ #include "mozilla/dom/Promise.h"
+ #include "mozilla/dom/RustTypes.h"
++#include "mozilla/WeakPtr.h"
+ #include "nsAttrValue.h"
+ #include "nsCOMPtr.h"
+ #include "nsIContentPolicy.h"
+@@ -48,7 +49,7 @@
+ #  undef LoadImage
+ #endif
+ 
+-class nsImageLoadingContent : public nsIImageLoadingContent {
++class nsImageLoadingContent : public nsIImageLoadingContent, public mozilla::SupportsWeakPtr {
+  protected:
+   friend class ImageLoadTask;
+   template <typename T>
+@@ -71,6 +72,9 @@
+   // bindings.
+ 
+   bool LoadingEnabled() const { return mLoadingEnabled; }
++  bool WebViewImageDeferred() const { return mWebViewImageDeferred; }
++  void ResumeWebViewDeferredImage(mozilla::dom::Document* aRegisteredDocument);
++  bool MaybeDeferWebViewImage();
+   void AddObserver(imgINotificationObserver* aObserver);
+   void RemoveObserver(imgINotificationObserver* aObserver);
+   already_AddRefed<imgIRequest> GetRequest(int32_t aRequestType,
+@@ -554,6 +558,8 @@
+ 
+  protected:
+   bool mLoadingEnabled : 1 = true;
++  bool mWebViewImageDeferred : 1 = false;
++  mozilla::WeakPtr<mozilla::dom::Document> mWebViewDeferredDocument;
+   /**
+    * Flag to indicate whether the channel should be mark as urgent-start.
+    * It should be set in *Element and passed to nsContentUtils::LoadImage.
+--- a/dom/chrome-webidl/BrowsingContext.webidl
++++ b/dom/chrome-webidl/BrowsingContext.webidl
+@@ -177,6 +177,7 @@
+ 
+   [SetterThrows] attribute float fullZoom;
+ 
++  [SetterThrows] attribute boolean webViewLoadsImages;
+   [SetterThrows] attribute float textZoom;
+ 
+   // Override the dots-per-CSS-pixel scaling factor in this BrowsingContext
+--- a/dom/html/HTMLImageElement.cpp
++++ b/dom/html/HTMLImageElement.cpp
+@@ -134,6 +134,7 @@
+ // It is still not clear what value should img.complete return in various
+ // cases, see https://github.com/whatwg/html/issues/4884
+ bool HTMLImageElement::Complete() const {
++  if (WebViewImageDeferred() && (HasAttr(nsGkAtoms::srcset) || HasNonEmptyAttr(nsGkAtoms::src))) return false;
+   if (!HasAttr(nsGkAtoms::srcset) && !HasNonEmptyAttr(nsGkAtoms::src)) {
+     return true;
+   }
+--- a/parser/html/nsHtml5TreeOpExecutor.cpp
++++ b/parser/html/nsHtml5TreeOpExecutor.cpp
+@@ -1324,6 +1324,7 @@
+     const nsAString& aMedia, const nsAString& aSrcset, const nsAString& aSizes,
+     const nsAString& aImageReferrerPolicy, bool aLinkPreload,
+     const nsAString& aFetchPriority, const nsAString& aType) {
++  if (auto* bc = mDocument->GetBrowsingContext(); bc && !bc->Top()->GetWebViewLoadsImages()) return;
+   nsCOMPtr<nsIURI> baseURI = BaseURIForPreload();
+   bool isImgSet = false;
+   nsCOMPtr<nsIURI> uri =
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -741,6 +741,7 @@
+   bool FullscreenAllowed() const;
+ 
+   float FullZoom() const { return GetFullZoom(); }
++  bool WebViewLoadsImages() const { return GetWebViewLoadsImages(); }
+   float TextZoom() const { return GetTextZoom(); }
+ 
+   float OverrideDPPX() const { return Top()->GetOverrideDPPX(); }

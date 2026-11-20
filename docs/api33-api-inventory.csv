@@ -1,0 +1,633 @@
+class_name,method,descriptor,access,work_item,status,evidence
+android.webkit.WebViewFactoryProvider,createPacProcessor,()Landroid/webkit/PacProcessor;,0x0001 (PUBLIC),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,createWebView,(Landroid/webkit/WebView;Landroid/webkit/WebView$PrivateAccess;)Landroid/webkit/WebViewProvider;,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactoryProvider,getCookieManager,()Landroid/webkit/CookieManager;,0x0401 (PUBLIC ABSTRACT),P05,partial,Validated native capability gates core manager acquisition. Paired manager-before-view/core callbacks/UI sync/HttpOnly/deletion pass in artifacts/provider-trial-20261119-191407-413576/provider-trial-result.json. Global/third-party policy and expired-cookie removal remain unsupported; broader startup/fault contracts open.
+android.webkit.WebViewFactoryProvider,getGeolocationPermissions,()Landroid/webkit/GeolocationPermissions;,0x0401 (PUBLIC ABSTRACT),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,getPacProcessor,()Landroid/webkit/PacProcessor;,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactoryProvider,getServiceWorkerController,()Landroid/webkit/ServiceWorkerController;,0x0401 (PUBLIC ABSTRACT),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,getStatics,()Landroid/webkit/WebViewFactoryProvider$Statics;,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactoryProvider,getTokenBindingService,()Landroid/webkit/TokenBindingService;,0x0401 (PUBLIC ABSTRACT),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,getTracingController,()Landroid/webkit/TracingController;,0x0401 (PUBLIC ABSTRACT),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,getWebIconDatabase,()Landroid/webkit/WebIconDatabase;,0x0401 (PUBLIC ABSTRACT),P14,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider,getWebStorage,()Landroid/webkit/WebStorage;,0x0401 (PUBLIC ABSTRACT),P05,smoke_only,GeckoWebStorage real-profile DOM_STORAGES deletion; paired main-thread IndexedDB restart/clear/reuse and same-process cookie smoke. See docs/storage-manager.md; full manager/thread/storage contracts remain open.
+android.webkit.WebViewFactoryProvider,getWebViewClassLoader,()Ljava/lang/ClassLoader;,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactoryProvider,getWebViewDatabase,(Landroid/content/Context;)Landroid/webkit/WebViewDatabase;,0x0401 (PUBLIC ABSTRACT),P05,unimplemented,GeckoFactory.java explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,clearClientCertPreferences,(Ljava/lang/Runnable;)V,0x0401 (PUBLIC ABSTRACT),P00,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,enableSlowWholeDocumentDraw,()V,0x0401 (PUBLIC ABSTRACT),P11,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,findAddress,(Ljava/lang/String;)Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P00,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,freeMemoryForTests,()V,0x0401 (PUBLIC ABSTRACT),P00,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,getDefaultUserAgent,(Landroid/content/Context;)Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,smoke_only,artifacts/provider-trial-20261101-142449-852783/: default/A/B concurrent live cookie namespaces and native suffix-profile open files; UA nonempty before first view; late suffix rejected. Full defaults/threads/lock/durability contracts open.
+android.webkit.WebViewFactoryProvider$Statics,getSafeBrowsingPrivacyPolicyUrl,()Landroid/net/Uri;,0x0401 (PUBLIC ABSTRACT),P08,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,initSafeBrowsing,(Landroid/content/Context;Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P08,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,parseFileChooserResult,(ILandroid/content/Intent;)[Landroid/net/Uri;,0x0401 (PUBLIC ABSTRACT),P12,prototype_code,GeckoFactory.Statics source route; no complete contract evidence.
+android.webkit.WebViewFactoryProvider$Statics,setSafeBrowsingWhitelist,(Ljava/util/List;Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P08,unimplemented,GeckoFactory.Statics explicitly throws UnsupportedOperationException.
+android.webkit.WebViewFactoryProvider$Statics,setWebContentsDebuggingEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P14,prototype_code,GeckoFactory.Statics source route; no complete contract evidence.
+android.webkit.WebViewProvider,addJavascriptInterface,(Ljava/lang/Object;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P04,prototype_code,"Production registry/dispatch passes paired API33 trial artifacts/provider-trial-20261109-195455-908077/provider-trial-result.json; removal, re-addition and replacement are covered. Full lifetime, GC, threading, security and callback contracts remain open; see docs/javascript-interface-feasibility.md."
+android.webkit.WebViewProvider,canGoBack,()Z,0x0401 (PUBLIC ABSTRACT),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebViewProvider,canGoBackOrForward,(I)Z,0x0401 (PUBLIC ABSTRACT),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebViewProvider,canGoForward,()Z,0x0401 (PUBLIC ABSTRACT),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebViewProvider,canZoomIn,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,canZoomOut,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,capturePicture,()Landroid/graphics/Picture;,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearCache,(Z)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearFormData,()V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearHistory,()V,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearMatches,()V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearSslPreferences,()V,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,clearView,()V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,copyBackForwardList,()Landroid/webkit/WebBackForwardList;,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,createPrintDocumentAdapter,(Ljava/lang/String;)Landroid/print/PrintDocumentAdapter;,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,createWebMessageChannel,()[Landroid/webkit/WebMessagePort;,0x0401 (PUBLIC ABSTRACT),P03,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,destroy,()V,0x0401 (PUBLIC ABSTRACT),P02,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebViewProvider,documentHasImages,(Landroid/os/Message;)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,dumpViewHierarchyWithProperties,(Ljava/io/BufferedWriter;I)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,evaluateJavaScript,(Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P03,partial,"""Page-world conversion/CSP, ordering and bounded lifecycle cases match stock; artifacts/bridge-stream-checkpoint-20261109-191553/validation-summary.json. Wider schemes/frames, renderer faults and lifecycle contracts remain open; docs/javascript-evaluation.md."""
+android.webkit.WebViewProvider,findAll,(Ljava/lang/String;)I,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,findAllAsync,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,findHierarchyView,(Ljava/lang/String;I)Landroid/view/View;,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,findNext,(Z)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,flingScroll,(II)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,freeMemory,()V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getCertificate,()Landroid/net/http/SslCertificate;,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getContentHeight,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getContentWidth,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getFavicon,()Landroid/graphics/Bitmap;,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getHitTestResult,()Landroid/webkit/WebView$HitTestResult;,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getHttpAuthUsernamePassword,(Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getOriginalUrl,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P10,prototype_code,HTTP/lifecycle trial 20261101-132018-833922 records state snapshots; this scenario does not assert complete original-URL/progress semantics. Data-page smoke separately asserts progress=100.
+android.webkit.WebViewProvider,getProgress,()I,0x0401 (PUBLIC ABSTRACT),P10,prototype_code,HTTP/lifecycle trial 20261101-132018-833922 records state snapshots; this scenario does not assert complete original-URL/progress semantics. Data-page smoke separately asserts progress=100.
+android.webkit.WebViewProvider,getRendererPriorityWaivedWhenNotVisible,()Z,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getRendererRequestedPriority,()I,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getScale,()F,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getScrollDelegate,()Landroid/webkit/WebViewProvider$ScrollDelegate;,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getSettings,()Landroid/webkit/WebSettings;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getTextClassifier,()Landroid/view/textclassifier/TextClassifier;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getTitle,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,getTouchIconUrl,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getUrl,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,getViewDelegate,()Landroid/webkit/WebViewProvider$ViewDelegate;,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getVisibleTitleHeight,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getWebChromeClient,()Landroid/webkit/WebChromeClient;,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getWebViewClient,()Landroid/webkit/WebViewClient;,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getWebViewRenderProcess,()Landroid/webkit/WebViewRenderProcess;,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getWebViewRenderProcessClient,()Landroid/webkit/WebViewRenderProcessClient;,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,getZoomControls,()Landroid/view/View;,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,goBack,()V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,goBackOrForward,(I)V,0x0401 (PUBLIC ABSTRACT),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebViewProvider,goForward,()V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,init,(Ljava/util/Map;Z)V,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,insertVisualStateCallback,(JLandroid/webkit/WebView$VisualStateCallback;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,invokeZoomPicker,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,isPaused,()Z,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,isPrivateBrowsingEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,loadData,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P07,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,loadDataWithBaseURL,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P07,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,loadUrl,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,loadUrl,(Ljava/lang/String;Ljava/util/Map;)V,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,notifyFindDialogDismissed,()V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,onPause,()V,0x0401 (PUBLIC ABSTRACT),P02,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,onResume,()V,0x0401 (PUBLIC ABSTRACT),P02,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,overlayHorizontalScrollbar,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,overlayVerticalScrollbar,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,pageDown,(Z)Z,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,pageUp,(Z)Z,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,pauseTimers,()V,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,postMessageToMainFrame,(Landroid/webkit/WebMessage;Landroid/net/Uri;)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,postUrl,(Ljava/lang/String;[B)V,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,reload,()V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,removeJavascriptInterface,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P04,prototype_code,"Production registry/dispatch passes paired API33 trial artifacts/provider-trial-20261109-195455-908077/provider-trial-result.json; removal, re-addition and replacement are covered. Full lifetime, GC, threading, security and callback contracts remain open; see docs/javascript-interface-feasibility.md."
+android.webkit.WebViewProvider,requestFocusNodeHref,(Landroid/os/Message;)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,requestImageRef,(Landroid/os/Message;)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,restorePicture,(Landroid/os/Bundle;Ljava/io/File;)Z,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,restoreState,(Landroid/os/Bundle;)Landroid/webkit/WebBackForwardList;,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,resumeTimers,()V,0x0401 (PUBLIC ABSTRACT),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,savePassword,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,savePicture,(Landroid/os/Bundle;Ljava/io/File;)Z,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,saveState,(Landroid/os/Bundle;)Landroid/webkit/WebBackForwardList;,0x0401 (PUBLIC ABSTRACT),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,saveWebArchive,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,saveWebArchive,(Ljava/lang/String;ZLandroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setCertificate,(Landroid/net/http/SslCertificate;)V,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setDownloadListener,(Landroid/webkit/DownloadListener;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setFindListener,(Landroid/webkit/WebView$FindListener;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setHorizontalScrollbarOverlay,(Z)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setHttpAuthUsernamePassword,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setInitialScale,(I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setMapTrackballToArrowKeys,(Z)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setNetworkAvailable,(Z)V,0x0401 (PUBLIC ABSTRACT),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setPictureListener,(Landroid/webkit/WebView$PictureListener;)V,0x0401 (PUBLIC ABSTRACT),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setRendererPriorityPolicy,(IZ)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setTextClassifier,(Landroid/view/textclassifier/TextClassifier;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setVerticalScrollbarOverlay,(Z)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,setWebChromeClient,(Landroid/webkit/WebChromeClient;)V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebViewProvider,setWebViewClient,(Landroid/webkit/WebViewClient;)V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebViewProvider,setWebViewRenderProcessClient,(Ljava/util/concurrent/Executor;Landroid/webkit/WebViewRenderProcessClient;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,showFindDialog,(Ljava/lang/String;Z)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,stopLoading,()V,0x0401 (PUBLIC ABSTRACT),P10,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebViewProvider,zoomBy,(F)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,zoomIn,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider,zoomOut,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,autofill,(Landroid/util/SparseArray;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,dispatchCreateViewTranslationRequest,(Ljava/util/Map;[ILandroid/view/translation/TranslationCapability;Ljava/util/List;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,dispatchKeyEvent,(Landroid/view/KeyEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,findFocus,(Landroid/view/View;)Landroid/view/View;,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,getAccessibilityNodeProvider,()Landroid/view/accessibility/AccessibilityNodeProvider;,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,getHandler,(Landroid/os/Handler;)Landroid/os/Handler;,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,isVisibleToUserForAutofill,(I)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onActivityResult,(IILandroid/content/Intent;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onApplyWindowInsets,(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onAttachedToWindow,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onCheckIsTextEditor,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onConfigurationChanged,(Landroid/content/res/Configuration;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onCreateInputConnection,(Landroid/view/inputmethod/EditorInfo;)Landroid/view/inputmethod/InputConnection;,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onCreateVirtualViewTranslationRequests,([J[ILjava/util/function/Consumer;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onDetachedFromWindow,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onDragEvent,(Landroid/view/DragEvent;)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onDraw,(Landroid/graphics/Canvas;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onDrawVerticalScrollBar,(Landroid/graphics/Canvas;Landroid/graphics/drawable/Drawable;IIII)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onFinishTemporaryDetach,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onFocusChanged,(ZILandroid/graphics/Rect;)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onGenericMotionEvent,(Landroid/view/MotionEvent;)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onHoverEvent,(Landroid/view/MotionEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onInitializeAccessibilityEvent,(Landroid/view/accessibility/AccessibilityEvent;)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onInitializeAccessibilityNodeInfo,(Landroid/view/accessibility/AccessibilityNodeInfo;)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onKeyDown,(ILandroid/view/KeyEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onKeyMultiple,(IILandroid/view/KeyEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onKeyUp,(ILandroid/view/KeyEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onMeasure,(II)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onMovedToDisplay,(ILandroid/content/res/Configuration;)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onOverScrolled,(IIZZ)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onProvideAutofillVirtualStructure,(Landroid/view/ViewStructure;I)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onProvideContentCaptureStructure,(Landroid/view/ViewStructure;I)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onProvideVirtualStructure,(Landroid/view/ViewStructure;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onScrollChanged,(IIII)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onSizeChanged,(IIII)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onStartTemporaryDetach,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onTouchEvent,(Landroid/view/MotionEvent;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onTrackballEvent,(Landroid/view/MotionEvent;)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onVirtualViewTranslationResponses,(Landroid/util/LongSparseArray;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onVisibilityChanged,(Landroid/view/View;I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onWindowFocusChanged,(Z)V,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,onWindowVisibilityChanged,(I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,performAccessibilityAction,(ILandroid/os/Bundle;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,performLongClick,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,preDispatchDraw,(Landroid/graphics/Canvas;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,requestChildRectangleOnScreen,(Landroid/view/View;Landroid/graphics/Rect;Z)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,requestFocus,(ILandroid/graphics/Rect;)Z,0x0401 (PUBLIC ABSTRACT),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setBackgroundColor,(I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setFrame,(IIII)Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setLayerType,(ILandroid/graphics/Paint;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setLayoutParams,(Landroid/view/ViewGroup$LayoutParams;)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setOverScrollMode,(I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,setScrollBarStyle,(I)V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ViewDelegate,shouldDelayChildPressedState,()Z,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeHorizontalScrollOffset,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeHorizontalScrollRange,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeScroll,()V,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeVerticalScrollExtent,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeVerticalScrollOffset,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewProvider$ScrollDelegate,computeVerticalScrollRange,()I,0x0401 (PUBLIC ABSTRACT),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,<init>,()V,0x10000 (CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,addWebViewAssetPath,(Landroid/content/Context;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,callDrawGlFunction,(Landroid/graphics/Canvas;J)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,callDrawGlFunction,(Landroid/graphics/Canvas;JLjava/lang/Runnable;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,canInvokeDrawGlFunctor,(Landroid/view/View;)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,detachDrawGlFunctor,(Landroid/view/View;J)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,drawWebViewFunctor,(Landroid/graphics/Canvas;I)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,getApplication,()Landroid/app/Application;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,getDataDirectorySuffix,()Ljava/lang/String;,0x0001 (PUBLIC),P00,smoke_only,artifacts/provider-trial-20261101-142449-852783/: default/A/B concurrent live cookie namespaces and native suffix-profile open files; UA nonempty before first view; late suffix rejected. Full defaults/threads/lock/durability contracts open.
+android.webkit.WebViewDelegate,getErrorString,(Landroid/content/Context;I)Ljava/lang/String;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,getPackageId,(Landroid/content/res/Resources;Ljava/lang/String;)I,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,getStartupTimestamps,()Landroid/webkit/WebViewFactory$StartupTimestamps;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,invokeDrawGlFunctor,(Landroid/view/View;JZ)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,isMultiProcessEnabled,()Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,isTraceTagEnabled,()Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewDelegate,setOnTraceEnabledChangeListener,(Landroid/webkit/WebViewDelegate$OnTraceEnabledChangeListener;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,<clinit>,()V,0x10008 (STATIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,disableWebView,()V,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getDataDirectorySuffix,()Ljava/lang/String;,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getLoadedPackageInfo,()Landroid/content/pm/PackageInfo;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getProvider,()Landroid/webkit/WebViewFactoryProvider;,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getProviderClass,()Ljava/lang/Class;,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getStartupTimestamps,()Landroid/webkit/WebViewFactory$StartupTimestamps;,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getUpdateService,()Landroid/webkit/IWebViewUpdateService;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getUpdateServiceUnchecked,()Landroid/webkit/IWebViewUpdateService;,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getWebViewContextAndSetProvider,()Landroid/content/Context;,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getWebViewLibrary,(Landroid/content/pm/ApplicationInfo;)Ljava/lang/String;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getWebViewPreparationErrorReason,(I)Ljava/lang/String;,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,getWebViewProviderClass,(Ljava/lang/ClassLoader;)Ljava/lang/Class;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,isWebViewSupported,()Z,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,loadWebViewNativeLibraryFromPackage,(Ljava/lang/String;Ljava/lang/ClassLoader;)I,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,onWebViewProviderChanged,(Landroid/content/pm/PackageInfo;)I,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,prepareWebViewInZygote,()V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,setDataDirectorySuffix,(Ljava/lang/String;)V,0x0008 (STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,signaturesEquals,([Landroid/content/pm/Signature;[Landroid/content/pm/Signature;)Z,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebViewFactory,verifyPackageInfo,(Landroid/content/pm/PackageInfo;Landroid/content/pm/PackageInfo;)V,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<clinit>,()V,0x10008 (STATIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;)V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;)V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;I)V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;II)V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;IILjava/util/Map;Z)V,0x10004 (PROTECTED CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;ILjava/util/Map;Z)V,0x10004 (PROTECTED CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,<init>,(Landroid/content/Context;Landroid/util/AttributeSet;IZ)V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$001,(Landroid/webkit/WebView;)I,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1001,(Landroid/webkit/WebView;Landroid/view/ViewGroup$LayoutParams;)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$101,(Landroid/webkit/WebView;II)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1101,(Landroid/webkit/WebView;Landroid/content/Intent;I)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1201,(Landroid/webkit/WebView;Landroid/view/WindowInsets;)Landroid/view/WindowInsets;,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1300,(Landroid/webkit/WebView;IIIIIIIIZ)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1400,(Landroid/webkit/WebView;I)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1500,(Landroid/webkit/WebView;IZ)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1600,(Landroid/webkit/WebView;)F,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1700,(Landroid/webkit/WebView;)F,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1800,(Landroid/webkit/WebView;II)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$1900,(Landroid/webkit/WebView;)I,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$2001,(Landroid/webkit/WebView;Landroid/graphics/Canvas;Landroid/graphics/drawable/Drawable;IIII)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$201,(Landroid/webkit/WebView;)V,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$2102,(Landroid/webkit/WebView;I)I,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$2202,(Landroid/webkit/WebView;I)I,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$301,(Landroid/webkit/WebView;Landroid/view/MotionEvent;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$401,(Landroid/webkit/WebView;ILandroid/os/Bundle;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$501,(Landroid/webkit/WebView;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$601,(Landroid/webkit/WebView;IIII)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$701,(Landroid/webkit/WebView;Landroid/view/KeyEvent;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$801,(Landroid/webkit/WebView;Landroid/view/MotionEvent;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,access$901,(Landroid/webkit/WebView;ILandroid/graphics/Rect;)Z,0x1008 (STATIC SYNTHETIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,checkThread,()V,0x0002 (PRIVATE),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearClientCertPreferences,(Ljava/lang/Runnable;)V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,disablePlatformNotifications,()V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,disableWebView,()V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,enablePlatformNotifications,()V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,enableSlowWholeDocumentDraw,()V,0x0009 (PUBLIC STATIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,ensureProviderCreated,()V,0x0002 (PRIVATE),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,findAddress,(Ljava/lang/String;)Ljava/lang/String;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,freeMemoryForTests,()V,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getCurrentWebViewPackage,()Landroid/content/pm/PackageInfo;,0x0009 (PUBLIC STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getFactory,()Landroid/webkit/WebViewFactoryProvider;,0x000a (PRIVATE STATIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getPluginList,()Landroid/webkit/PluginList;,0x20009 (PUBLIC STATIC DECLARED_SYNCHRONIZED),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getSafeBrowsingPrivacyPolicyUrl,()Landroid/net/Uri;,0x0009 (PUBLIC STATIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebViewClassLoader,()Ljava/lang/ClassLoader;,0x0009 (PUBLIC STATIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setDataDirectorySuffix,(Ljava/lang/String;)V,0x0009 (PUBLIC STATIC),P02,smoke_only,"""artifacts/provider-trial-20261101-142449-852783/: default/A/B concurrent live cookie namespaces and native suffix-profile open files; UA nonempty before first view; late suffix rejected. Full defaults/threads/lock/durability contracts open. Lock conflict/retry coverage: artifacts/provider-trial-20261101-215739-152703/, before-native rejection and same-PID recovery after owner exit; post-create faults remain open."""
+android.webkit.WebView,setSafeBrowsingWhitelist,(Ljava/util/List;Landroid/webkit/ValueCallback;)V,0x0009 (PUBLIC STATIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setWebContentsDebuggingEnabled,(Z)V,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setupFindListenerIfNeeded,()V,0x0002 (PRIVATE),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,startSafeBrowsing,(Landroid/content/Context;Landroid/webkit/ValueCallback;)V,0x0009 (PUBLIC STATIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,addJavascriptInterface,(Ljava/lang/Object;Ljava/lang/String;)V,0x0001 (PUBLIC),P04,prototype_code,"Production registry/dispatch passes paired API33 trial artifacts/provider-trial-20261109-195455-908077/provider-trial-result.json; removal, re-addition and replacement are covered. Full lifetime, GC, threading, security and callback contracts remain open; see docs/javascript-interface-feasibility.md."
+android.webkit.WebView,autofill,(Landroid/util/SparseArray;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,canGoBack,()Z,0x0001 (PUBLIC),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebView,canGoBackOrForward,(I)Z,0x0001 (PUBLIC),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebView,canGoForward,()Z,0x0001 (PUBLIC),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebView,canZoomIn,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,canZoomOut,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,capturePicture,()Landroid/graphics/Picture;,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearCache,(Z)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearFormData,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearHistory,()V,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearMatches,()V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearSslPreferences,()V,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,clearView,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeHorizontalScrollOffset,()I,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeHorizontalScrollRange,()I,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeScroll,()V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeVerticalScrollExtent,()I,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeVerticalScrollOffset,()I,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,computeVerticalScrollRange,()I,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,copyBackForwardList,()Landroid/webkit/WebBackForwardList;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,createPrintDocumentAdapter,()Landroid/print/PrintDocumentAdapter;,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,createPrintDocumentAdapter,(Ljava/lang/String;)Landroid/print/PrintDocumentAdapter;,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,createWebMessageChannel,()[Landroid/webkit/WebMessagePort;,0x0001 (PUBLIC),P03,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,debugDump,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,destroy,()V,0x0001 (PUBLIC),P02,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebView,dispatchCreateViewTranslationRequest,(Ljava/util/Map;[ILandroid/view/translation/TranslationCapability;Ljava/util/List;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,dispatchDraw,(Landroid/graphics/Canvas;)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,dispatchKeyEvent,(Landroid/view/KeyEvent;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,documentHasImages,(Landroid/os/Message;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,dumpViewHierarchyWithProperties,(Ljava/io/BufferedWriter;I)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,emulateShiftHeld,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,encodeProperties,(Landroid/view/ViewHierarchyEncoder;)V,0x0004 (PROTECTED),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,evaluateJavascript,(Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P03,partial,"""Page-world conversion/CSP, ordering and bounded lifecycle cases match stock; artifacts/bridge-stream-checkpoint-20261109-191553/validation-summary.json. Wider schemes/frames, renderer faults and lifecycle contracts remain open; docs/javascript-evaluation.md."""
+android.webkit.WebView,findAll,(Ljava/lang/String;)I,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,findAllAsync,(Ljava/lang/String;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,findFocus,()Landroid/view/View;,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,findHierarchyView,(Ljava/lang/String;I)Landroid/view/View;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,findNext,(Z)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,flingScroll,(II)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,freeMemory,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getAccessibilityClassName,()Ljava/lang/CharSequence;,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getAccessibilityNodeProvider,()Landroid/view/accessibility/AccessibilityNodeProvider;,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getCertificate,()Landroid/net/http/SslCertificate;,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getContentHeight,()I,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getContentWidth,()I,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getFavicon,()Landroid/graphics/Bitmap;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getHandler,()Landroid/os/Handler;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getHitTestResult,()Landroid/webkit/WebView$HitTestResult;,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getHttpAuthUsernamePassword,(Ljava/lang/String;Ljava/lang/String;)[Ljava/lang/String;,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getOriginalUrl,()Ljava/lang/String;,0x0001 (PUBLIC),P10,prototype_code,HTTP/lifecycle trial 20261101-132018-833922 records state snapshots; this scenario does not assert complete original-URL/progress semantics. Data-page smoke separately asserts progress=100.
+android.webkit.WebView,getProgress,()I,0x0001 (PUBLIC),P10,prototype_code,HTTP/lifecycle trial 20261101-132018-833922 records state snapshots; this scenario does not assert complete original-URL/progress semantics. Data-page smoke separately asserts progress=100.
+android.webkit.WebView,getRendererPriorityWaivedWhenNotVisible,()Z,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getRendererRequestedPriority,()I,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getScale,()F,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getSettings,()Landroid/webkit/WebSettings;,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getTextClassifier,()Landroid/view/textclassifier/TextClassifier;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getTitle,()Ljava/lang/String;,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,getTouchIconUrl,()Ljava/lang/String;,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getUrl,()Ljava/lang/String;,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,getVisibleTitleHeight,()I,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebChromeClient,()Landroid/webkit/WebChromeClient;,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebViewClient,()Landroid/webkit/WebViewClient;,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebViewLooper,()Landroid/os/Looper;,0x0001 (PUBLIC),P02,smoke_only,artifacts/provider-trial-20261102-064908-134256/ and 064924-379703/: cold background/main creator Loopers and callbacks on original view; unattached data URL; tested background-first/main-second rejected by both providers. Wider thread/window integration remains open.
+android.webkit.WebView,getWebViewProvider,()Landroid/webkit/WebViewProvider;,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebViewRenderProcess,()Landroid/webkit/WebViewRenderProcess;,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getWebViewRenderProcessClient,()Landroid/webkit/WebViewRenderProcessClient;,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,getZoomControls,()Landroid/view/View;,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,goBack,()V,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,goBackOrForward,(I)V,0x0001 (PUBLIC),P10,partial,Parent session-history snapshots drive overflow-safe navigation; strict paired offset/clear/zero/extreme query and action cases pass artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json. Earlier snapshot failure retained in artifacts/provider-trial-20261113-224547-530443. Full history/navigation contracts remain open.
+android.webkit.WebView,goForward,()V,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,invokeZoomPicker,()V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,isPaused,()Z,0x0001 (PUBLIC),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,isPrivateBrowsingEnabled,()Z,0x0001 (PUBLIC),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,isVisibleToUserForAutofill,(I)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,loadData,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0001 (PUBLIC),P07,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,loadDataWithBaseURL,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0001 (PUBLIC),P07,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,loadUrl,(Ljava/lang/String;)V,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,loadUrl,(Ljava/lang/String;Ljava/util/Map;)V,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,notifyFindDialogDismissed,()V,0x0000 (),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onActivityResult,(IILandroid/content/Intent;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onApplyWindowInsets,(Landroid/view/WindowInsets;)Landroid/view/WindowInsets;,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onAttachedToWindow,()V,0x0004 (PROTECTED),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onCheckIsTextEditor,()Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onChildViewAdded,(Landroid/view/View;Landroid/view/View;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onChildViewRemoved,(Landroid/view/View;Landroid/view/View;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onConfigurationChanged,(Landroid/content/res/Configuration;)V,0x0004 (PROTECTED),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onCreateInputConnection,(Landroid/view/inputmethod/EditorInfo;)Landroid/view/inputmethod/InputConnection;,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onCreateVirtualViewTranslationRequests,([J[ILjava/util/function/Consumer;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onDetachedFromWindowInternal,()V,0x0004 (PROTECTED),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onDragEvent,(Landroid/view/DragEvent;)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onDraw,(Landroid/graphics/Canvas;)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onDrawVerticalScrollBar,(Landroid/graphics/Canvas;Landroid/graphics/drawable/Drawable;IIII)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onFinishTemporaryDetach,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onFocusChanged,(ZILandroid/graphics/Rect;)V,0x0004 (PROTECTED),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onGenericMotionEvent,(Landroid/view/MotionEvent;)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onGlobalFocusChanged,(Landroid/view/View;Landroid/view/View;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onHoverEvent,(Landroid/view/MotionEvent;)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onInitializeAccessibilityEventInternal,(Landroid/view/accessibility/AccessibilityEvent;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onInitializeAccessibilityNodeInfoInternal,(Landroid/view/accessibility/AccessibilityNodeInfo;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onKeyDown,(ILandroid/view/KeyEvent;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onKeyMultiple,(IILandroid/view/KeyEvent;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onKeyUp,(ILandroid/view/KeyEvent;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onMeasure,(II)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onMovedToDisplay,(ILandroid/content/res/Configuration;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onOverScrolled,(IIZZ)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onPause,()V,0x0001 (PUBLIC),P02,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,onProvideAutofillVirtualStructure,(Landroid/view/ViewStructure;I)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onProvideContentCaptureStructure,(Landroid/view/ViewStructure;I)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onProvideVirtualStructure,(Landroid/view/ViewStructure;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onResume,()V,0x0001 (PUBLIC),P02,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,onScrollChanged,(IIII)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onSizeChanged,(IIII)V,0x0004 (PROTECTED),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onStartTemporaryDetach,()V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onTouchEvent,(Landroid/view/MotionEvent;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onTrackballEvent,(Landroid/view/MotionEvent;)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onVirtualViewTranslationResponses,(Landroid/util/LongSparseArray;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onVisibilityChanged,(Landroid/view/View;I)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onWindowFocusChanged,(Z)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,onWindowVisibilityChanged,(I)V,0x0004 (PROTECTED),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,overlayHorizontalScrollbar,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,overlayVerticalScrollbar,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,pageDown,(Z)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,pageUp,(Z)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,pauseTimers,()V,0x0001 (PUBLIC),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,performAccessibilityActionInternal,(ILandroid/os/Bundle;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,performLongClick,()Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,postUrl,(Ljava/lang/String;[B)V,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,postVisualStateCallback,(JLandroid/webkit/WebView$VisualStateCallback;)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,postWebMessage,(Landroid/webkit/WebMessage;Landroid/net/Uri;)V,0x0001 (PUBLIC),P03,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,refreshPlugins,(Z)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,reload,()V,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,removeJavascriptInterface,(Ljava/lang/String;)V,0x0001 (PUBLIC),P04,prototype_code,"Production registry/dispatch passes paired API33 trial artifacts/provider-trial-20261109-195455-908077/provider-trial-result.json; removal, re-addition and replacement are covered. Full lifetime, GC, threading, security and callback contracts remain open; see docs/javascript-interface-feasibility.md."
+android.webkit.WebView,requestChildRectangleOnScreen,(Landroid/view/View;Landroid/graphics/Rect;Z)Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,requestFocus,(ILandroid/graphics/Rect;)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,requestFocusNodeHref,(Landroid/os/Message;)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,requestImageRef,(Landroid/os/Message;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,restorePicture,(Landroid/os/Bundle;Ljava/io/File;)Z,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,restoreState,(Landroid/os/Bundle;)Landroid/webkit/WebBackForwardList;,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,resumeTimers,()V,0x0001 (PUBLIC),P02,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,savePassword,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,savePicture,(Landroid/os/Bundle;Ljava/io/File;)Z,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,saveState,(Landroid/os/Bundle;)Landroid/webkit/WebBackForwardList;,0x0001 (PUBLIC),P10,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,saveWebArchive,(Ljava/lang/String;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,saveWebArchive,(Ljava/lang/String;ZLandroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setBackgroundColor,(I)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setCertificate,(Landroid/net/http/SslCertificate;)V,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setDownloadListener,(Landroid/webkit/DownloadListener;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setFindDialogFindListener,(Landroid/webkit/WebView$FindListener;)V,0x0000 (),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setFindListener,(Landroid/webkit/WebView$FindListener;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setFrame,(IIII)Z,0x0004 (PROTECTED),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setHorizontalScrollbarOverlay,(Z)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setHttpAuthUsernamePassword,(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setInitialScale,(I)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setLayerType,(ILandroid/graphics/Paint;)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setLayoutParams,(Landroid/view/ViewGroup$LayoutParams;)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setMapTrackballToArrowKeys,(Z)V,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setNetworkAvailable,(Z)V,0x0001 (PUBLIC),P08,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setOverScrollMode,(I)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setPictureListener,(Landroid/webkit/WebView$PictureListener;)V,0x0001 (PUBLIC),P13,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setRendererPriorityPolicy,(IZ)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setScrollBarStyle,(I)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setTextClassifier,(Landroid/view/textclassifier/TextClassifier;)V,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setVerticalScrollbarOverlay,(Z)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setWebChromeClient,(Landroid/webkit/WebChromeClient;)V,0x0001 (PUBLIC),P10,smoke_only,"""artifacts/provider-trial-20261101-132236-772780/: paired framework HTTP/lifecycle scenario; sequential loads, one-step history and completed-load teardown only. Full contract still open."""
+android.webkit.WebView,setWebViewClient,(Landroid/webkit/WebViewClient;)V,0x0001 (PUBLIC),P10,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebView,setWebViewRenderProcessClient,(Landroid/webkit/WebViewRenderProcessClient;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,setWebViewRenderProcessClient,(Ljava/util/concurrent/Executor;Landroid/webkit/WebViewRenderProcessClient;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,shouldDelayChildPressedState,()Z,0x0001 (PUBLIC),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,showFindDialog,(Ljava/lang/String;Z)Z,0x0001 (PUBLIC),P12,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,stopLoading,()V,0x0001 (PUBLIC),P10,smoke_only,artifacts/provider-trial-20261101-134311-617330/: server-gated active stop/replacement/destruction; modern/legacy main-frame disconnected GET errors and recovery. Full metadata/order/lifetime contracts remain open.
+android.webkit.WebView,zoomBy,(F)V,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,zoomIn,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebView,zoomOut,()Z,0x0001 (PUBLIC),P11,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDefaultUserAgent,(Landroid/content/Context;)Ljava/lang/String;,0x0009 (PUBLIC STATIC),P09,smoke_only,artifacts/provider-trial-20261101-142449-852783/: default/A/B concurrent live cookie namespaces and native suffix-profile open files; UA nonempty before first view; late suffix rejected. Full defaults/threads/lock/durability contracts open.
+android.webkit.WebSettings,enableSmoothTransition,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getAcceptThirdPartyCookies,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getAllowContentAccess,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getAllowFileAccess,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getAllowFileAccessFromFileURLs,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getAllowUniversalAccessFromFileURLs,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getBlockNetworkImage,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getBlockNetworkLoads,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getBuiltInZoomControls,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getCacheMode,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getCursiveFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDatabaseEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDatabasePath,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDefaultFixedFontSize,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDefaultFontSize,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDefaultTextEncodingName,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDefaultZoom,()Landroid/webkit/WebSettings$ZoomDensity;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDisabledActionModeMenuItems,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDisplayZoomControls,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getDomStorageEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,partial,Native per-top-context localStorage getter gate; paired defaults/live toggle/held references/sibling/reload and sessionStorage/IndexedDB/cookie independence pass artifacts/provider-trial-20261119-192050-126374/provider-trial-result.json. OOP/frame/BFCache and broader schemes remain open.
+android.webkit.WebSettings,getFantasyFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getFixedFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getForceDark,()I,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getJavaScriptCanOpenWindowsAutomatically,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getJavaScriptEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,prototype_code,GeckoWebSettings session switch exists; page JavaScript behavior still requires paired tests.
+android.webkit.WebSettings,getLayoutAlgorithm,()Landroid/webkit/WebSettings$LayoutAlgorithm;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getLightTouchEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getLoadWithOverviewMode,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getLoadsImagesAutomatically,()Z,0x0401 (PUBLIC ABSTRACT),P09,partial,Native per-top-context pending image deferral/resume passes paired settings artifacts/provider-trial-20261119-191325-534799/provider-trial-result.json. Lifecycle diagnostic artifacts/engine-proofs-20261119-192141-909629/lifecycle-analysis.json observes detached/shadow/frame/adopted resume but exposes dynamic preload bypass. CSS/preload and wider lifecycle parity remain open.
+android.webkit.WebSettings,getMediaPlaybackRequiresUserGesture,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getMinimumFontSize,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getMinimumLogicalFontSize,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getMixedContentMode,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getNavDump,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getOffscreenPreRaster,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getPluginState,()Landroid/webkit/WebSettings$PluginState;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getPluginsEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getPluginsPath,()Ljava/lang/String;,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getSafeBrowsingEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getSansSerifFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getSaveFormData,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getSavePassword,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getSerifFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getStandardFontFamily,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getTextSize,()Landroid/webkit/WebSettings$TextSize;,0x20001 (PUBLIC DECLARED_SYNCHRONIZED),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getTextZoom,()I,0x0401 (PUBLIC ABSTRACT),P09,partial,Source route exists; bounded observations are in artifacts/provider-trial-20261112-190114-451878/provider-trial-result.json and artifacts/engine-proofs-20261113-224523-366626/proof-results.json. The paired settings run failed on image behavior; the browser-ID fix completes image loads without proving image blocking or resume. Full setting parity is open.
+android.webkit.WebSettings,getUseDoubleTree,()Z,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getUseWebViewBackgroundForOverscrollBackground,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getUseWideViewPort,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getUserAgent,()I,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,getUserAgentString,()Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P09,partial,Source route exists; bounded observations are in artifacts/provider-trial-20261112-190114-451878/provider-trial-result.json and artifacts/engine-proofs-20261113-224523-366626/proof-results.json. The paired settings run failed on image behavior; the browser-ID fix completes image loads without proving image blocking or resume. Full setting parity is open.
+android.webkit.WebSettings,getVideoOverlayForEmbeddedEncryptedVideoEnabled,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,isAlgorithmicDarkeningAllowed,()Z,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAcceptThirdPartyCookies,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAlgorithmicDarkeningAllowed,(Z)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAllowContentAccess,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAllowFileAccess,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAllowFileAccessFromFileURLs,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAllowUniversalAccessFromFileURLs,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAppCacheEnabled,(Z)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAppCacheMaxSize,(J)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setAppCachePath,(Ljava/lang/String;)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setBlockNetworkImage,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setBlockNetworkLoads,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setBuiltInZoomControls,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setCacheMode,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setCursiveFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDatabaseEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDatabasePath,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDefaultFixedFontSize,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDefaultFontSize,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDefaultTextEncodingName,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDefaultZoom,(Landroid/webkit/WebSettings$ZoomDensity;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDisabledActionModeMenuItems,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDisplayZoomControls,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setDomStorageEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,partial,Native per-top-context localStorage getter gate; paired defaults/live toggle/held references/sibling/reload and sessionStorage/IndexedDB/cookie independence pass artifacts/provider-trial-20261119-192050-126374/provider-trial-result.json. OOP/frame/BFCache and broader schemes remain open.
+android.webkit.WebSettings,setEnableSmoothTransition,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setFantasyFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setFixedFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setForceDark,(I)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setGeolocationDatabasePath,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setGeolocationEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setJavaScriptCanOpenWindowsAutomatically,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setJavaScriptEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,prototype_code,GeckoWebSettings session switch exists; page JavaScript behavior still requires paired tests.
+android.webkit.WebSettings,setLayoutAlgorithm,(Landroid/webkit/WebSettings$LayoutAlgorithm;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setLightTouchEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setLoadWithOverviewMode,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setLoadsImagesAutomatically,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,partial,Native per-top-context pending image deferral/resume passes paired settings artifacts/provider-trial-20261119-191325-534799/provider-trial-result.json. Lifecycle diagnostic artifacts/engine-proofs-20261119-192141-909629/lifecycle-analysis.json observes detached/shadow/frame/adopted resume but exposes dynamic preload bypass. CSS/preload and wider lifecycle parity remain open.
+android.webkit.WebSettings,setMediaPlaybackRequiresUserGesture,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setMinimumFontSize,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setMinimumLogicalFontSize,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setMixedContentMode,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setNavDump,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setNeedInitialFocus,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setOffscreenPreRaster,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setPluginState,(Landroid/webkit/WebSettings$PluginState;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setPluginsEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setPluginsPath,(Ljava/lang/String;)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setRenderPriority,(Landroid/webkit/WebSettings$RenderPriority;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSafeBrowsingEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSansSerifFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSaveFormData,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSavePassword,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSerifFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setStandardFontFamily,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSupportMultipleWindows,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setSupportZoom,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setTextSize,(Landroid/webkit/WebSettings$TextSize;)V,0x20001 (PUBLIC DECLARED_SYNCHRONIZED),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setTextZoom,(I)V,0x0401 (PUBLIC ABSTRACT),P09,partial,Source route exists; bounded observations are in artifacts/provider-trial-20261112-190114-451878/provider-trial-result.json and artifacts/engine-proofs-20261113-224523-366626/proof-results.json. The paired settings run failed on image behavior; the browser-ID fix completes image loads without proving image blocking or resume. Full setting parity is open.
+android.webkit.WebSettings,setUseDoubleTree,(Z)V,0x0001 (PUBLIC),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setUseWebViewBackgroundForOverscrollBackground,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setUseWideViewPort,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setUserAgent,(I)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,setUserAgentString,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P09,partial,Source route exists; bounded observations are in artifacts/provider-trial-20261112-190114-451878/provider-trial-result.json and artifacts/engine-proofs-20261113-224523-366626/proof-results.json. The paired settings run failed on image behavior; the browser-ID fix completes image loads without proving image blocking or resume. Full setting parity is open.
+android.webkit.WebSettings,setVideoOverlayForEmbeddedEncryptedVideoEnabled,(Z)V,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,supportMultipleWindows,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebSettings,supportZoom,()Z,0x0401 (PUBLIC ABSTRACT),P09,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,allowFileSchemeCookies,()Z,0x0009 (PUBLIC STATIC),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,getInstance,()Landroid/webkit/CookieManager;,0x0009 (PUBLIC STATIC),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setAcceptFileSchemeCookies,(Z)V,0x0009 (PUBLIC STATIC),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,acceptCookie,()Z,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,acceptThirdPartyCookies,(Landroid/webkit/WebView;)Z,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,allowFileSchemeCookiesImpl,()Z,0x0404 (PROTECTED ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,clone,()Ljava/lang/Object;,0x0004 (PROTECTED),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,flush,()V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,getCookie,(Landroid/net/WebAddress;)Ljava/lang/String;,0x20001 (PUBLIC DECLARED_SYNCHRONIZED),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,getCookie,(Ljava/lang/String;)Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,getCookie,(Ljava/lang/String;Z)Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,hasCookies,()Z,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,hasCookies,(Z)Z,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,removeAllCookie,()V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,removeAllCookies,(Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,removeExpiredCookie,()V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,removeSessionCookie,()V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,removeSessionCookies,(Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setAcceptCookie,(Z)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setAcceptFileSchemeCookiesImpl,(Z)V,0x0404 (PROTECTED ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setAcceptThirdPartyCookies,(Landroid/webkit/WebView;Z)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setCookie,(Ljava/lang/String;Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.CookieManager,setCookie,(Ljava/lang/String;Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0401 (PUBLIC ABSTRACT),P05,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebStorage,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebStorage,getInstance,()Landroid/webkit/WebStorage;,0x0009 (PUBLIC STATIC),P05,smoke_only,GeckoWebStorage real-profile DOM_STORAGES deletion; paired main-thread IndexedDB restart/clear/reuse and same-process cookie smoke. See docs/storage-manager.md; full manager/thread/storage contracts remain open.
+android.webkit.WebStorage,deleteAllData,()V,0x0001 (PUBLIC),P05,smoke_only,GeckoWebStorage real-profile DOM_STORAGES deletion; paired main-thread IndexedDB restart/clear/reuse and same-process cookie smoke. See docs/storage-manager.md; full manager/thread/storage contracts remain open.
+android.webkit.WebStorage,deleteOrigin,(Ljava/lang/String;)V,0x0001 (PUBLIC),P05,partial,Real Gecko quota-manager bridge for HTTP(S) default-context origins. Paired two-port isolation and metadata callbacks; quota uses Gecko group budget. See docs/storage-manager.md; other schemes/contexts and full contracts remain open.
+android.webkit.WebStorage,getOrigins,(Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P05,partial,Real Gecko quota-manager bridge for HTTP(S) default-context origins. Paired two-port isolation and metadata callbacks; quota uses Gecko group budget. See docs/storage-manager.md; other schemes/contexts and full contracts remain open.
+android.webkit.WebStorage,getQuotaForOrigin,(Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P05,partial,Real Gecko quota-manager bridge for HTTP(S) default-context origins. Paired two-port isolation and metadata callbacks; quota uses Gecko group budget. See docs/storage-manager.md; other schemes/contexts and full contracts remain open.
+android.webkit.WebStorage,getUsageForOrigin,(Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P05,partial,Real Gecko quota-manager bridge for HTTP(S) default-context origins. Paired two-port isolation and metadata callbacks; quota uses Gecko group budget. See docs/storage-manager.md; other schemes/contexts and full contracts remain open.
+android.webkit.WebStorage,setQuotaForOrigin,(Ljava/lang/String;J)V,0x0001 (PUBLIC),P05,smoke_only,"""Deprecated setter intentionally ignored, matching API33 stock provider before/after quota observations. See docs/storage-manager.md."""
+android.webkit.GeolocationPermissions,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,getInstance,()Landroid/webkit/GeolocationPermissions;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,allow,(Ljava/lang/String;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,clear,(Ljava/lang/String;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,clearAll,()V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,getAllowed,(Ljava/lang/String;Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.GeolocationPermissions,getOrigins,(Landroid/webkit/ValueCallback;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,getInstance,()Landroid/webkit/WebIconDatabase;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,bulkRequestIconForPageUrl,(Landroid/content/ContentResolver;Ljava/lang/String;Landroid/webkit/WebIconDatabase$IconListener;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,close,()V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,open,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,releaseIconForPageUrl,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,removeAllIcons,()V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,requestIconForPageUrl,(Ljava/lang/String;Landroid/webkit/WebIconDatabase$IconListener;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.WebIconDatabase,retainIconForPageUrl,(Ljava/lang/String;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.ServiceWorkerController,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.ServiceWorkerController,getInstance,()Landroid/webkit/ServiceWorkerController;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.ServiceWorkerController,getServiceWorkerWebSettings,()Landroid/webkit/ServiceWorkerWebSettings;,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.ServiceWorkerController,setServiceWorkerClient,(Landroid/webkit/ServiceWorkerClient;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TracingController,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TracingController,getInstance,()Landroid/webkit/TracingController;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TracingController,isTracing,()Z,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TracingController,start,(Landroid/webkit/TracingConfig;)V,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TracingController,stop,(Ljava/io/OutputStream;Ljava/util/concurrent/Executor;)Z,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.TokenBindingService,<init>,()V,0x10001 (PUBLIC CONSTRUCTOR),P00,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,createInstance,()Landroid/webkit/PacProcessor;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,getInstance,()Landroid/webkit/PacProcessor;,0x0009 (PUBLIC STATIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,findProxyForUrl,(Ljava/lang/String;)Ljava/lang/String;,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,getNetwork,()Landroid/net/Network;,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,release,()V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,setNetwork,(Landroid/net/Network;)V,0x0001 (PUBLIC),P14,unassessed,Contract and framework/provider ownership require P00 triage.
+android.webkit.PacProcessor,setProxyScript,(Ljava/lang/String;)Z,0x0401 (PUBLIC ABSTRACT),P14,unassessed,Contract and framework/provider ownership require P00 triage.

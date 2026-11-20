@@ -1,0 +1,198 @@
+diff --git a/docshell/base/BrowsingContext.h b/docshell/base/BrowsingContext.h
+index 5ad1e3b..0df7492 100644
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -317,6 +317,10 @@ struct EmbedderColorSchemes {
+    * unless scripts are also allowed in the parent WindowContext. */           \
+   FIELD(AllowJavascript, bool,                                                 \
+         {.mCanSet = CanSet::ParentOnly, .mDefault = [] { return true; }})      \
++  /* WebView-specific localStorage getter exposure for this top-level view. */ \
++  FIELD(WebViewLocalStorageEnabled, bool,                                     \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                      \
++         .mDefault = [] { return true; }})                                     \
+   /* The count of request that are used to prevent the browsing context tree   \
+    * from being suspended, which would ONLY be modified on the top level       \
+    * context in the chrome process because that's a non-atomic counter */      \
+diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
+index 86b2939..899a888 100644
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -332,6 +332,7 @@ void CanonicalBrowsingContext::ReplacedBy(
+   // on bfcached navigations. These are important for GeckoView (see bug
+   // 1781936).
+   txn.SetAllowJavascript(GetAllowJavascript());
++  txn.SetWebViewLocalStorageEnabled(GetWebViewLocalStorageEnabled());
+   txn.SetForceEnableTrackingProtection(GetForceEnableTrackingProtection());
+   txn.SetUserAgentOverride(GetUserAgentOverride());
+   txn.SetSuspendMediaWhenInactive(GetSuspendMediaWhenInactive());
+diff --git a/docshell/test/browser/browser.toml b/docshell/test/browser/browser.toml
+index 81cf4e1..d5a5f6f 100644
+--- a/docshell/test/browser/browser.toml
++++ b/docshell/test/browser/browser.toml
+@@ -390,3 +390,5 @@ support-files = ["file_basic_multipart.sjs"]
+ ["browser_watchedByDevTools.js"]
+ 
+ ["browser_watchedByDevTools_canset.js"]
++
++["browser_webview_localstorage_policy.js"]
+diff --git a/b/docshell/test/browser/browser_webview_localstorage_policy.js b/docshell/test/browser/browser_webview_localstorage_policy.js
+new file mode 100644
+index 0000000..a025432
+--- /dev/null
++++ b/docshell/test/browser/browser_webview_localstorage_policy.js
+@@ -0,0 +1,84 @@
++/* Per-top-context WebView getter policy; held Storage remains usable. */
++add_task(async function test_webview_localstorage_policy() {
++  await BrowserTestUtils.withNewTab("https://example.com/", async browser => {
++    const bc = browser.browsingContext;
++    Assert.ok(bc.webViewLocalStorageEnabled, "ordinary Gecko defaults enabled");
++    await SpecialPowers.spawn(browser, [], () => {
++      content.wrappedJSObject.heldLocal = content.wrappedJSObject.localStorage;
++      content.localStorage.setItem("webview-policy-test", "before");
++      content.sessionStorage.setItem("webview-policy-test", "session");
++    });
++    bc.webViewLocalStorageEnabled = false;
++    await BrowserTestUtils.withNewTab("https://example.com/", async other => {
++      Assert.ok(other.browsingContext.webViewLocalStorageEnabled, "other top context remains enabled");
++      await SpecialPowers.spawn(other, [], () => {
++        Assert.ok(content.localStorage, "other view still has localStorage");
++      });
++    });
++    await SpecialPowers.spawn(browser, [], () => {
++      Assert.equal(content.localStorage, null, "disabled getter returns null");
++      const held = content.wrappedJSObject.heldLocal;
++      Assert.equal(held.getItem("webview-policy-test"), "before", "held reference remains readable");
++      held.setItem("webview-policy-test", "after");
++      Assert.equal(held.getItem("webview-policy-test"), "after", "held reference remains writable");
++      Assert.equal(content.sessionStorage.getItem("webview-policy-test"), "session", "sessionStorage unaffected");
++      Assert.ok(content.indexedDB, "IndexedDB unaffected");
++    });
++    bc.webViewLocalStorageEnabled = true;
++    await SpecialPowers.spawn(browser, [], () => {
++      Assert.equal(content.localStorage.getItem("webview-policy-test"), "after", "reenabled getter exposes existing data");
++      content.localStorage.removeItem("webview-policy-test");
++      content.sessionStorage.removeItem("webview-policy-test");
++    });
++  });
++});
++
++add_task(async function test_replaced_context_keeps_getter_policy() {
++  await BrowserTestUtils.withNewTab("about:mozilla", async browser => {
++    let original = browser.browsingContext;
++    original.webViewLocalStorageEnabled = false;
++    BrowserTestUtils.startLoadingURIString(browser, "https://example.com/");
++    await BrowserTestUtils.browserLoaded(browser);
++    let replacement = browser.browsingContext;
++    Assert.notEqual(replacement.id, original.id, "top browsing context actually replaced");
++    Assert.equal(replacement.webViewLocalStorageEnabled, false, "replacement keeps disabled policy");
++    await SpecialPowers.spawn(browser, [], () => {
++      Assert.equal(content.localStorage, null, "replacement document getter is disabled");
++    });
++    BrowserTestUtils.startLoadingURIString(browser, "about:mozilla");
++    await BrowserTestUtils.browserLoaded(browser);
++    let parentReplacement = browser.browsingContext;
++    Assert.notEqual(parentReplacement.id, replacement.id, "remote-to-parent context actually replaced");
++    Assert.equal(parentReplacement.webViewLocalStorageEnabled, false, "parent replacement keeps policy");
++  });
++});
++
++add_task(async function test_cross_process_frame_inherits_top_policy() {
++  let win = await BrowserTestUtils.openNewBrowserWindow({ fission: true, remote: true });
++  try {
++    let tab = await BrowserTestUtils.openNewForegroundTab({ gBrowser: win.gBrowser, url: "https://example.com/" });
++    let browser = tab.linkedBrowser;
++    browser.browsingContext.webViewLocalStorageEnabled = false;
++    const frameId = await SpecialPowers.spawn(browser, [], async () => {
++      let frame = content.document.createElement("iframe");
++      frame.src = "https://example.org/";
++      content.document.body.appendChild(frame);
++      await new Promise(resolve => frame.addEventListener("load", resolve, { once: true }));
++      return frame.frameLoader.browsingContext.id;
++    });
++    let frame = BrowsingContext.get(frameId);
++    Assert.notEqual(frame.currentWindowGlobal.osPid, browser.browsingContext.currentWindowGlobal.osPid,
++      "test exercises an out-of-process frame");
++    await SpecialPowers.spawn(frame, [], () => {
++      Assert.equal(content.localStorage, null, "out-of-process frame uses disabled top policy");
++      Assert.ok(content.sessionStorage, "sessionStorage is still available");
++    });
++    browser.browsingContext.webViewLocalStorageEnabled = true;
++    await SpecialPowers.spawn(frame, [], () => {
++      Assert.ok(content.localStorage, "frame getter updates when top policy enables");
++    });
++    BrowserTestUtils.removeTab(tab);
++  } finally {
++    await BrowserTestUtils.closeWindow(win);
++  }
++});
+diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
+index 095b2f6..484742e 100644
+--- a/dom/base/nsGlobalWindowInner.cpp
++++ b/dom/base/nsGlobalWindowInner.cpp
+@@ -4978,6 +4978,17 @@ Storage* nsGlobalWindowInner::GetSessionStorage(ErrorResult& aError) {
+   return mSessionStorage;
+ }
+ 
++Storage* nsGlobalWindowInner::GetLocalStorageForWebView(ErrorResult& aError) {
++  // Only the Window getter is gated. Existing Storage references and Gecko's
++  // internal event machinery continue to use GetLocalStorage directly.
++  if (BrowsingContext* context = GetBrowsingContext()) {
++    if (context->IsContent() && !context->Top()->GetWebViewLocalStorageEnabled()) {
++      return nullptr;
++    }
++  }
++  return GetLocalStorage(aError);
++}
++
+ Storage* nsGlobalWindowInner::GetLocalStorage(ErrorResult& aError) {
+   if (!Storage::StoragePrefIsEnabled()) {
+     return nullptr;
+diff --git a/dom/base/nsGlobalWindowInner.h b/dom/base/nsGlobalWindowInner.h
+index e804afe..8e88156 100644
+--- a/dom/base/nsGlobalWindowInner.h
++++ b/dom/base/nsGlobalWindowInner.h
+@@ -763,6 +763,7 @@ class nsGlobalWindowInner final : public mozilla::dom::EventTarget,
+ 
+   mozilla::dom::Storage* GetSessionStorage(mozilla::ErrorResult& aError);
+   mozilla::dom::Storage* GetLocalStorage(mozilla::ErrorResult& aError);
++  mozilla::dom::Storage* GetLocalStorageForWebView(mozilla::ErrorResult& aError);
+   mozilla::dom::Selection* GetSelection(mozilla::ErrorResult& aError);
+   mozilla::dom::IDBFactory* GetIndexedDB(JSContext* aCx,
+                                          mozilla::ErrorResult& aError);
+diff --git a/dom/chrome-webidl/BrowsingContext.webidl b/dom/chrome-webidl/BrowsingContext.webidl
+index 38fd39f..81e3bcc 100644
+--- a/dom/chrome-webidl/BrowsingContext.webidl
++++ b/dom/chrome-webidl/BrowsingContext.webidl
+@@ -292,6 +292,9 @@ interface BrowsingContext {
+    */
+   [SetterThrows] attribute boolean allowJavascript;
+ 
++  /** WebView localStorage getter exposure, set on the top context by chrome. */
++  [SetterThrows] attribute boolean webViewLocalStorageEnabled;
++
+   /**
+    * Determines whether we're forcing a desktop-mode viewport. Only settable in
+    * the top browsing context from the parent process.
+diff --git a/dom/webidl/Window.webidl b/dom/webidl/Window.webidl
+index 36207ca..37d5b94 100644
+--- a/dom/webidl/Window.webidl
++++ b/dom/webidl/Window.webidl
+@@ -258,7 +258,7 @@ Window includes WindowSessionStorage;
+ 
+ // http://www.whatwg.org/specs/web-apps/current-work/
+ interface mixin WindowLocalStorage {
+-  [Throws] readonly attribute Storage? localStorage;
++  [Throws, BinaryName="localStorageForWebView"] readonly attribute Storage? localStorage;
+ };
+ Window includes WindowLocalStorage;
+ 
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -728,6 +728,7 @@
+                            ErrorResult& aError);
+ 
+   bool InRDMPane() const { return GetInRDMPane(); }
++  bool WebViewLocalStorageEnabled() const { return GetWebViewLocalStorageEnabled(); }
+ 
+   bool WatchedByDevTools();
+   void SetWatchedByDevTools(bool aWatchedByDevTools, ErrorResult& aRv);

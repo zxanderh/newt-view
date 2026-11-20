@@ -1,0 +1,43 @@
+--- a/netwerk/cookie/nsICookieJarSettings.idl
++++ b/netwerk/cookie/nsICookieJarSettings.idl
+@@ -21,6 +21,11 @@
+    * involved, cookieBehavior is reject.
+    */
+   [infallible] readonly attribute unsigned long cookieBehavior;
++
++  /** Return an independent WebView channel snapshot with behavior 0, 1 or 2.
++   * Existing document settings must never be modified by policy changes.
++   */
++  nsICookieJarSettings cloneForWebView(in unsigned long aBehavior);
+ 
+   /**
+    * First-Party Isolation state at the loading of the document.
+--- a/netwerk/cookie/CookieJarSettings.cpp
++++ b/netwerk/cookie/CookieJarSettings.cpp
+@@ -189,6 +189,26 @@
+   }
+ }
+ 
++NS_IMETHODIMP
++CookieJarSettings::CloneForWebView(uint32_t aBehavior,
++                                   nsICookieJarSettings** aResult) {
++  if (!NS_IsMainThread()) {
++    return NS_ERROR_NOT_SAME_THREAD;
++  }
++  if (aBehavior != nsICookieService::BEHAVIOR_ACCEPT &&
++      aBehavior != nsICookieService::BEHAVIOR_REJECT_FOREIGN &&
++      aBehavior != nsICookieService::BEHAVIOR_REJECT) {
++    return NS_ERROR_INVALID_ARG;
++  }
++  // Deserialized settings can have permissions in the lazy IPC representation;
++  // the copy constructor copies the materialized list, not that representation.
++  (void)GetCookiePermissionsListRef();
++  RefPtr<CookieJarSettings> result = Clone();
++  result->mCookieBehavior = aBehavior;
++  result.forget(aResult);
++  return NS_OK;
++}
++
+ CookieJarSettings::CookiePermissionList&
+ CookieJarSettings::GetCookiePermissionsListRef() {
+   MOZ_ASSERT_DEBUG_OR_FUZZING(NS_IsMainThread());

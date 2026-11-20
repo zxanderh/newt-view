@@ -1,0 +1,175 @@
+diff --git a/netwerk/cookie/CookieParser.cpp b/netwerk/cookie/CookieParser.cpp
+index e1121d2..3093075 100644
+--- a/netwerk/cookie/CookieParser.cpp
++++ b/netwerk/cookie/CookieParser.cpp
+@@ -72,6 +72,10 @@ CookieParser::~CookieParser() {
+       COOKIE_LOGGING_WITH_NAME(CONSOLE_REJECTION_CATEGORY,
+                                "CookieRejectedNonsecureOverSecure"_ns);
+       break;
++
++    case RejectedStoragePolicy:
++      // The storage rejection is already logged at the rejection site.
++      break;
+   }
+ 
+ #undef COOKIE_LOGGING_WITH_NAME
+diff --git a/netwerk/cookie/CookieParser.h b/netwerk/cookie/CookieParser.h
+index ef3f937..14219a4 100644
+--- a/netwerk/cookie/CookieParser.h
++++ b/netwerk/cookie/CookieParser.h
+@@ -28,6 +28,7 @@ class CookieParser final {
+     RejectedForeignNoPartitionedError,
+     RejectedByPermissionManager,
+     RejectedNonsecureOverSecure,
++    RejectedStoragePolicy,
+   };
+ 
+   CookieParser(nsIConsoleReportCollector* aCRC, nsIURI* aHostURI);
+@@ -46,6 +47,8 @@ class CookieParser final {
+     return mValidation && mValidation->Result() == nsICookieValidation::eOK;
+   }
+ 
++  bool WasRejected() const { return mRejection != NoRejection; }
++
+   void RejectCookie(Rejection aRejection);
+ 
+   CookieStruct& CookieData() {
+diff --git a/netwerk/cookie/CookieService.cpp b/netwerk/cookie/CookieService.cpp
+index 2c19bae..5b6659d 100644
+--- a/netwerk/cookie/CookieService.cpp
++++ b/netwerk/cookie/CookieService.cpp
+@@ -446,6 +446,20 @@ NS_IMETHODIMP
+ CookieService::SetCookieStringFromHttp(nsIURI* aHostURI,
+                                        const nsACString& aCookieHeader,
+                                        nsIChannel* aChannel) {
++  return SetCookieStringFromHttpInternal(aHostURI, aCookieHeader, aChannel, nullptr);
++}
++
++NS_IMETHODIMP
++CookieService::SetWebViewCookie(nsIURI* aHostURI, const nsACString& aCookieHeader,
++                                nsIChannel* aChannel, bool* aAccepted) {
++  NS_ENSURE_ARG_POINTER(aAccepted);
++  return SetCookieStringFromHttpInternal(aHostURI, aCookieHeader, aChannel, aAccepted);
++}
++
++nsresult CookieService::SetCookieStringFromHttpInternal(
++    nsIURI* aHostURI, const nsACString& aCookieHeader, nsIChannel* aChannel,
++    bool* aAccepted) {
++  if (aAccepted) *aAccepted = false;
+   NS_ENSURE_ARG(aHostURI);
+   NS_ENSURE_ARG(aChannel);
+ 
+@@ -653,6 +667,9 @@ CookieService::SetCookieStringFromHttp(nsIURI* aHostURI,
+   storage->AddCookie(&cookieParser, baseDomain, cookieOriginAttributes, cookie,
+                      currentTimeInUsec, aHostURI, aCookieHeader, true,
+                      isForeignAndNotAddon, bc);
++  if (aAccepted) {
++    *aAccepted = cookieParser.ContainsCookie() && !cookieParser.WasRejected();
++  }
+ 
+   return NS_OK;
+ }
+diff --git a/netwerk/cookie/CookieService.h b/netwerk/cookie/CookieService.h
+index 8fa23b9..51cffbe 100644
+--- a/netwerk/cookie/CookieService.h
++++ b/netwerk/cookie/CookieService.h
+@@ -114,6 +114,8 @@ class CookieService final : public nsICookieService,
+ 
+   nsresult NormalizeHost(nsCString& aHost);
+   void NotifyAccepted(nsIChannel* aChannel, uint32_t aRejectedReason);
++  nsresult SetCookieStringFromHttpInternal(nsIURI* aHostURI,
++      const nsACString& aCookieHeader, nsIChannel* aChannel, bool* aAccepted);
+ 
+   nsresult GetCookiesWithOriginAttributes(
+       const OriginAttributesPattern& aPattern, const nsCString& aBaseDomain,
+diff --git a/netwerk/cookie/CookieStorage.cpp b/netwerk/cookie/CookieStorage.cpp
+index 50f4641..106e31f 100644
+--- a/netwerk/cookie/CookieStorage.cpp
++++ b/netwerk/cookie/CookieStorage.cpp
+@@ -719,6 +719,9 @@ void CookieStorage::AddCookie(CookieParser* aCookieParser,
+     COOKIE_LOGFAILURE(SET_COOKIE, aHostURI, aCookieHeader,
+                       "Invalid first-party partitioned cookie without "
+                       "partitioned cookie attribution.");
++    if (aCookieParser && !aCookieParser->WasRejected()) {
++      aCookieParser->RejectCookie(CookieParser::RejectedStoragePolicy);
++    }
+     MOZ_ASSERT(false);
+     return;
+   }
+@@ -900,6 +903,9 @@ void CookieStorage::AddCookie(CookieParser* aCookieParser,
+           COOKIE_LOGEVICTED(aCookie,
+                             "Too many cookies for this domain and the new "
+                             "cookie is not a secure cookie");
++          if (aCookieParser && !aCookieParser->WasRejected()) {
++            aCookieParser->RejectCookie(CookieParser::RejectedStoragePolicy);
++          }
+           return;
+         }
+       }
+diff --git a/netwerk/cookie/nsICookieManager.idl b/netwerk/cookie/nsICookieManager.idl
+index 1883b3a..d7df8da 100644
+--- a/netwerk/cookie/nsICookieManager.idl
++++ b/netwerk/cookie/nsICookieManager.idl
+@@ -20,6 +20,7 @@ class CookieStruct;
+ [ptr] native OriginAttributesPtr(mozilla::OriginAttributes);
+ 
+ interface nsICookieValidation;
++interface nsIChannel;
+ 
+ /**
+  * An optional interface for accessing or removing the cookies
+@@ -42,6 +43,9 @@ interface nsICookieManager : nsISupports
+   [implicit_jscontext]
+   Promise asyncWebViewFlush();
+ 
++  /** Set one HTTP cookie and report whether Gecko accepted it. */
++  boolean setWebViewCookie(in nsIURI uri, in ACString cookie, in nsIChannel channel);
++
+   /**
+    * Returns an array of cookies in the cookie list.
+    * The objects in the array are of type nsICookie
+diff --git a/b/netwerk/test/unit/test_webview_cookie_set_result.js b/netwerk/test/unit/test_webview_cookie_set_result.js
+new file mode 100644
+index 0000000..0cf4211
+--- /dev/null
++++ b/netwerk/test/unit/test_webview_cookie_set_result.js
+@@ -0,0 +1,26 @@
++/* Verify the privileged result reports no-op acceptance and rejection. */
++const { NetUtil } = ChromeUtils.importESModule("resource://gre/modules/NetUtil.sys.mjs");
++function firstParty(spec) {
++  const uri = Services.io.newURI(spec);
++  const principal = Services.scriptSecurityManager.createContentPrincipal(uri, {});
++  const channel = NetUtil.newChannel({uri, loadingPrincipal: principal, triggeringPrincipal: principal,
++    securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL | Ci.nsILoadInfo.SEC_COOKIES_INCLUDE,
++    contentPolicyType: Ci.nsIContentPolicy.TYPE_DOCUMENT});
++  const jar = Cc["@mozilla.org/cookieJarSettings;1"].createInstance(Ci.nsICookieJarSettings);
++  jar.initWithURI(uri, false);
++  channel.loadInfo.cookieJarSettings = jar;
++  return {uri, channel};
++}
++add_task(async function test_set_result() {
++  do_get_profile();
++  await promise_load_profile();
++  const secure = firstParty("https://cookie-result.example/");
++  const insecure = firstParty("http://cookie-result.example/");
++  const set = (target, value) => Services.cookies.setWebViewCookie(target.uri, value, target.channel);
++  Assert.ok(set(secure, "one=one; Path=/; Secure"));
++  Assert.ok(set(secure, "one=one; Path=/; Secure"), "idempotent set accepted");
++  Assert.ok(!set(secure, "bad=one; Domain=other.example"), "foreign domain rejected");
++  Assert.ok(!set(insecure, "one=bad; Path=/"), "insecure overwrite of secure cookie rejected");
++  Assert.ok(set(secure, "one=; Path=/; Secure; Max-Age=0"), "deletion accepted");
++  Assert.ok(set(secure, "missing=; Path=/; Max-Age=0"), "no-op deletion accepted");
++});
+diff --git a/netwerk/test/unit/xpcshell.toml b/netwerk/test/unit/xpcshell.toml
+index feb1961..5f4bb30 100644
+--- a/netwerk/test/unit/xpcshell.toml
++++ b/netwerk/test/unit/xpcshell.toml
+@@ -600,6 +600,8 @@ prefs = [
+ 
+ ["test_content_sniffer.js"]
+ 
++["test_webview_cookie_set_result.js"]
++
+ ["test_webview_cookie_flush.js"]
+ 
+ ["test_cookie_blacklist.js"]

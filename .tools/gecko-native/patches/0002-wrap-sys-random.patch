@@ -1,0 +1,10 @@
+--- a/config/system-headers.mozbuild
++++ b/config/system-headers.mozbuild
+@@ -847,6 +847,7 @@
+     "sys/pstat.h",
+     "sys/ptrace.h",
+     "sys/queue.h",
++    "sys/random.h",
+     "sys/quota.h",
+     "sys/reboot.h",
+     "sys/reg.h",

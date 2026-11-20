@@ -1,0 +1,18 @@
+// Apply from a module that already declares org.mozilla.geckoview:geckoview.
+// Build the local patched artifact first with tools/prepare-gecko-network-patch.py.
+// Set -PgeckoNetworkPatch=stock to keep the upstream artifact for control comparisons.
+def useStockGecko = providers.gradleProperty('geckoNetworkPatch').orNull == 'stock'
+def useNativeGecko = providers.gradleProperty('geckoNativePatch').orNull == 'true'
+if (useStockGecko && useNativeGecko) {
+    throw new GradleException('geckoNativePatch=true cannot be combined with geckoNetworkPatch=stock')
+}
+def patchedGeckoArtifact = useNativeGecko ? 'geckoview-native-patched' : 'geckoview-network-patched'
+if (!useStockGecko) {
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module("org.mozilla.geckoview:geckoview") using module(
+                "org.mozilla.geckoview:${patchedGeckoArtifact}:${geckoviewVersion}"
+            ) because 'GeckoNetworkManager treats ACCESS_NETWORK_STATE as optional for WebView hosts'
+        }
+    }
+}

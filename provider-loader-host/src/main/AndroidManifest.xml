@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries><package android:name="com.android.webview" /></queries>
+    <application android:label="Provider loader test host" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="dev.geckowebview.providerloader.ProviderLoaderActivity" android:exported="false" />
+    </application>
+    <instrumentation android:name="dev.geckowebview.providerloader.ProviderLoaderInstrumentation"
+        android:targetPackage="dev.geckowebview.providerloaderhost" />
+</manifest>

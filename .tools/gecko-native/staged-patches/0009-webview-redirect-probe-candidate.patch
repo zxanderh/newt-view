@@ -1,0 +1,167 @@
+--- a/dom/chrome-webidl/LoadURIOptions.webidl
++++ b/dom/chrome-webidl/LoadURIOptions.webidl
+@@ -19,6 +19,9 @@
+  */
+ [GenerateInit]
+ dictionary LoadURIOptions {
++  // Privileged WebView-only diagnostic opt-in; ordinary loads omit this.
++  DOMString webViewRedirectProbeHeader = "";
++
+   /**
+    * The principal that initiated the load.
+    */
+--- a/docshell/base/nsDocShellLoadState.h
++++ b/docshell/base/nsDocShellLoadState.h
+@@ -236,6 +236,11 @@
+ 
+   void SetHeadersStream(nsIInputStream* aHeadersStream);
+ 
++  const nsCString& ParentWebViewRedirectProbeHeader() const {
++    return mParentWebViewRedirectProbeHeader;
++  }
++
++
+   bool IsSrcdocLoad() const;
+ 
+   const nsString& SrcdocData() const;
+@@ -671,6 +676,9 @@
+ 
+   // Additional Headers
+   nsCOMPtr<nsIInputStream> mHeadersStream;
++  // Never serialized to content. Restored only from validated parent state.
++  nsCString mParentWebViewRedirectProbeHeader;
++
+ 
+   // When set, the load will be interpreted as a srcdoc load, where contents of
+   // this string will be loaded instead of the URI. Setting srcdocData sets
+--- a/docshell/base/nsDocShellLoadState.cpp
++++ b/docshell/base/nsDocShellLoadState.cpp
+@@ -223,6 +223,8 @@
+ 
+       // The load state matches, steal parent-process-only fields which were on
+       // the original state.
++      mParentWebViewRedirectProbeHeader =
++          std::move(originalState->mParentWebViewRedirectProbeHeader);
+       mSpeculativeListener = originalState->TakeSpeculativeListener();
+       MOZ_ASSERT(mHasSpeculativeListener == !!mSpeculativeListener);
+     } else {
+@@ -357,6 +359,7 @@
+       mTargetBrowsingContext(aOther.mTargetBrowsingContext),
+       mPostDataStream(aOther.mPostDataStream),
+       mHeadersStream(aOther.mHeadersStream),
++      mParentWebViewRedirectProbeHeader(aOther.mParentWebViewRedirectProbeHeader),
+       mSrcdocData(aOther.mSrcdocData),
+       mSourceBrowsingContext(aOther.mSourceBrowsingContext),
+       mBaseURI(aOther.mBaseURI),
+@@ -669,6 +672,14 @@
+   loadState->SetTriggeringClassificationFlags({0, 0});
+   loadState->SetPostDataStream(postData);
+   loadState->SetHeadersStream(aLoadURIOptions.mHeaders);
++  if (!aLoadURIOptions.mWebViewRedirectProbeHeader.IsEmpty()) {
++    NS_ENSURE_TRUE(XRE_IsParentProcess(), NS_ERROR_DOM_SECURITY_ERR);
++    NS_ConvertUTF16toUTF8 value(aLoadURIOptions.mWebViewRedirectProbeHeader);
++    NS_ENSURE_TRUE(value.FindChar('\r') == kNotFound &&
++                       value.FindChar('\n') == kNotFound,
++                   NS_ERROR_INVALID_ARG);
++    loadState->mParentWebViewRedirectProbeHeader = value;
++  }
+   loadState->SetBaseURI(aLoadURIOptions.mBaseURI);
+   loadState->SetTriggeringPrincipal(aLoadURIOptions.mTriggeringPrincipal);
+   loadState->SetPolicyContainer(aLoadURIOptions.mPolicyContainer);
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -9311,6 +9311,13 @@
+   if (httpChannel) {
+     if (aLoadState->HeadersStream()) {
+       aRv = AddHeadersToChannel(aLoadState->HeadersStream(), httpChannel);
++      NS_ENSURE_SUCCESS(aRv, false);
++    }
++    if (httpChannelInternal &&
++        !aLoadState->ParentWebViewRedirectProbeHeader().IsEmpty()) {
++      aRv = httpChannelInternal->SetWebViewRedirectProbeHeader(
++          aLoadState->ParentWebViewRedirectProbeHeader());
++      NS_ENSURE_SUCCESS(aRv, false);
+     }
+     // Set the referrer explicitly
+     // Referrer is currenly only set for link clicks here.
+--- a/netwerk/protocol/http/nsIHttpChannelInternal.idl
++++ b/netwerk/protocol/http/nsIHttpChannelInternal.idl
+@@ -67,6 +67,9 @@
+ [builtinclass, scriptable, uuid(4e28263d-1e03-46f4-aa5c-9512f91957f9)]
+ interface nsIHttpChannelInternal : nsISupports
+ {
++    /** Internal parent-owned WebView redirect proof. */
++    [noscript] void setWebViewRedirectProbeHeader(in ACString value);
++
+     /**
+      * An http channel can own a reference to the document URI
+      */
+--- a/netwerk/protocol/http/HttpBaseChannel.h
++++ b/netwerk/protocol/http/HttpBaseChannel.h
+@@ -186,6 +186,7 @@
+   NS_IMETHOD SetReferrerInfo(nsIReferrerInfo* aReferrerInfo) override;
+   NS_IMETHOD SetReferrerInfoWithoutClone(
+       nsIReferrerInfo* aReferrerInfo) override;
++  NS_IMETHOD SetWebViewRedirectProbeHeader(const nsACString& aValue) override;
+   NS_IMETHOD GetRequestHeader(const nsACString& aHeader,
+                               nsACString& aValue) override;
+   NS_IMETHOD SetRequestHeader(const nsACString& aHeader,
+@@ -818,6 +819,8 @@
+   nsCOMPtr<nsISupports> mOwner;
+ 
+   nsHttpRequestHead mRequestHead;
++  // Parent-owned proof provenance, never inherited by a new independent load.
++  nsCString mWebViewRedirectProbeHeader;
+   // Upload throttling.
+   nsCOMPtr<nsIInputChannelThrottleQueue> mThrottleQueue;
+   nsCOMPtr<nsIInputStream> mUploadStream;
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -2057,6 +2057,17 @@
+   NS_ENSURE_ARG_POINTER(aOut);
+   nsCOMPtr<nsIURI> result(mProxyURI);
+   result.forget(aOut);
++  return NS_OK;
++}
++
++NS_IMETHODIMP
++HttpBaseChannel::SetWebViewRedirectProbeHeader(const nsACString& aValue) {
++  NS_ENSURE_TRUE(XRE_IsParentProcess(), NS_ERROR_NOT_AVAILABLE);
++  nsAutoCString existing;
++  nsresult rv = GetRequestHeader("X-Probe-Header"_ns, existing);
++  NS_ENSURE_SUCCESS(rv, rv);
++  NS_ENSURE_TRUE(existing.Equals(aValue), NS_ERROR_INVALID_ARG);
++  mWebViewRedirectProbeHeader = aValue;
+   return NS_OK;
+ }
+ 
+--- a/netwerk/protocol/http/nsHttpChannel.cpp
++++ b/netwerk/protocol/http/nsHttpChannel.cpp
+@@ -7149,6 +7149,27 @@
+                                redirectFlags);
+   if (NS_FAILED(rv)) return rv;
+ 
++  // The only staged proof header is explicitly captured by the privileged
++  // parent load. Never forward to a different origin or override native values.
++  if (XRE_IsParentProcess() && !mWebViewRedirectProbeHeader.IsEmpty() &&
++      (mURI->SchemeIs("http") || mURI->SchemeIs("https")) &&
++      (mRedirectURI->SchemeIs("http") || mRedirectURI->SchemeIs("https")) &&
++      IsNewChannelSameOrigin(newChannel)) {
++    nsCOMPtr<nsIHttpChannel> next = do_QueryInterface(newChannel);
++    nsCOMPtr<nsIHttpChannelInternal> internal = do_QueryInterface(newChannel);
++    if (next && internal) {
++      nsAutoCString existing;
++      rv = next->GetRequestHeader("X-Probe-Header"_ns, existing);
++      if (rv == NS_ERROR_NOT_AVAILABLE) {
++        rv = next->SetRequestHeader("X-Probe-Header"_ns,
++                                    mWebViewRedirectProbeHeader, false);
++        NS_ENSURE_SUCCESS(rv, rv);
++        rv = internal->SetWebViewRedirectProbeHeader(mWebViewRedirectProbeHeader);
++        NS_ENSURE_SUCCESS(rv, rv);
++      }
++    }
++  }
++
+   // verify that this is a legal redirect
+   mRedirectChannel = newChannel;
+ 

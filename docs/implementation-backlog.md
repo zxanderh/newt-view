@@ -1,0 +1,252 @@
+# Remaining provider implementation backlog
+
+Updated November 20, 2026. This is the execution order for completing the API33 Waydroid provider, followed by the phone port. [PLAN.md](../PLAN.md) remains the architecture/release contract; [provider-prototype.md](provider-prototype.md) records what currently works. [compatibility.md](compatibility.md) and its CSV are the per-entry work ledger.
+
+## November 20 working state
+
+The seven-patch x86_64 native build compiled with `0008-webview-dynamic-image-preload.patch`. The retained AAR has SHA-256 `a5426473995244ed9e01432a97c37fc07994dbc95d2621874fc830fe6671b6a7`. The build verified the patch inventory, source hashes, build ID and packaged native library. Provider packaging and the paired preload rerun are pending. The six-patch APK remains the latest device-validated checkpoint. Cookie policy patch 7 remains staged because it conflicts with Gecko's cookie-jar merge rules. [Seven-patch build report](../.tools/gecko-native/artifacts/geckoview-preload-seven-patch-20261022150525-x86_64.json)
+
+The stock redirect study recorded 43 requests across 21 HTTP 302 cases. Stock preserved ordinary custom headers, empty custom values, Authorization and Accept-Language on same-origin redirects. It dropped them when the origin changed, and custom headers and Authorization did not reappear on return to the original origin. Stock ignored the supplied Cookie, User-Agent and Accept values, and reduced the tested Referer to its origin across both routes. The native redirect candidate and wrapper integration are staged for compilation and paired testing. Use the stock findings to finish header filtering, referrer handling and redirect tests. [Stock redirect study](../artifacts/header-redirect-stock-20261119-215859-083287/baseline-result.json) · [Native candidate](../.tools/gecko-native/staged-patches/0009-webview-redirect-headers-general-candidate.patch) · [Wrapper integration](../.tools/gecko-native/staged-patches/0009-webview-redirect-wrapper-integration.patch)
+
+Production Java interface registration/dispatch and basic framework interception passed the paired November 9 trials [P04](../artifacts/provider-trial-20261109-195455-908077/provider-trial-result.json) and [P06](../artifacts/provider-trial-20261109-200207-117263/provider-trial-result.json). The older checkpoint descriptions below predate those integrations. Their full lifetime, fault, service-worker and scheme contracts remain open.
+
+The original [interception lifecycle failure](../artifacts/provider-trial-20261112-185250-364650/provider-trial-result.json) remains recorded. The coherent four-patch native build fixes worker precedence and gives actual worker network fallback one app interception opportunity. The [expanded paired lifecycle trial](../artifacts/provider-trial-20261114-081106-486737/provider-trial-result.json) passes two-view routing, stream-read rejection, close/stop/destroy checks, synthetic-worker callback bypass, null network fallback, and an app-supplied fallback response with exact metadata, one callback, one close and no network request. Wider schemes, security policy and stream-resource bounds remain open.
+
+The [weak-reference engine probe](../artifacts/engine-proofs-20261112-184949-368671/proof-results.json) passes wrapper release notification; it explicitly does not establish production registered-object GC semantics. [CookieManager work](cookie-manager.md) now has passing native acceptance, process-restart persistence, and WAL checkpoint failure/recovery probes, plus a genuine stock global/third-party policy baseline. The [paired framework core trial](../artifacts/provider-trial-20261119-191407-413576/provider-trial-result.json) passes manager-before-view startup, UI synchronous calls, creator-Looper callbacks, HttpOnly visibility and deletion; global/per-view policy remains unfinished.
+
+The six-patch native build passes compilation and artifact/source verification ([manifest](../.tools/gecko-native/artifacts/geckoview-six-patch-20261022150525-x86_64.manifest.json)). [Paired settings](../artifacts/provider-trial-20261119-191325-534799/provider-trial-result.json) now pass bounded JavaScript/UA/text/image cases, including pending image resume. [DOM storage](../artifacts/provider-trial-20261119-192050-126374/provider-trial-result.json) matches stock localStorage defaults/live changes/held references, sessionStorage, IndexedDB and cookie behavior. That trial also verifies the bootstrap callback fix preserves explicit about:blank in existing and fresh views; the earlier failed callback trial remains recorded. The [lifecycle diagnostic](../artifacts/engine-proofs-20261119-192141-909629/lifecycle-analysis.json) observes detached/shadow/frame/adopted images resume, but exposes an image-preload request while disabled; the [matching stock baseline](../artifacts/image-lifecycle-stock-20261119-192654-903477/baseline-result.json) defers that request until re-enable, confirming the preload difference. CSS and further lifecycle cases remain open.
+
+The [strict history regression](../artifacts/provider-trial-20261119-191842-810954/provider-trial-result.json) passes the existing arbitrary-offset/clear/extreme scope. [Expanded Java bridge](../artifacts/provider-trial-20261119-191946-272997/provider-trial-result.json) passes UI round-trip, slow-call responsiveness and registration continuity through two data URLs and HTTP. Back-forward list metadata, save/restore and windows remain open. [Custom-header navigation](../artifacts/provider-trial-20261119-191532-916114/provider-trial-result.json) fails because Gecko drops the app header on redirect; the staged candidate awaits compilation and a paired run. The current host suite passes 188 tests. No API ledger row is fully verified; P00–P17 completion gates remain required.
+
+The [frozen r2 checkpoint](../artifacts/native6-checkpoint-20261119/validation-summary.json) records seven passing paired regressions plus the expanded DOM-storage trial on APK `083f8f3cf8a7e9301c89804c3ae56943e34c947a69b9c5ad17a3486ec0c3a404`. Native cookie process-restart durability and WAL contention/recovery also pass on the six-patch engine. This remains a bounded checkpoint, not release completion.
+
+Waydroid's original Google provider was restored after each trial. Its package updated itself from version 156 to 157 during November 12 work; exact versions are recorded per trial. The original backup remains preserved. [Offline loader artifacts](../artifacts/loader-abi-20261112/manifest.json) now cover ARM64/ARMv7 and x86/x86_64 with NDK builds and ELF inspection; these are not phone runtime evidence.
+
+## Baseline and completion rules
+
+The genuine-provider smoke currently proves one framework WebView can load a data document, deliver its title/progress/completion callback, paint expected pixels, and restore the original system provider afterward. Earlier cross-APK tests prove bounded HTTP, cookie/localStorage persistence and isolated-process attribution. They do not prove the unfinished framework manager APIs or arbitrary-app compatibility.
+
+Every item below needs production code, framework-only consumer fixtures, and results against both providers on the same ROM. Record engine/provider/framework hashes and callback traces. Keep failed cases visible. Mark an API complete only when its documented behavior is covered; a signature, successful setter call, cached value, or silent no-op is insufficient. Preserve the stock provider and guarded rollback workflow throughout.
+
+An implementation decision can select a narrow engine patch when supported embedding APIs are insufficient. The preference for a wrapper does not permit changing a required synchronous API into an asynchronous migration API. Do not reduce the required framework surface to make tests pass.
+
+## Execution order
+
+| Order | Item | Depends on | Completion evidence |
+| --- | --- | --- | --- |
+| 1 | P00: contract ledger and genuine-provider test scenarios | Existing prototype | Every captured declaration assigned; tests distinguish framework/engine ownership and overloads. |
+| 2 | P01: genuine-provider HTTP/navigation/lifecycle baseline | P00 | HTTP/HTTPS, callbacks, history, recreation and cleanup pass through actual framework WebViews. |
+| 3 | P02: runtime, threading and profile ownership | P00; exercise with P01 | Manager-before-view startup, data suffixes, multiple views/processes and destruction have defined behavior. |
+| 4a | P03: page JavaScript evaluation | P01–P02 | Page-world evaluation and framework callback semantics pass, including restrictive CSP. |
+| 4b | P04: synchronous Java bridge feasibility, then implementation | P00–P02; can start alongside P03 | Annotated calls synchronously return real Java values without blocking Android UI or crossing host boundaries. |
+| 4c | P06: request-channel interception feasibility | P00–P02; begin before broad API implementation | A host stream becomes an actual synthetic browser response with cancellation and correct threading. |
+| 5 | P05: cookies and storage managers | P02; reuse P03 infrastructure only if its semantics fit | Native/network/JS state agrees; synchronous getters and clear/flush completion are correct. |
+| 6 | P06 complete, then P07: local content and origins | P06 feasibility; P05 for state cases | Interception, assets, content URIs and base-URL loading work without substituting document origins. |
+| 7 | P08: Android network/security policy | P02, P05–P07 | Host trust configuration, cleartext rules, TLS/auth callbacks and permission boundaries are enforced. |
+| 8 | P09: complete WebSettings | P02; advance individual settings alongside their owning feature | Every setting/default/scope has an engine mapping and paired test. |
+| 9 | P10: complete navigation/window/session state | P01–P09 as applicable | Redirect/error traces, POST/headers, full history, restore and popup behavior pass. |
+| 10 | P11: compositor, scrolling and view contracts | P01–P02; work can overlap later API items | Actual scroll metrics, visual-state ordering, drawing, layout and input work. |
+| 11 | P12: Android UI and permission integration | P07–P11 as applicable | IME, accessibility, dialogs, file inputs and permission lifecycle pass. |
+| 12 | P13: media, downloads, printing and archives | P08, P10–P12 | End-to-end native integrations and output formats pass. |
+| 13 | P14: remaining global managers/renderer APIs | P02, P05, P08, P10 | Required manager and process contracts pass, including startup without a WebView. |
+| 14 | P15: AndroidX and consumer compatibility | Start inventory in P00; implement on owning APIs | Declared feature boundaries and representative unchanged apps pass. |
+| 15 | P16: process hardening, performance and Waydroid release gate | Continuous; closes after P01–P15 | Required API rows close, security/recovery tests pass, measured performance meets agreed budgets. |
+| 16 | P17: additional ABIs and LineageOS 24/Magisk port | Early ABI smoke possible; release depends on P16 | Exact phone framework/ABI integration and recovery pass on device. |
+
+Run the P04 and P06 feasibility work early. Their outcome determines whether the native Gecko build/patch pipeline is needed before spending time on the easier breadth work. A failed feasibility experiment produces a reproducer, proposed engine hook and implementation task, not an unsupported-method exemption.
+
+## P00 — Contract ledger and scenario runner
+
+- Expand the captured ABI ledger to cover public overloads, nested request/response types, inherited/default behavior, target-SDK branches, callback threads and ordering. Distinguish provider implementation work from methods already implemented by Android itself. The initial CSV is a declaration inventory, not a conformance report.
+- Add named genuine-provider scenarios to the framework-only host and controller. Reuse local HTTP/HTTPS fixtures and preserve the selected-provider assertion, per-app logs, screenshot evidence and rollback watchdog. Size the watchdog to the bounded scenario run; do not leave an incomplete provider selected between runs.
+- Link each row to a scenario/result artifact. Keep a list of explicit unsupported throws and approximate behaviors, including viewport-based scroll ranges.
+
+**Exit:** all captured rows have an owner and disposition; newly implemented APIs cannot be marked complete without their tests. Expected framework-defined deprecated/null/no-op behavior is established from the pinned platform baseline, rather than guessed.
+
+## P01 — Real-provider HTTP, navigation and lifecycle foundation
+
+Files: `GeckoViewBackend.java`, framework-host instrumentation, fixture server, `provider_trial.py`.
+
+**Initial progress, November 1:** `--navigation-trial --scenario http-lifecycle` passes against both original and candidate providers in `artifacts/provider-trial-20261101-132236-772780/`. Covered: HTTP A/B, back/forward/reload/redirect, sibling survival, detach/reattach with pause/resume, and fresh construction after destruction. The trial found and fixed a permission-sensitive JNI telemetry crash. No required API is promoted to verified by this smoke.
+
+**Expanded evidence:** `artifacts/provider-trial-20261101-134311-617330/` adds server-gated active stop/replacement/destruction, recreation after explicit old-view disposal, modern and legacy main-frame GET failure/recovery, and disappearance of the sampled host/two attributed Gecko renderers after host force-stop. Errors now come from URI-bearing `onLoadError`, not cancellation-sensitive `onPageStop(false)`. Still open: HTTPS/trust; full error/request metadata and ordering under overlap; live-view recreation/state retention; per-view pool/memory/resource bounds; and the teardown session-store warning. Force-stop cleanup is not proof of those resource contracts.
+
+- Move HTTP/HTTPS load and isolation fixtures onto actual `android.webkit.WebView` consumers; the external-code-loading host remains an embedding diagnostic.
+- Fix callback capture/generation handling so late replies cannot report a different navigation's URL or access a destroyed view. Match app-initiated loads, redirects, subframes, cancellation and failures to baseline traces.
+- Test reload, stop, back/forward, sequential documents, two live WebViews, Activity rotation, detach/reattach and repeated create/destroy. Inspect renderer cleanup and host callback identity.
+
+**Exit:** genuine-provider HTTP and data-page scenarios pass; closing one view preserves its sibling; no post-destroy callback or process/resource leak is unexplained.
+
+## P02 — Runtime, threading and profiles
+
+Files: `GeckoRuntimeHost.java`, `ProviderProcessContext.java`, factory/global adapters; add a profile/thread coordinator.
+
+**Initial progress, November 1:** [profile ownership](profile-ownership.md) records the implemented factory-to-runtime suffix handoff and `-profile` selection. Paired trial `artifacts/provider-trial-20261101-142449-852783/` passes default/A/B/A/default cookie checks with three concurrent processes under one UID. Repeat visits reuse the default/A PIDs; in-app open-file evidence confirms distinct native suffix-profile directories. Default-user-agent acquisition precedes each process's first WebView, and late suffix changes are rejected. HTTP/lifecycle regression `artifacts/provider-trial-20261101-142548-848566/` also passes on the same provider APK. This does not close P02.
+
+**Lock/recovery evidence:** `artifacts/provider-trial-20261101-215739-152703/` passes default and suffixed profile contention with a process-held coordination lock before Gecko startup. The denied competitor receives a Java exception, stays alive, and loads in the same PID after the owner exits. Captured PID-scoped log order shows native startup only during recovery. Stock WebView rejects the conflict but requires a competitor restart; its failed in-place attempt is preserved as a reference observation. Distinct-profile and HTTP/lifecycle regressions pass in `artifacts/provider-trial-20261101-220055-699776/` and `artifacts/provider-trial-20261101-220246-076277/`. Competing lock protection and this pre-native retry path have bounded coverage; other startup fault injection, manager initialization, loopers, storage policy/durability and resource/crash handling remain open.
+
+**November 2 evidence:** the [final-build batch](../artifacts/provider-trial-20261102-064424-917269/regression-batch.json) passes background-first and main-thread unattached view probes, a profile-directory failure after lock acquisition followed by same-PID repair/retry, HTTP/lifecycle, distinct profiles and contention/recovery. [Threading](threading.md) describes the one-time UI-Looper binding and Android-main lifecycle registration; assertions remain enabled. The tested background-to-main mixed sequence is rejected by both providers. Basic Looper success does not close P02.
+
+**Lifecycle progress, November 2:** The provider now supplies process lifecycle state to Gecko through framework Application callbacks; an unchanged host does not need AndroidX Startup. The [final regression batch](../artifacts/provider-trial-20261102-072746-353525/final-regression-batch.json) passes strengthened main/background creator lifecycle cases and seven regression scenarios on the same provider APK. Lifecycle checks require the expected document URL and title initially and after HOME in the same PID, with no spurious background transition during an internal Activity handoff. All 102 Python tests pass. Rollback now requires settled current/preferred provider and RELRO state, after a retained failed trial exposed a pending-selection false positive. P02 remains open for lifecycle edge cases including late registration with unknown activities and foreground-service/intermediate process importance, global manager startup, other Loopers and window/input/media combinations, faults after native creation, and storage/resource bounds.
+
+**First manager slice, November 2:** [WebStorage](storage-manager.md) acquisition and `deleteAllData()` now operate on the real Gecko profile before the first WebView. The [paired storage trial](../artifacts/provider-trial-20261102-172416-350340/provider-trial-result.json) passes three fresh main-thread host processes: IndexedDB seed, restart verification, and clear/reuse. It also checks a second clear with an existing view and preservation of a cookie established in that process. Navigation waits asynchronously for the requested clearing, with cancellation on stop/destruction. This does not close manager startup: acquisition and clearing across other Loopers, additional managers, error injection and storage policy remain open.
+
+- Respect data-directory suffix configuration before any engine or manager initialization. Define profile locks and supported multi-process behavior; never open one profile concurrently in incompatible runtimes.
+- Support factory/static/manager calls before a WebView exists. Avoid holding an Activity in process-wide state. Validate the framework's permitted creation/callback loopers against Gecko's thread requirements and marshal operations explicitly.
+- Establish per-view operation queues, navigation/document generations, destroyed state and cancellation. Define synchronous getter consistency without UI-thread waits on work requiring that same thread.
+
+**Exit:** first-call manager/static tests, suffix-separated processes, multiple views and cold/background startup pass; independent app/user profiles remain separate. Renderer crashes and host death release their own resources.
+
+## P03 — `evaluateJavascript` and web messages
+
+**November 8 progress:** [Page-world evaluation](javascript-evaluation.md) passes a guarded stock/candidate comparison with 76 raw conversion cases, strict CSP, 100 ordered calls, disabled JavaScript and null-callback execution. The engine uses pinned privileged actor/module overrides with unchanged native libraries. A [paired lifecycle trial](../artifacts/provider-trial-20261108-161537-726339/provider-trial-result.json) additionally matches settings transitions, two-view globals, null/Unicode source and the tested pending navigation/destruction callbacks. Renderer faults, harder document races and wider schemes/frames remain open; P03 is not complete.
+
+Files: backend script adapter; new bundled extension/native messaging layer if suitable; engine hooks only where demonstrated necessary.
+
+- First prove supported page-world execution against the pinned engine. Test actual page globals, strict CSP, frames, restricted/local schemes and document-start timing; an isolated extension world is not equivalent.
+- Implement evaluation/result callbacks, `javascript:` loading and message channels as distinct contracts. Use correlation/document IDs and teardown rules. Record platform results for strings, objects, null/undefined, exceptional values, thrown code, cyclic values and Promise-valued expressions before implementing conversion.
+- Preserve callback thread and behavior when navigating, destroying, replacing clients or crashing the renderer during evaluation. Test JavaScript-disabled views explicitly rather than assuming evaluation follows the same policy as page scripts.
+
+**Exit:** the existing framework JS smoke passes under the candidate plus conversion, CSP, race and origin tests. No success depends on permissive script-tag injection or a Promise-based API replacement.
+
+## P04 — Synchronous `addJavascriptInterface`
+
+**November 9 gate:** A [privileged document-start actor](javascript-interface-feasibility.md) now returns Java worker results synchronously before first inline script in top-level, same-origin, cross-origin and dynamic frames, including restrictive CSP. Opt-in is session-scoped, parent authorization uses actor identities and an unopted second session remains unexposed. [Stock framework observations](../artifacts/java-interface-stock-20261109-191051-021710/baseline-result.json) record method visibility/coercion and registration changes taking effect on reload. This is still a fixed-method diagnostic, not the production object registry or general dispatcher.
+
+**November 8 feasibility:** The [standalone prompt transport](javascript-interface-feasibility.md) synchronously returns a Java worker result of 42 to page JavaScript. The [recorded engine proof](../artifacts/engine-proofs-20261108-161129-701555/proof-results.json) keeps the original system provider selected. This establishes a scalar diagnostic transport, not secure framework injection or a production Java interface. The framework route still throws; annotation dispatch, frames, object lifetime, reentrancy and teardown remain required. The [production implementation plan](javascript-interface-implementation.md) specifies the registry, privileged injection/transport gates and paired acceptance cases.
+
+Files: new bridge registry/Java dispatcher; content/parent IPC and JNI changes if required; versioned engine patch/build inputs.
+
+- Build a minimal annotated Java method returning a primitive synchronously from page JS. Establish the required Java thread, frame exposure, registration/removal timing, coercion/overload behavior and exception behavior using platform fixtures.
+- If public extension messaging cannot preserve synchronous return values, implement a reviewed privileged embedding transport. Keep Android UI independent of the content-thread wait; analyze reentrancy and crash/disconnect handling before expanding types.
+- Implement annotation filtering, object retention/GC, method dispatch, view/document ownership, renderer restart and removal. Recognize the framework annotation in unchanged consumer code.
+
+**Exit:** return-value, annotation/Object-method boundary, threading, iframe, conversion, GC, navigation and teardown tests pass. No bridge route exposes another host/view's registered objects. An asynchronous JS proxy does not close this item.
+
+## P05 — Cookies and storage
+
+Files: `GeckoFactory.java`; new CookieManager/WebStorage/WebViewDatabase adapters and engine storage bridge.
+
+**Initial implementation, November 2:** `GeckoWebStorage` supplies singleton acquisition and real `DOM_STORAGES` clearing through Gecko's `StorageController`, with a navigation completion barrier. The [storage trial](../artifacts/provider-trial-20261102-172416-350340/provider-trial-result.json) verifies IndexedDB persistence across host process restarts, clearing before first-view construction, a second clear after new data is written, and successful reuse without deleting the same-process cookie. The earlier [failed baseline](../artifacts/provider-trial-20261102-075305-993831/provider-trial-result.json) retained IndexedDB but lost an immediately written cookie after force-stop; the revised fixture deliberately avoids a cookie-flush claim. LocalStorage/per-view enablement, other storage clients, origin/quota methods, CookieManager and manager-only completion/failure cases remain open. See [storage-manager.md](storage-manager.md).
+
+**Origin operations, November 6:** `getOrigins`, usage/quota queries and principal-scoped `deleteOrigin` now use real Gecko quota-manager data for HTTP(S) origins in the default context. The [paired origin trial](../artifacts/provider-trial-20261106-194511-106137/provider-trial-result.json) checks fifteen callbacks before/after the ignored quota setter and deletion, two ports on the same host, IndexedDB reuse, and cookie preservation. A retained [failed baseline](../artifacts/provider-trial-20261106-194222-646948/provider-trial-result.json) established that stock can retain the deleted origin in its map at zero usage; removal from the map is not required for the tested deletion. The [input matrix](../artifacts/storage-origin-inputs-gecko-20261106-195404/input-matrix-result.json) adds unknown/null/empty/malformed origins and URI paths. The [warm-cache test](../artifacts/storage-origin-warm-20261106-195118/warm-profile-result.json) verifies protocol loading across upgrade, restart, downgrade and re-upgrade with an old compiled module cache; data retention is checked on the forward transitions and warm restart, while downgrade deliberately clears and reseeds the test profile. The engine adds one Java override and two JavaScript module overrides; native libraries are unchanged. Quotas reflect Gecko's group limit, not Chromium's global budget; malformed-input quota uses a reserved default-group principal. Other schemes, origin attributes, localStorage enablement, service-worker/cache coverage and failure injection remain open. This does not close P05.
+
+The [final checkpoint](../artifacts/provider-trial-20261106-194511-106137/validation-summary.json) passes 120 Python tests, eleven paired scenarios, the 45-callback input matrix and the warm-profile protocol checks. Android's RELRO helper stalled during one restoration; only Waydroid was restarted to recover it. A boot-warning dialog caused one paint failure by dimming the correctly rendered document; after acknowledging it, all 17,052 samples matched. Failed trial records remain preserved. Every final trial restored settled Google WebView state and cancelled its watchdog.
+
+- Establish a privileged API to the engine's actual cookie store. Implement singleton acquisition before a view, synchronous reads, writes/callbacks, session versus persistent cookies, flush, removal and per-view third-party policy. Exercise HttpOnly, Secure, SameSite, partitioned-cookie behavior required by the target, expiry and redirects.
+- Prove consistency across native setters/getters, server `Set-Cookie`, HTTP requests and JS reads. Do not create a separate cookie jar or implement native cookies through `document.cookie`.
+- Implement storage/origin enumeration and deletion, quota callbacks and required auth/database state against the same host profile. Define when clearing completes and test active sessions repopulating state.
+- Preserve stock Chromium data. Keep any migration/importer separate and tested; explicitly report reauthentication requirements until migration works.
+
+**Exit:** framework native-cookie smoke passes against the provider; persistent/session behavior, profile suffixes, clear/flush, restart and cross-host tests pass. Earlier page-cookie isolation tests alone do not close CookieManager parity.
+
+## P06 — Request interception
+
+**November 9 gate:** [Binary streaming and cancellation](interception-feasibility.md) pass for a 256 KiB response with byte identity, incremental receipt before EOF, exactly-once Java closure and an aborted response with a failing Gecko status. A separate local 8 KiB pipe pressure test passes; this does not measure end-to-end IPC buffering. [Read-only routing](request-routing.md) associates eighteen opening/modify observations with two correct sessions, while recording redirect-final opening gaps and metadata differences. Framework callback integration, stream faults/blocking-read bounds, service-worker composition and wider coverage remain open.
+
+**November 8 feasibility:** The [native-channel diagnostic](interception-feasibility.md) passes script and main-document synthesis from bounded Java streams without replacing the requested URL/origin. It verifies worker-thread reads, stream closure, null fallthrough and server counters. This uses scriptable interfaces in the pinned engine without a native rebuild. Framework routing, streaming/backpressure, cancellation, metadata, HTTPS/security and service-worker interaction remain open. The [production implementation plan](interception-implementation.md) specifies routing, streaming ownership, native-hook gates and paired acceptance cases.
+
+Files: backend request adapter; new synthetic-response stream transport and Gecko network-channel hook as necessary.
+
+- Feasibility first: feed a host-owned InputStream into a script subresource, then a main document, retaining browser URL/origin. Prove the callback runs on the required non-UI thread.
+- Implement request fields, null-response fallthrough, MIME/charset/status/reason/headers and stream ownership. Support bounded buffering/backpressure, cancellation, stream exceptions and close behavior.
+- Compare baseline behavior for redirects, frames, supported schemes, fetch/XHR, range responses, cached requests and service workers. Distinguish `shouldOverrideUrlLoading` navigation policy from resource interception.
+
+**Exit:** synthetic-response framework smoke plus streaming/error/cancellation fixtures pass. Network traffic is not recreated wholesale through an unrelated application HTTP client.
+
+## P07 — Local content and document origins
+
+- Implement `loadData`, `loadDataWithBaseURL`, host `android_asset`/`android_res` content, permitted files and `content:` URIs with correct base URL, origin, encoding, history and relative resource resolution.
+- Use the consuming app's resources/URI grants; keep engine resources separate. Validate traversal, CORS, CSP, secure-context and file-access policies, including AndroidX asset-loader interception.
+
+**Exit:** assets, base-URL pages, Unicode/binary resources, denied paths and cross-origin fixtures match the target contract. No loopback-origin substitution is used to mask incompatibility.
+
+## P08 — Host network and trust policy
+
+- Integrate host cleartext/domain policy, network security configuration/trust anchors, Android CA/client-key decisions, auth/TLS callbacks and proxy behavior into actual Gecko requests.
+- Handle hosts with INTERNET only, with denied/missing permissions, and with custom trust configurations. Audit NSS/Android trust differences rather than assuming browser defaults satisfy app policy.
+
+**Exit:** allowed and denied HTTP/TLS cases are enforced in the engine, including subresources and redirects; callback cancellation/proceed decisions match baseline and do not affect another host.
+
+## P09 — WebSettings completion
+
+Files: `GeckoWebSettings.java`, session/runtime policy integration.
+
+- Triage every captured getter/setter pair: default, target-SDK dependency, mutable/immutable timing, session/document/runtime scope, mapping, test and remaining hook. Begin with UA, DOM storage, image loading, viewport/text/zoom and media gesture policies alongside their owning work items.
+- Keep per-view options independent. The existing session JavaScript switch needs a behavioral test with two conflicting WebViews; the current navigation smoke only proves that the setter call is accepted.
+- Implement security settings with engine enforcement. A stored Java value is not an implementation of file access, mixed content, network blocking or safe browsing. Verify platform-defined obsolete behavior separately.
+
+**Exit:** all required settings rows close, getters reflect effective state, two-view conflicting-policy cases pass, and no required setter remains an unsupported throw.
+
+## P10 — Full navigation and session state
+
+- Complete load headers/POST bodies, redirect and error reporting, URL/history getters, arbitrary history offsets, back-forward lists, save/restore, history clearing, popups/new windows and close requests.
+- Preserve request/body/gesture/frame information where the framework exposes it. Cover app-initiated loads, reloads, same-document navigation, replace-state and page crashes.
+
+**Exit:** baseline event traces and state fixtures pass, including recreation and multi-window cases; the current ±1-only history approximation is removed.
+
+## P11 — View/compositor/scroll contracts
+
+- Obtain real content range/extent/offset and scale metrics; replace viewport-derived ranges. Complete scroll/fling/zoom, hit testing, focus, coordinate transforms and visual-state callbacks.
+- Test clipping/transparency, resize/rotation, nested containers, offscreen/detached views, software draw/capture and WebView subclasses. Preserve superclass callbacks without the recursion already encountered during bring-up.
+
+**Exit:** known document geometry and scroll/zoom assertions pass alongside screenshot/render-completion checks; visual-state completion means the specified state can actually be drawn.
+
+## P12 — Android UI integration
+
+- Route JS dialogs, permission prompts, geolocation, file chooser, fullscreen requests and cancellation through actual framework clients.
+- Complete IME/editing/selection/action mode, key/pointer input, accessibility, autofill and required content capture/translation. Handle Activity destruction, URI grants and revoked permissions during prompts.
+
+**Exit:** user flows pass with framework-only apps and Android UI tooling; TalkBack/IME checks include physical-device follow-up. Defaults when clients are absent follow Android behavior rather than blanket success.
+
+## P13 — Media and document output
+
+- Implement download notifications, fullscreen video, audio focus/lifecycle and supported capture/WebRTC permission flows.
+- Implement printing, archive saving, find-in-page and required capture methods. Validate actual formats: a plain HTML file or PDF is not an MHTML web archive.
+
+**Exit:** fixtures cover background/foreground, permission cancellation, output reopening, range/download headers and destroyed Activities. Track DRM/device-service restrictions separately from missing provider APIs.
+
+## P14 — Remaining globals and renderer APIs
+
+- Finish factory statics, geolocation permissions, auth/certificate clearing, service-worker controller/settings/client, renderer management, tracing and remaining API33 managers.
+- Confirm obsolete/null behavior (including legacy token-binding/icon/database APIs) against the pinned platform contract. Resolve inheritance/default methods deliberately, not by leaving proxy fallthroughs.
+
+**Exit:** managers work before and after view creation, callbacks complete with correct threading, and the API ledger has no unowned factory/global entries.
+
+## P15 — AndroidX and unchanged consumers
+
+- Inventory consumer AndroidX WebKit versions and boundary interfaces in P00. Implement reflection glue, feature negotiation and selected web messaging/document-start/proxy/process/profile features using the completed underlying APIs.
+- Advertise only validated optional features. Core framework omissions cannot be hidden by AndroidX feature flags.
+- Run representative browser, hybrid, authentication, SDK-hosting and media apps unchanged. Classify failures as provider contract, web-engine/site compatibility, private Chromium assumption or device service; fix mandatory behavior and publish unresolved limits.
+
+**Exit:** applicable AndroidX tests and agreed app flows pass. Release notes specify feature support without claiming arbitrary private Chromium binary compatibility.
+
+## P16 — Hardening and release gate
+
+- Complete the child-process strategy for GPU/socket/media/utility cases; investigate current GPU bind failures and startup latency. Keep content isolation, host identity and permissions. Verify caller/FD ownership, resource limits and crash recovery under hostile/malformed use.
+- Run applicable target-release CTS WebKit/startup suites, genuine-provider tests, multi-user/work-profile/multi-process checks and repeated update/rollback/uninstall tests. An exception needs a specific justification and public effect; do not skip whole suites to claim parity.
+- Measure startup, memory, scrolling, battery and process churn; agree numerical budgets against the same-device stock baseline before release. Establish pinned engine updates, patch maintenance, symbols/notices, artifact signing and prompt security-update ownership.
+
+**Exit:** PLAN.md's release acceptance criteria are met, no required API remains unimplemented/approximate without resolving its contract, and the tested artifact is exactly the shipped artifact. Passing these Waydroid checks is not whole-device certification.
+
+## P17 — ABIs and OnePlus/Magisk port
+
+- Validate every enabled host ABI on Waydroid, including x86 and translated apps where relevant; do not infer support from the current x86_64 APK.
+- Capture the phone's exact LineageOS 24 framework, properties, signing/provider policy and ARM64 process behavior. Generate a separate ABI adapter and signed Magisk integration with exact-build guards and recovery. Keep API33 guards intact until the new target has its own implementation/tests.
+- Test enforcing SELinux, Qualcomm graphics, hardware codecs, camera/audio/sensors, suspend and OTA mismatch on the phone. Root remains in installation/maintenance paths.
+
+**Exit:** phone acceptance/recovery scenarios and required APIs pass on the declared ROM; a successful Waydroid render is not sufficient evidence for the phone release.
+
+## Immediate next batch
+
+1. Package the verified seven-patch AAR, rerun the paired image lifecycle and settings scenarios, then broaden the image contract. Cover initial load, context replacement, immediate evaluation, held localStorage references, sibling/OOP-frame isolation, image re-enabling, pending document load and detached/adopted images. CSS image and preload-only gaps remain mandatory work; do not equate an `<img>` pass with the entire setting.
+2. Preserve the passing isolated CookieManager core scenario. Complete global and per-view third-party enforcement using the captured HTTPS stock baseline, then persistence, deletion, startup/thread and fault cases. Keep unsupported policy methods explicit until enforced.
+3. Broaden production P04/P06 lifetime, GC, reentrancy, malformed input, cancellation/resource bounds and scheme coverage. Preserve the passing service-worker precedence and app-response scenarios while adding redirects, cache, frames, POST and HTTPS/security cases. Extend P03 renderer/document-race coverage and implement separate `javascript:` and messaging contracts.
+4. Continue P07 local content, P08 host trust/network policy, the remaining P09 settings and P10 navigation/window/history state. The current history slice does not implement back-forward lists, POST, correct header propagation across redirects, restore or popups. Keep P00/P01/P02 ownership, lifecycle and resource gaps visible in the ledger.
+5. Complete the remaining P11–P17 implementation and release gates in the ordered backlog, with unchanged framework consumers, exact artifact hashes, stock comparisons and recoverable trials. Continue offline API37/ARM preparation while preserving the phone's existing provider; device installation and acceptance are not established by Waydroid tests.
+
+No stage requires changing the current default provider permanently. Broader trial windows and any additional system integration must remain bounded, recorded and recoverable.
+
+November 9 final validation: [the checkpoint](../artifacts/bridge-stream-checkpoint-20261109-191553/validation-summary.json) passes 132 host tests, thirteen guarded provider scenarios and four standalone engine probes on APK `2edf9976fe7ef3c5c87b8a548ce66a069229bfdb560fc6ee00c4de0c794264a3`. All thirteen packaged Gecko native libraries match upstream. Document-start synchronous scalar calls, binary streaming/cancellation, local pipe pressure and two-session routing are demonstrated; production Java object registration/dispatch and framework interception remain open. Google WebView is selected/preferred with settled RELRO state, and the original backup is preserved.
+
+November 19 preload regression: the [guarded paired trial](../artifacts/provider-trial-20261119-192930-622989/provider-trial-result.json) passes stock and fails native6 only for a dynamic image preload request before the disabled-state completion marker. Other scoped image observations match; the original provider was restored. The seven-patch build adds the preload fix and awaits the paired rerun.

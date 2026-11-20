@@ -1,0 +1,35 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="Gecko provider contract host" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/cookie_policy_network_security" android:allowBackup="false">
+        <activity android:name=".HttpHostActivity" android:exported="false" />
+        <activity android:name=".OriginStorageActivity" android:process=":origin_storage" android:exported="true" />
+        <activity android:name=".StorageActivity" android:process=":storage_probe" android:exported="true" android:launchMode="singleTop" />
+        <activity android:name=".ProcessLifecycleActivity" android:process=":lifecycle_probe" android:exported="true" android:launchMode="singleTop" />
+        <activity android:name=".LifecycleCompanionActivity" android:process=":lifecycle_probe" android:exported="false" />
+        <activity android:name=".ThreadHostActivity" android:process=":thread_probe" android:exported="true" />
+        <activity android:name=".HostActivity" android:exported="false" />
+        <activity android:name=".PrestartFailureActivity" android:process=":prestart_failure" android:exported="true" />
+        <activity android:name=".SuffixAActivity" android:process=":suffix_a" android:exported="true" />
+        <activity android:name=".SuffixBActivity" android:process=":suffix_b" android:exported="true" />
+        <activity android:name=".SuffixDefaultActivity" android:exported="true" />
+        <activity android:name=".SuffixDuplicateAActivity" android:process=":suffix_a_duplicate" android:exported="true" />
+        <activity android:name=".SuffixDuplicateDefaultActivity" android:process=":suffix_default_duplicate" android:exported="true" />
+    </application>
+    <instrumentation android:name=".SmokeInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework WebView contract checks" />
+    <instrumentation android:name=".ProviderNavigationInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Provider navigation and paint smoke" />
+    <instrumentation android:name=".ProviderHttpInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Provider HTTP and lifecycle checks" />
+    <instrumentation android:name=".ProviderJavascriptInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Provider JavaScript evaluation checks" />
+    <instrumentation android:name=".ProviderJavascriptLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Provider JavaScript lifecycle observations" />
+    <instrumentation android:name=".ProviderJavaInterfaceInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework Java interface contract observations" />
+    <instrumentation android:name=".ProviderInterceptionInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework resource interception contract checks" />
+    <instrumentation android:name=".ProviderInterceptionLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Interception lifecycle and service-worker checks" />
+    <instrumentation android:name=".ProviderSettingsInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework settings observations" />
+    <instrumentation android:name=".ProviderDomStorageInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework DOM storage observations" />
+    <instrumentation android:name=".ProviderLoadHeadersInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework load URL header observations" />
+    <instrumentation android:name=".ProviderHeaderRedirectInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock header redirect observations" />
+    <instrumentation android:name=".ProviderImageLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework image lifecycle observations" />
+    <instrumentation android:name=".ProviderHistoryInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework history navigation checks" />
+    <instrumentation android:name=".ProviderCookieCoreInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework core cookie checks" />
+    <instrumentation android:name=".ProviderCookiePolicyInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock framework cookie policy observations" />
+</manifest>
+

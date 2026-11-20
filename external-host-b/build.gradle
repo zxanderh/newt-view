@@ -1,0 +1,20 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'dev.geckowebview.externalhost'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.geckowebview.externalhostb'
+        minSdk 33
+        targetSdk 33
+        versionCode 1
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets.main {
+        manifest.srcFile(rootProject.file('external-host/src/main/AndroidManifest.xml'))
+        java.srcDirs(rootProject.file('external-host/src/main/java'), rootProject.file('probe-support/src/main/java'))
+    }
+}
