@@ -224,6 +224,9 @@ public final class GeckoViewBackend implements InvocationHandler {
         if ("getOriginalUrl".equals(name)) return originalUrl;
         if ("getTitle".equals(name)) return title;
         if ("getProgress".equals(name)) return progress;
+        if ("getContentHeight".equals(name)) {
+            return destroyed || firstPageStart || suppressBootstrapDocument ? 0 : Math.round((float) documentHeightCss);
+        }
         if ("onPause".equals(name)) { setActive(false); return null; }
         if ("onResume".equals(name)) { setActive(true); return null; }
         if ("isPaused".equals(name)) return paused;
@@ -239,20 +242,13 @@ public final class GeckoViewBackend implements InvocationHandler {
             requireSession(); javaInterfaces.remove((String) args[0]); return null;
         }
         if ("loadData".equals(name)) {
-            String mime = (String) args[1];
-            String encoding = (String) args[2];
-            String data = (String) args[0];
-            if (encoding != null && encoding.toLowerCase().contains("base64")) {
-                load("data:" + (mime == null ? "text/html" : mime) + ";base64," + data);
-            } else {
-                try {
-                    String charset = encoding == null ? "UTF-8" : encoding;
-                    String encoded = java.net.URLEncoder.encode(data, charset).replace("+", "%20");
-                    load("data:" + (mime == null ? "text/html" : mime) + ";charset=" + charset + "," + encoded);
-                } catch (java.io.UnsupportedEncodingException error) {
-                    throw new IllegalArgumentException("Unsupported loadData encoding", error);
-                }
-            }
+            loadData((String) args[0], (String) args[1], (String) args[2], false);
+            return null;
+        }
+        if ("loadDataWithBaseURL".equals(name)) {
+            String baseUrl = (String) args[0];
+            if (baseUrl == null || !baseUrl.startsWith("data:")) throw unsupported(name);
+            loadData((String) args[1], (String) args[2], (String) args[3], true);
             return null;
         }
         if ("getRendererPriorityWaivedWhenNotVisible".equals(name)
@@ -485,6 +481,26 @@ public final class GeckoViewBackend implements InvocationHandler {
             case WebRequestError.ERROR_SECURITY_SSL: return WebViewClient.ERROR_FAILED_SSL_HANDSHAKE;
             default: return WebViewClient.ERROR_UNKNOWN;
         }
+    }
+
+    private void loadData(String data, String mime, String encoding, boolean dataBase) {
+        String mediaType = mime == null || mime.isEmpty() ? "text/html" : mime;
+        String payload = data == null ? "" : data;
+        if ("base64".equals(encoding)) {
+            mediaType += ";base64";
+        } else if (dataBase) {
+            // WebView's data-base overload also accepts a charset in this argument.
+            if (encoding != null && !encoding.isEmpty()) mediaType += ";charset=" + encoding;
+        } else if (host.getContext().getApplicationInfo().targetSdkVersion < android.os.Build.VERSION_CODES.Q) {
+            int hash = payload.indexOf('#');
+            if (hash >= 0) {
+                // Preserve the legacy visible hash and a single valid anchor selector.
+                String anchor = payload.substring(hash + 1);
+                payload = payload.replace("#", "%23");
+                if (anchor.matches("[A-Za-z][A-Za-z0-9_.:-]*")) payload += "#" + anchor;
+            }
+        }
+        load("data:" + mediaType + "," + payload);
     }
 
     private void load(String uri) {

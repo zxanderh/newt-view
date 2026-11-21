@@ -76,6 +76,40 @@ public final class ProviderScrollMetricsInstrumentation extends Instrumentation 
         return new JSONObject().put("label", label).put("url", currentUrl.get()).put("document", document).put("metrics", metrics.get());
     }
 
+    private JSONObject sampleContentHeight(String label) throws Exception {
+        JSONObject document = evaluate("({href:location.href,origin:location.origin,documentHeight:document.documentElement.scrollHeight,"
+            + "scrollingHeight:document.scrollingElement.scrollHeight,bodyHeight:document.body.scrollHeight,"
+            + "visualHeight:visualViewport.height,visualScale:visualViewport.scale,devicePixelRatio})");
+        AtomicReference<Integer> contentHeight = new AtomicReference<>();
+        AtomicReference<String> currentUrl = new AtomicReference<>();
+        ui(() -> { contentHeight.set(view.getContentHeight()); currentUrl.set(view.getUrl()); });
+        return new JSONObject().put("label", label).put("url", currentUrl.get())
+            .put("contentHeight", contentHeight.get()).put("document", document);
+    }
+
+    private JSONObject waitContentHeightStable(String label, double minimumDocumentHeight) throws Exception {
+        long until = SystemClock.elapsedRealtime() + remaining(10000);
+        JSONObject previous = null, current = null;
+        int stable = 0;
+        do {
+            current = sampleContentHeight(label);
+            JSONObject document = current.getJSONObject("document");
+            boolean enough = document.optDouble("documentHeight") >= minimumDocumentHeight;
+            if (enough && previous != null
+                    && previous.optInt("contentHeight") == current.optInt("contentHeight")
+                    && previous.getJSONObject("document").optDouble("documentHeight") == document.optDouble("documentHeight")
+                    && previous.getJSONObject("document").optDouble("scrollingHeight") == document.optDouble("scrollingHeight")) {
+                stable++;
+            } else {
+                stable = 0;
+            }
+            if (stable >= 2) return current;
+            previous = current;
+            Thread.sleep(100);
+        } while (SystemClock.elapsedRealtime() < until && remaining(1) > 0);
+        throw new AssertionError("WebView content height did not settle at " + label + ": " + current);
+    }
+
     private JSONObject waitStable(String label, boolean expectScrolled) throws Exception {
         long until = SystemClock.elapsedRealtime() + remaining(9000);
         JSONObject previous = null, current = null;
@@ -147,6 +181,7 @@ public final class ProviderScrollMetricsInstrumentation extends Instrumentation 
                 view.loadUrl(url);
             });
             require(loaded.await(remaining(15000), TimeUnit.MILLISECONDS), "Local fixture load timed out");
+            JSONObject initialContentHeight = sampleContentHeight("initial");
             phase = "geometry";
             evaluate(geometryScript());
             Thread.sleep(800);
@@ -158,6 +193,19 @@ public final class ProviderScrollMetricsInstrumentation extends Instrumentation 
             phase = "return-top";
             evaluate("window.scrollTo(0,0);({ok:true})");
             result.put("returnedTop", waitStable("returnedTop", false));
+
+            phase = "content-height-fixed";
+            JSONObject fixedContentHeight = waitContentHeightStable("fixed", 4000);
+            phase = "content-height-expanded";
+            evaluate("document.getElementById('scroll-metrics-target').style.height='6000px';({ok:true})");
+            JSONObject expandedContentHeight = waitContentHeightStable("expanded", 5500);
+            require(expandedContentHeight.optInt("contentHeight") > fixedContentHeight.optInt("contentHeight"),
+                "WebView.getContentHeight did not increase after root content grew: " + fixedContentHeight + " -> " + expandedContentHeight);
+            require(expandedContentHeight.getJSONObject("document").optDouble("documentHeight")
+                    > fixedContentHeight.getJSONObject("document").optDouble("documentHeight"),
+                "DOM document height did not increase after controlled mutation");
+            result.put("contentHeights", new JSONObject().put("initial", initialContentHeight)
+                .put("fixed", fixedContentHeight).put("expanded", expandedContentHeight));
 
             JSONObject topDoc = result.getJSONObject("top").getJSONObject("document");
             JSONObject farDoc = result.getJSONObject("far").getJSONObject("document");
@@ -181,7 +229,7 @@ public final class ProviderScrollMetricsInstrumentation extends Instrumentation 
             require(result.getJSONObject("returnedTop").getJSONObject("metrics").optInt("offsetX") == 0
                 && result.getJSONObject("returnedTop").getJSONObject("metrics").optInt("offsetY") == 0,
                 "Scroll did not return to top");
-            result.put("scope", "Fixed document ranges on both axes, vertical scrolling to a fixed CSS position, and return to top.");
+            result.put("scope", "Fixed document scroll ranges/offsets plus getContentHeight at initial, fixed-root, and expanded-root heights.");
             passed = true;
             result.put("status", "passed");
         } catch (Throwable error) {

@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "fcf3bdc",
+  "nativeBuild": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "dea515dd77f0cf27f6d89c440a432873e35e3a2eea8fa270631927ee656815e3",
+    "report": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.json",
+    "matchingPackagedNativeLibraries": 13,
+    "libxulSha256": "ba952bf3d20a623446016461a43bb4af8db3a23be58d1b4e6222054173800acc"
+  },
+  "apks": {
+    "framework.apk": "67a5d0cfac87476418421b907d8bb9cc556c259ced7b5fb8fdbd91d96cebf1c6",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "660ac4980dbb1f6baba60f03bbe2c7b5584ef67ad5c2874a3f436126b11f64d2"
+  },
+  "hostTestsPassed": 225,
+  "pairedTrials": {
+    "load-data": {
+      "path": "artifacts/easy-deferred-final-20261120/load-data/provider-trial-result.json",
+      "status": "passed",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "cases": {
+        "percent": {
+          "text": "percent:% hash:# plus:+",
+          "origin": "null",
+          "hash": "",
+          "characterSet": "windows-1252"
+        },
+        "fragment": {
+          "text": "before-fragment",
+          "origin": "null",
+          "hash": "#literal-fragment",
+          "characterSet": "windows-1252"
+        },
+        "base64": {
+          "text": "café 東京",
+          "origin": "null",
+          "hash": "",
+          "characterSet": "UTF-8"
+        },
+        "dataBase": {
+          "text": "percent:% hash:# plus:+",
+          "origin": "null",
+          "hash": "",
+          "characterSet": "windows-1252"
+        },
+        "dataBaseCharset": {
+          "text": "café",
+          "origin": "null",
+          "hash": "",
+          "characterSet": "windows-1252"
+        }
+      },
+      "mimeWhitespaceDifferences": [
+        "cases",
+        "callbacks"
+      ],
+      "previousApkControl": "artifacts/easy-deferred-20261120/load-data-control/provider-trial-result.json"
+    },
+    "history-list": {
+      "path": "artifacts/easy-deferred-final-20261120/history-list/provider-trial-result.json",
+      "status": "passed",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "redirectHistoryEntry": {
+        "url": "http://127.0.0.1:35013/navigation/b",
+        "originalUrl": "http://127.0.0.1:35013/navigation/redirect",
+        "title": "Navigation B"
+      }
+    },
+    "scroll-metrics": {
+      "path": "artifacts/easy-deferred-final-20261120/scroll-metrics-confirmed/provider-trial-result.json",
+      "status": "failed",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "differences": [
+        "top",
+        "far",
+        "returnedTop",
+        "contentHeights"
+      ],
+      "contentHeightCss": {
+        "stock": {
+          "initialApiHeight": 607,
+          "fixedApiHeight": 4500,
+          "expandedApiHeight": 6000,
+          "fixedDomHeight": 4500,
+          "expandedDomHeight": 6000,
+          "apiHeightDelta": 1500
+        },
+        "gecko": {
+          "initialApiHeight": 614,
+          "fixedApiHeight": 4500,
+          "expandedApiHeight": 6000,
+          "fixedDomHeight": 4500,
+          "expandedDomHeight": 6000,
+          "apiHeightDelta": 1500
+        }
+      },
+      "scrollMeasurements": {
+        "stock": {
+          "devicePixelRatio": 2.25,
+          "farOffsetY": 3375,
+          "verticalExtent": 1365
+        },
+        "gecko": {
+          "devicePixelRatio": 2.2222222222222223,
+          "farOffsetY": 3333,
+          "verticalExtent": 1365
+        }
+      }
+    }
+  },
+  "stockProviderAfterAllTrials": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "size": 52124066033,
+    "sha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "priorFullArchiveVerification": "waydroid.tar.zst: OK"
+  },
+  "phoneActions": []
+}

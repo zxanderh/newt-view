@@ -8,7 +8,7 @@ import re
 FRAMEWORK_PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = FRAMEWORK_PACKAGE + "/dev.geckowebview.frameworkhost.ProviderHistoryInstrumentation"
 CHECKS = {"fourEntries", "backThree", "forwardTwo", "outOfRange", "forwardBranch", "clearHistory"}
-LIST_CHECKS = {"initialEmpty", "fourEntries", "traversalAndSnapshot", "bounds", "branchReplacement", "clearHistory"}
+LIST_CHECKS = {"initialEmpty", "fourEntries", "traversalAndSnapshot", "bounds", "branchReplacement", "clearHistory", "redirectMetadata"}
 BOUNDS = {
     "fourEntries": ("D", (True, True, True, False, False, False)),
     "backThree": ("A", (False, False, False, True, True, True)),
@@ -156,8 +156,25 @@ def validate_history_list(result, base_url, baseline=None):
     check_snapshot("clearHistory", ["D"], 0)
     check_snapshot("loadAfterClear", ["D", "E"], 1)
 
+    redirect = observations.get("redirectHistory")
+    if not isinstance(redirect, dict) or redirect.get("size") != 3 or redirect.get("currentIndex") != 2:
+        errors.append("redirect history snapshot size/index mismatch")
+    else:
+        items = redirect.get("items")
+        final_url = base_url.rstrip("/") + "/navigation/b"
+        original_url = base_url.rstrip("/") + "/navigation/redirect"
+        if not isinstance(items, list) or len(items) != 3:
+            errors.append("redirect history items missing")
+        else:
+            item = items[2]
+            if not isinstance(item, dict) or item.get("url") != final_url or item.get("title") != "Navigation B":
+                errors.append("redirect history final URL/title mismatch")
+            elif "originalUrl" not in item or item.get("originalUrl") not in (original_url, final_url, None):
+                errors.append("invalid redirect history original URL observation")
+
     pages = result.get("pages")
     expected_pages = [expected_url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]
+    expected_pages.append(base_url.rstrip("/") + "/navigation/b")
     if not isinstance(pages, list):
         errors.append("history-list callback trace missing")
     else:

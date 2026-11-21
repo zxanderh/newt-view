@@ -103,11 +103,15 @@ class HistoryListScenarioTests(unittest.TestCase):
                         "bounds": {"negativeIsNull": True, "sizeIsNull": True},
                         "branchReplacement": self.snapshot(["A", "B", "D"], 2),
                         "clearHistory": self.snapshot(["D"], 0),
-                        "loadAfterClear": self.snapshot(["D", "E"], 1)}
+                        "loadAfterClear": self.snapshot(["D", "E"], 1),
+                        "redirectHistory": {"size": 3, "currentIndex": 2, "items": [
+                            {"url": self.url("D"), "originalUrl": self.url("D"), "title": "History D"},
+                            {"url": self.url("E"), "originalUrl": self.url("E"), "title": "History E"},
+                            {"url": self.base + "/navigation/b", "originalUrl": self.base + "/navigation/redirect", "title": "Navigation B"}]}}
         return {"status": "passed", "passed": True, "token": self.token,
                 "historyListChecks": {key: "passed" for key in history.LIST_CHECKS},
                 "historyListObservations": observations,
-                "pages": [self.url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]}
+                "pages": [self.url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")] + [self.base + "/navigation/b"]}
 
     def test_accepts_full_list_contract(self):
         self.assertEqual(history.validate_history_list(self.sample(), self.base), ([], []))
@@ -142,6 +146,15 @@ class HistoryListScenarioTests(unittest.TestCase):
             result = history.run_history_list_scenario(device, {"baseUrl": self.base}, pathlib.Path(path), "candidate")
             self.assertTrue(result["passed"])
             self.assertTrue(result["checks"]["historyListContract"]["passed"])
+
+    def test_redirect_original_url_is_observed_and_paired(self):
+        stock = self.sample()
+        candidate = copy.deepcopy(stock)
+        self.assertEqual(history.validate_history_list(candidate, self.base, stock), ([], []))
+        candidate["historyListObservations"]["redirectHistory"]["items"][2]["originalUrl"] = self.base + "/navigation/b"
+        errors, differences = history.validate_history_list(candidate, self.base, stock)
+        self.assertFalse(errors)
+        self.assertEqual(differences[0]["field"], "historyListObservations")
 
 
 if __name__ == "__main__": unittest.main()

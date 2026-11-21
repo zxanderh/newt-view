@@ -12,6 +12,12 @@ class ScrollMetricsScenarioTests(unittest.TestCase):
     url = base + "/javascript-page"
 
     def sample(self):
+        def content_sample(label, api_height, document_height):
+            return {"label": label, "url": self.url, "contentHeight": api_height,
+                    "document": {"href": self.url, "origin": self.base, "documentHeight": document_height,
+                                "scrollingHeight": document_height, "bodyHeight": document_height,
+                                "visualHeight": 700, "visualScale": 1.0, "devicePixelRatio": 2.0}}
+
         def point(label, x, y, ox, oy):
             return {"label": label, "url": self.url,
                     "document": {"href": self.url, "origin": self.base, "scrollX": x, "scrollY": y,
@@ -24,6 +30,9 @@ class ScrollMetricsScenarioTests(unittest.TestCase):
         return {"status": "passed", "passed": True,
                 "top": point("top", 0, 0, 0, 0), "far": point("far", 0, 1500, 0, 3000),
                 "returnedTop": point("returnedTop", 0, 0, 0, 0),
+                "contentHeights": {"initial": content_sample("initial", 900, 900),
+                                   "fixed": content_sample("fixed", 4500, 4500),
+                                   "expanded": content_sample("expanded", 6000, 6000)},
                 "callbacks": [{"kind": "pageStarted", "owner": True, "onUi": True},
                               {"kind": "pageFinished", "owner": True, "onUi": True}]}
 
@@ -46,6 +55,15 @@ class ScrollMetricsScenarioTests(unittest.TestCase):
         errors, differences = scenario.validate_scroll_metrics(candidate, self.base, stock)
         self.assertFalse(errors)
         self.assertEqual(differences[0]["field"], "far")
+
+    def test_requires_content_height_to_follow_root_growth_and_match_stock(self):
+        stock = self.sample()
+        candidate = copy.deepcopy(stock)
+        self.assertEqual(scenario.validate_scroll_metrics(candidate, self.base, stock), ([], []))
+        candidate["contentHeights"]["expanded"]["contentHeight"] = 4500
+        errors, differences = scenario.validate_scroll_metrics(candidate, self.base, stock)
+        self.assertTrue(errors)
+        self.assertEqual(differences[0]["field"], "contentHeights")
 
     def test_runner_writes_result(self):
         device = mock.Mock()

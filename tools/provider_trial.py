@@ -37,6 +37,7 @@ from provider_settings_scenario import run_settings_scenario
 from provider_cookie_core_scenario import run_cookie_core_scenario
 from provider_cookie_policy_scenario import run_cookie_policy_scenario
 from provider_https_trust_scenario import run_https_trust_scenario
+from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
 from provider_dom_storage_scenario import run_dom_storage_scenario
@@ -46,7 +47,7 @@ ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifec
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
-    "cookie-policy", "https-trust", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "cookie-policy", "https-trust", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics",
 )
 
@@ -1133,6 +1134,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "cookie-core":
                         baseline_result = run_cookie_core_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-core", fixture_server)
+                    elif scenario == "load-data":
+                        baseline_result = run_load_data_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-data")
                     elif scenario == "https-trust":
                         baseline_result = run_https_trust_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server)
@@ -1222,6 +1226,9 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "cookie-core":
                     navigation_result = run_cookie_core_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "load-data":
+                    navigation_result = run_load_data_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "https-trust":
                     navigation_result = run_https_trust_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result)

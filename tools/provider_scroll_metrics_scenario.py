@@ -43,6 +43,34 @@ def validate_scroll_metrics(result, base_url, baseline=None):
                     expected_offset = round(document["scroll" + axis] * scale)
                     if abs(metrics["range" + axis] - expected_range) > 1 or abs(metrics["offset" + axis] - expected_offset) > 1:
                         errors.append(f"framework metrics disagree with engine coordinates: {phase}.{axis}")
+    content_heights = result.get("contentHeights")
+    if not isinstance(content_heights, dict):
+        errors.append("content-height observations missing")
+        content_heights = {}
+    heights = {}
+    for phase, expected_height in (("initial", None), ("fixed", 4500), ("expanded", 6000)):
+        sample = content_heights.get(phase)
+        if (not isinstance(sample, dict) or type(sample.get("contentHeight")) is not int
+                or not isinstance(sample.get("document"), dict)):
+            errors.append(f"invalid content-height sample: {phase}")
+            continue
+        document = sample["document"]
+        if sample.get("url") != expected_url or document.get("href") != expected_url or document.get("origin") != base_url.rstrip("/"):
+            errors.append(f"content-height URL/origin mismatch: {phase}")
+        for field in ("documentHeight", "scrollingHeight", "bodyHeight", "visualHeight", "visualScale", "devicePixelRatio"):
+            if type(document.get(field)) not in (int, float):
+                errors.append(f"missing content-height geometry: {phase}.{field}")
+        api_height, dom_height = sample["contentHeight"], document.get("documentHeight")
+        if expected_height is not None and (api_height != expected_height or dom_height != expected_height):
+            errors.append(f"getContentHeight or DOM height did not match the controlled root height: {phase}")
+        heights[phase] = (api_height, dom_height)
+    if len(heights) == 3:
+        result["verifiedContentHeights"] = {
+            "initialApiHeight": heights["initial"][0],
+            "fixedApiHeight": heights["fixed"][0], "expandedApiHeight": heights["expanded"][0],
+            "fixedDomHeight": heights["fixed"][1], "expandedDomHeight": heights["expanded"][1],
+            "apiHeightDelta": heights["expanded"][0] - heights["fixed"][0],
+        }
     top, far, returned = samples.get("top"), samples.get("far"), samples.get("returnedTop")
     if all(isinstance(sample, dict) and isinstance(sample.get("document"), dict) and isinstance(sample.get("metrics"), dict)
            for sample in (top, far, returned)):
@@ -83,6 +111,9 @@ def validate_scroll_metrics(result, base_url, baseline=None):
                 differences.append({"field": phase, "baseline": expected, "candidate": actual})
         if result.get("callbacks") != baseline.get("callbacks"):
             differences.append({"field": "callbacks", "baseline": baseline.get("callbacks"), "candidate": result.get("callbacks")})
+        if result.get("contentHeights") != baseline.get("contentHeights"):
+            differences.append({"field": "contentHeights", "baseline": baseline.get("contentHeights"),
+                                "candidate": result.get("contentHeights")})
     return errors, differences
 
 

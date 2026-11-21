@@ -47,9 +47,12 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
     }
     private String url(String entry) { return base + "/history?token=" + token + "&entry=" + entry; }
     private void navigate(String entry, Runnable action) throws Exception {
-        expected = url(entry); page = new CountDownLatch(1);
+        navigateUrl(url(entry), action);
+    }
+    private void navigateUrl(String expectedUrl, Runnable action) throws Exception {
+        expected = expectedUrl; page = new CountDownLatch(1);
         ui(action);
-        require(page.await(remaining(12000), TimeUnit.MILLISECONDS), "History navigation timed out to " + entry);
+        require(page.await(remaining(12000), TimeUnit.MILLISECONDS), "History navigation timed out to " + expectedUrl);
     }
     private JSONObject snapshot() throws Exception {
         AtomicReference<JSONObject> output = new AtomicReference<>();
@@ -261,6 +264,39 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
             "Entries removed by clearHistory reappeared: " + afterClear);
         checkListItems(afterClear, new String[] {"D", "E"});
         listChecks.put("clearHistory", "passed");
+
+        phase = "list-redirect-original-url";
+        String redirectStart = base + "/navigation/redirect";
+        String redirectFinal = base + "/navigation/b";
+        navigateUrl(redirectFinal, () -> view.loadUrl(redirectStart));
+        JSONObject redirected = waitCurrentHistoryItem(redirectFinal, "Navigation B");
+        listObservations.put("redirectHistory", redirected);
+        JSONArray redirectedItems = redirected.getJSONArray("items");
+        JSONObject redirectItem = redirectedItems.getJSONObject(redirected.optInt("currentIndex", -1));
+        require(redirectFinal.equals(redirectItem.optString("url")) && "Navigation B".equals(redirectItem.optString("title")),
+            "Redirect history URL/title did not settle: " + redirectItem);
+        listChecks.put("redirectMetadata", "passed");
+    }
+
+    private JSONObject waitCurrentHistoryItem(String expectedUrl, String expectedTitle) throws Exception {
+        long until = SystemClock.elapsedRealtime() + remaining(7000);
+        JSONObject previous = null, current = null;
+        int stable = 0;
+        do {
+            current = copiedHistoryList();
+            int index = current.optInt("currentIndex", -1);
+            JSONArray items = current.optJSONArray("items");
+            JSONObject item = items != null && index >= 0 && index < items.length() ? items.optJSONObject(index) : null;
+            if (item != null && expectedUrl.equals(item.optString("url")) && expectedTitle.equals(item.optString("title"))
+                    && previous != null && previous.toString().equals(current.toString())) {
+                if (++stable >= 2) return current;
+            } else {
+                stable = 0;
+            }
+            previous = current;
+            Thread.sleep(100);
+        } while (SystemClock.elapsedRealtime() < until && remaining(1) > 0);
+        throw new AssertionError("Redirect history title/list did not settle: " + current);
     }
 
     private void checkListItems(JSONObject snapshot, String[] entries) throws Exception {
