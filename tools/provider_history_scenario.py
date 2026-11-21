@@ -8,6 +8,7 @@ import re
 FRAMEWORK_PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = FRAMEWORK_PACKAGE + "/dev.geckowebview.frameworkhost.ProviderHistoryInstrumentation"
 CHECKS = {"fourEntries", "backThree", "forwardTwo", "outOfRange", "forwardBranch", "clearHistory"}
+LIST_CHECKS = {"initialEmpty", "fourEntries", "traversalAndSnapshot", "bounds", "branchReplacement", "clearHistory"}
 BOUNDS = {
     "fourEntries": ("D", (True, True, True, False, False, False)),
     "backThree": ("A", (False, False, False, True, True, True)),
@@ -106,6 +107,96 @@ def run_history_scenario(device, extras, out, label, baseline=None, strict_extre
     result["historyScope"] = "full observed offsets" if strict_extremes else "normal signed offsets; extreme differences remain unresolved"
     result["checksPassed"] = not errors and not blocking
     result["passed"] = bool(result.get("passed")) and not errors and not blocking
+    if not result["passed"]:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def validate_history_list(result, base_url, baseline=None):
+    errors, differences = [], []
+    token = result.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        errors.append("missing or invalid history-list token")
+    checks = result.get("historyListChecks")
+    if not isinstance(checks, dict) or set(checks) != LIST_CHECKS or any(value != "passed" for value in checks.values()):
+        errors.append("history-list instrumentation checks missing or failed")
+    observations = result.get("historyListObservations")
+    if not isinstance(observations, dict):
+        errors.append("history-list observations missing")
+        observations = {}
+
+    def expected_url(entry):
+        return f"{base_url.rstrip('/')}/history?token={token}&entry={entry}"
+
+    def check_snapshot(name, entries, index):
+        snapshot = observations.get(name)
+        if not isinstance(snapshot, dict) or snapshot.get("size") != len(entries) or snapshot.get("currentIndex") != index:
+            errors.append(f"history-list size/index mismatch: {name}")
+            return
+        items = snapshot.get("items")
+        if not isinstance(items, list) or len(items) != len(entries):
+            errors.append(f"history-list item count mismatch: {name}")
+            return
+        for item_index, (item, entry) in enumerate(zip(items, entries)):
+            if (not isinstance(item, dict) or item.get("url") != expected_url(entry)
+                    or item.get("originalUrl") != expected_url(entry) or item.get("title") != f"History {entry}"):
+                errors.append(f"history-list item mismatch: {name}[{item_index}]")
+
+    check_snapshot("initial", [], -1)
+    check_snapshot("fourEntries", ["A", "B", "C", "D"], 3)
+    check_snapshot("afterTraversal", ["A", "B", "C", "D"], 1)
+    check_snapshot("savedAfterTraversal", ["A", "B", "C", "D"], 3)
+    if observations.get("savedAfterTraversal") != observations.get("fourEntries"):
+        errors.append("copied WebBackForwardList changed after traversal")
+    bounds = observations.get("bounds")
+    if not isinstance(bounds, dict) or bounds != {"negativeIsNull": True, "sizeIsNull": True}:
+        errors.append("history-list out-of-range bounds mismatch")
+    check_snapshot("branchReplacement", ["A", "B", "D"], 2)
+    check_snapshot("clearHistory", ["D"], 0)
+    check_snapshot("loadAfterClear", ["D", "E"], 1)
+
+    pages = result.get("pages")
+    expected_pages = [expected_url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]
+    if not isinstance(pages, list):
+        errors.append("history-list callback trace missing")
+    else:
+        position = 0
+        for page in pages:
+            if position < len(expected_pages) and page == expected_pages[position]:
+                position += 1
+        if position != len(expected_pages):
+            errors.append("history-list page callback trace incomplete or out of order")
+
+    if baseline is not None:
+        reference = baseline.get("historyListObservations")
+        if not isinstance(reference, dict):
+            errors.append("stock history-list observations missing")
+        else:
+            def normalize(value, value_token):
+                if isinstance(value, str):
+                    return value.replace("token=" + value_token, "token=<token>")
+                if isinstance(value, list):
+                    return [normalize(item, value_token) for item in value]
+                if isinstance(value, dict):
+                    return {key: normalize(item, value_token) for key, item in value.items()}
+                return value
+            baseline_token = baseline.get("token", "")
+            actual, expected = normalize(observations, token), normalize(reference, baseline_token)
+            if actual != expected:
+                differences.append({"field": "historyListObservations", "baseline": expected, "candidate": actual})
+    return errors, differences
+
+
+def run_history_list_scenario(device, extras, out, label, baseline=None):
+    args = {**extras, "historyList": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=90)
+    errors, differences = validate_history_list(result, extras["baseUrl"], baseline)
+    result["instrumentationHistoryListChecks"] = result.get("historyListChecks")
+    result["checks"] = {"historyListContract": {"passed": not errors and not differences, "errors": errors}}
+    result["historyListDifferences"] = differences
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences
     if not result["passed"]:
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")

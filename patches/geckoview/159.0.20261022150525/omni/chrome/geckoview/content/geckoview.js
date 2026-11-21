@@ -616,6 +616,9 @@ function startup() {
               esModuleURI: "resource:///actors/ScrollDelegateChild.sys.mjs",
               events: {
                 mozvisualscroll: { mozSystemGroup: true },
+                pageshow: { mozSystemGroup: true },
+                resize: { mozSystemGroup: true },
+                MozAfterPaint: { mozSystemGroup: true },
               },
             },
             messageManagerGroups: ["browsers"],

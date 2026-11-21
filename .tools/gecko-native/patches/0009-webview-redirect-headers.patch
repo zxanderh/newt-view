@@ -1,0 +1,303 @@
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -98,6 +98,7 @@
+ #include "mozilla/glean/DocshellMetrics.h"
+ #include "mozilla/ipc/ProtocolUtils.h"
+ #include "mozilla/net/DocumentChannel.h"
++#include "mozilla/net/WebViewNavigationHeaders.h"
+ #include "mozilla/net/DocumentChannelChild.h"
+ #include "mozilla/net/ParentChannelWrapper.h"
+ #include "mozilla/net/UrlClassifierFeatureFactory.h"
+@@ -9311,6 +9312,12 @@
+   if (httpChannel) {
+     if (aLoadState->HeadersStream()) {
+       aRv = AddHeadersToChannel(aLoadState->HeadersStream(), httpChannel);
++    } else if (XRE_IsParentProcess() && aBrowsingContext->IsTop() &&
++               !aLoadState->LoadIsFromSessionHistory() &&
++               !aLoadState->ParentWebViewNavigationHeaders().IsEmpty()) {
++      aRv = ApplyWebViewNavigationHeaders(
++          channel, aLoadState->ParentWebViewNavigationHeaders());
++      NS_ENSURE_SUCCESS(aRv, false);
+     }
+     // Set the referrer explicitly
+     // Referrer is currenly only set for link clicks here.
+--- a/docshell/base/nsDocShellLoadState.cpp
++++ b/docshell/base/nsDocShellLoadState.cpp
+@@ -223,6 +223,8 @@
+ 
+       // The load state matches, steal parent-process-only fields which were on
+       // the original state.
++      mParentWebViewNavigationHeaders =
++          std::move(originalState->mParentWebViewNavigationHeaders);
+       mSpeculativeListener = originalState->TakeSpeculativeListener();
+       MOZ_ASSERT(mHasSpeculativeListener == !!mSpeculativeListener);
+     } else {
+@@ -357,6 +359,7 @@
+       mTargetBrowsingContext(aOther.mTargetBrowsingContext),
+       mPostDataStream(aOther.mPostDataStream),
+       mHeadersStream(aOther.mHeadersStream),
++      mParentWebViewNavigationHeaders(aOther.mParentWebViewNavigationHeaders),
+       mSrcdocData(aOther.mSrcdocData),
+       mSourceBrowsingContext(aOther.mSourceBrowsingContext),
+       mBaseURI(aOther.mBaseURI),
+@@ -669,6 +672,12 @@
+   loadState->SetTriggeringClassificationFlags({0, 0});
+   loadState->SetPostDataStream(postData);
+   loadState->SetHeadersStream(aLoadURIOptions.mHeaders);
++  if (!aLoadURIOptions.mWebViewNavigationHeaders.IsEmpty()) {
++    NS_ENSURE_TRUE(XRE_IsParentProcess() && !aLoadURIOptions.mHeaders,
++                   NS_ERROR_DOM_SECURITY_ERR);
++    CopyUTF16toUTF8(aLoadURIOptions.mWebViewNavigationHeaders,
++                   loadState->mParentWebViewNavigationHeaders);
++  }
+   loadState->SetBaseURI(aLoadURIOptions.mBaseURI);
+   loadState->SetTriggeringPrincipal(aLoadURIOptions.mTriggeringPrincipal);
+   loadState->SetPolicyContainer(aLoadURIOptions.mPolicyContainer);
+--- a/docshell/base/nsDocShellLoadState.h
++++ b/docshell/base/nsDocShellLoadState.h
+@@ -236,6 +236,10 @@
+ 
+   void SetHeadersStream(nsIInputStream* aHeadersStream);
+ 
++  const nsCString& ParentWebViewNavigationHeaders() const {
++    return mParentWebViewNavigationHeaders;
++  }
++
+   bool IsSrcdocLoad() const;
+ 
+   const nsString& SrcdocData() const;
+@@ -671,6 +675,8 @@
+ 
+   // Additional Headers
+   nsCOMPtr<nsIInputStream> mHeadersStream;
++  // Restored only from the validated original parent load state, never IPC.
++  nsCString mParentWebViewNavigationHeaders;
+ 
+   // When set, the load will be interpreted as a srcdoc load, where contents of
+   // this string will be loaded instead of the URI. Setting srcdocData sets
+--- a/dom/chrome-webidl/LoadURIOptions.webidl
++++ b/dom/chrome-webidl/LoadURIOptions.webidl
+@@ -19,6 +19,9 @@
+  */
+ [GenerateInit]
+ dictionary LoadURIOptions {
++  // Explicit app headers on a parent-initiated Android WebView load.
++  DOMString webViewNavigationHeaders = "";
++
+   /**
+    * The principal that initiated the load.
+    */
+--- a/netwerk/protocol/http/HttpBaseChannel.h
++++ b/netwerk/protocol/http/HttpBaseChannel.h
+@@ -45,6 +45,7 @@
+ #include "nsStringEnumerator.h"
+ #include "nsStringFwd.h"
+ #include "nsTArray.h"
++#include "nsTHashMap.h"
+ #include "nsThreadUtils.h"
+ 
+ #define HTTP_BASE_CHANNEL_IID \
+@@ -111,6 +112,12 @@
+   NS_DECL_NSICLASSIFIEDCHANNEL
+ 
+   NS_INLINE_DECL_STATIC_IID(HTTP_BASE_CHANNEL_IID)
++
++  using WebViewNavigationHeaders =
++      nsTHashMap<nsCStringASCIICaseInsensitiveHashKey, nsCString>;
++
++  // C++ only. The caller must supply the trusted parent document load state.
++  nsresult SetWebViewNavigationHeaders(const nsACString& aHeaders);
+ 
+   HttpBaseChannel();
+ 
+@@ -818,6 +825,7 @@
+   nsCOMPtr<nsISupports> mOwner;
+ 
+   nsHttpRequestHead mRequestHead;
++  WebViewNavigationHeaders mWebViewNavigationHeaders;
+   // Upload throttling.
+   nsCOMPtr<nsIInputChannelThrottleQueue> mThrottleQueue;
+   nsCOMPtr<nsIInputStream> mUploadStream;
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "HttpBaseChannel.h"
++#include "mozilla/net/WebViewNavigationHeaders.h"
+ #include "HttpLog.h"
+ #include "LoadInfo.h"
+ #include "ReferrerInfo.h"
+@@ -178,13 +179,16 @@
+  public:
+   NS_DECL_ISUPPORTS
+ 
+-  explicit AddHeadersToChannelVisitor(nsIHttpChannel* aChannel)
+-      : mChannel(aChannel) {}
++  explicit AddHeadersToChannelVisitor(
++      nsIHttpChannel* aChannel,
++      const HttpBaseChannel::WebViewNavigationHeaders* aWebViewHeaders = nullptr)
++      : mChannel(aChannel), mWebViewHeaders(aWebViewHeaders) {}
+ 
+   NS_IMETHOD VisitHeader(const nsACString& aHeader,
+                          const nsACString& aValue) override {
+     nsHttpAtom atom = nsHttp::ResolveAtom(aHeader);
+-    if (!IsHeaderBlacklistedForRedirectCopy(atom)) {
++    if (!IsHeaderBlacklistedForRedirectCopy(atom) &&
++        (!mWebViewHeaders || !mWebViewHeaders->Contains(aHeader))) {
+       DebugOnly<nsresult> rv =
+           mChannel->SetRequestHeader(aHeader, aValue, false);
+       MOZ_ASSERT(NS_SUCCEEDED(rv));
+@@ -196,6 +200,7 @@
+   ~AddHeadersToChannelVisitor() = default;
+ 
+   nsCOMPtr<nsIHttpChannel> mChannel;
++  const HttpBaseChannel::WebViewNavigationHeaders* mWebViewHeaders;
+ };
+ 
+ NS_IMPL_ISUPPORTS(AddHeadersToChannelVisitor, nsIHttpHeaderVisitor)
+@@ -2071,6 +2076,69 @@
+   if (!atom) return NS_ERROR_NOT_AVAILABLE;
+ 
+   return mRequestHead.GetHeader(atom, aValue);
++}
++
++static nsresult SetWebViewRequestHeader(nsIHttpChannel* aChannel,
++                                        const nsACString& aName,
++                                        const nsACString& aValue) {
++  if (aValue.IsEmpty()) {
++    return aChannel->SetEmptyRequestHeader(aName);
++  }
++  return aChannel->SetRequestHeader(aName, aValue, false);
++}
++
++static bool IsWebViewNavigationHeader(const nsCString& aName,
++                                      const nsCString& aValue) {
++  if (!nsHttp::IsValidToken(aName) || !nsHttp::IsReasonableHeaderValue(aValue)) {
++    return false;
++  }
++
++  // Gecko owns connection framing, cookies, UA and Accept negotiation for
++  // these loads. The wrapper handles Referer with an origin-only ReferrerInfo.
++  static constexpr const char* kReserved[] = {
++      "Accept", "Accept-Encoding", "Connection", "Content-Length", "Cookie",
++      "Cookie2", "Expect", "Host", "Keep-Alive", "Origin", "Referer", "TE",
++      "Trailer", "Transfer-Encoding", "Upgrade", "User-Agent"};
++  for (const char* name : kReserved) {
++    if (aName.EqualsIgnoreCase(name)) {
++      return false;
++    }
++  }
++  return !StringBeginsWith(aName, "proxy-"_ns, nsCaseInsensitiveCStringComparator) &&
++         !StringBeginsWith(aName, "sec-"_ns, nsCaseInsensitiveCStringComparator);
++}
++
++nsresult ApplyWebViewNavigationHeaders(nsIChannel* aChannel,
++                                       const nsACString& aHeaders) {
++  RefPtr<HttpBaseChannel> httpChannel = do_QueryObject(aChannel);
++  return httpChannel ? httpChannel->SetWebViewNavigationHeaders(aHeaders)
++                     : NS_OK;
++}
++
++nsresult HttpBaseChannel::SetWebViewNavigationHeaders(const nsACString& aHeaders) {
++  NS_ENSURE_TRUE(XRE_IsParentProcess(), NS_ERROR_NOT_AVAILABLE);
++
++  int32_t start = 0;
++  while (start < static_cast<int32_t>(aHeaders.Length())) {
++    int32_t end = aHeaders.Find("\r\n", start);
++    NS_ENSURE_TRUE(end != kNotFound, NS_ERROR_INVALID_ARG);
++    const auto line = Substring(aHeaders, start, end - start);
++    start = end + 2;
++    int32_t colon = line.FindChar(':');
++    NS_ENSURE_TRUE(colon > 0, NS_ERROR_INVALID_ARG);
++    nsAutoCString name(Substring(line, 0, colon));
++    nsAutoCString value(Substring(line, colon + 1));
++    value.Trim(" \t");
++    if (!IsWebViewNavigationHeader(name, value)) {
++      continue;
++    }
++
++    // Replace on case-insensitive duplicates, just as for a default value.
++    nsresult rv = SetWebViewRequestHeader(this, name, value);
++    NS_ENSURE_SUCCESS(rv, rv);
++    mWebViewNavigationHeaders.InsertOrUpdate(name, nsCString(value));
++  }
++  return NS_OK;
+ }
+ 
+ NS_IMETHODIMP
+@@ -5504,9 +5572,39 @@
+                        nsIChannelEventSink::REDIRECT_STS_UPGRADE)) {
+     // Copy non-origin related headers to the new channel.
+     nsCOMPtr<nsIHttpHeaderVisitor> visitor =
+-        new AddHeadersToChannelVisitor(httpChannel);
++        new AddHeadersToChannelVisitor(httpChannel, &mWebViewNavigationHeaders);
+     rv = mRequestHead.VisitHeaders(visitor);
+     MOZ_ASSERT(NS_SUCCEEDED(rv));
++  }
++
++  // A cross-origin replacement gets no app header provenance, even if a
++  // later hop comes back to the original origin.
++  if (XRE_IsParentProcess() && !mWebViewNavigationHeaders.IsEmpty() &&
++      (mURI->SchemeIs("http") || mURI->SchemeIs("https")) &&
++      (newURI->SchemeIs("http") || newURI->SchemeIs("https")) &&
++      IsNewChannelSameOrigin(newChannel)) {
++    if (RefPtr<HttpBaseChannel> next = do_QueryObject(newChannel)) {
++      for (auto iter = mWebViewNavigationHeaders.ConstIter(); !iter.Done();
++           iter.Next()) {
++        const auto& name = iter.Key();
++        const auto& value = iter.Data();
++        nsAutoCString previous;
++        if (NS_FAILED(GetRequestHeader(name, previous)) || !previous.Equals(value)) {
++          continue;
++        }
++        nsAutoCString existing;
++        rv = next->GetRequestHeader(name, existing);
++        if (rv == NS_ERROR_NOT_AVAILABLE || name.EqualsIgnoreCase("Accept-Language")) {
++          rv = SetWebViewRequestHeader(next, name, value);
++          NS_ENSURE_SUCCESS(rv, rv);
++        } else if (NS_FAILED(rv)) {
++          return rv;
++        } else if (!existing.Equals(value)) {
++          continue;
++        }
++        next->mWebViewNavigationHeaders.InsertOrUpdate(name, nsCString(value));
++      }
++    }
+   }
+ 
+   // we need to strip Authentication headers for cross-origin requests
+--- a/netwerk/protocol/http/moz.build
++++ b/netwerk/protocol/http/moz.build
+@@ -83,6 +83,7 @@
+     "ReplacedHttpResponse.h",
+     "SpeculativeTransaction.h",
+     "TimingStruct.h",
++    "WebViewNavigationHeaders.h",
+ ]
+ 
+ SOURCES += [
+--- /dev/null
++++ b/netwerk/protocol/http/WebViewNavigationHeaders.h
+@@ -0,0 +1,21 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++#ifndef mozilla_net_WebViewNavigationHeaders_h
++#define mozilla_net_WebViewNavigationHeaders_h
++
++#include "nsError.h"
++#include "nsStringFwd.h"
++
++class nsIChannel;
++
++namespace mozilla::net {
++
++// Bind the explicit headers from a trusted parent WebView document load.
++nsresult ApplyWebViewNavigationHeaders(nsIChannel* aChannel,
++                                       const nsACString& aHeaders);
++
++}  // namespace mozilla::net
++
++#endif

@@ -1,0 +1,683 @@
+{
+  "schemaVersion": 1,
+  "nativeBuild": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "dea515dd77f0cf27f6d89c440a432873e35e3a2eea8fa270631927ee656815e3",
+    "report": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.json",
+    "matchingPackagedNativeLibraries": 13,
+    "libxulSha256": "ba952bf3d20a623446016461a43bb4af8db3a23be58d1b4e6222054173800acc"
+  },
+  "apks": {
+    "framework.apk": "19f74b467fe72fdb05e23f81d04d62e8ba0da2b10684cb7b7428e4659bc74cd1",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af"
+  },
+  "hostTestsPassed": 220,
+  "pairedTrials": {
+    "cookie-core": {
+      "path": "artifacts/native10-checkpoint-20261120/cookie-core/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "cookie-core",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "dom-storage": {
+      "path": "artifacts/native10-checkpoint-20261120/dom-storage/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "dom-storage",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "history": {
+      "path": "artifacts/native10-checkpoint-20261120/history/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "history",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "history-list": {
+      "path": "artifacts/native10-checkpoint-20261120/history-list/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "history-list",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "http-lifecycle": {
+      "path": "artifacts/native10-checkpoint-20261120/http-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "http-lifecycle",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "image-lifecycle": {
+      "path": "artifacts/native10-checkpoint-20261120/image-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "image-lifecycle",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "interception-lifecycle": {
+      "path": "artifacts/native10-checkpoint-20261120/interception-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "interception-lifecycle",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "java-interface": {
+      "path": "artifacts/native10-checkpoint-20261120/java-interface/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "java-interface",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "javascript-lifecycle": {
+      "path": "artifacts/native10-checkpoint-20261120/javascript-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "javascript-lifecycle",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "javascript-url": {
+      "path": "artifacts/native10-checkpoint-20261120/javascript-url/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "javascript-url",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "load-headers": {
+      "path": "artifacts/native10-checkpoint-20261120/load-headers/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "load-headers",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "post-url": {
+      "path": "artifacts/native10-checkpoint-20261120/post-url/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "post-url",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "redirect-matrix": {
+      "path": "artifacts/native10-checkpoint-20261120/redirect-matrix/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "redirect-matrix",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "scroll-metrics": {
+      "path": "artifacts/native10-checkpoint-20261120/scroll-metrics/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "scroll-metrics",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "settings": {
+      "path": "artifacts/native10-checkpoint-20261120/settings/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "settings",
+      "error": null,
+      "apkSha256": "22e4c33e904c37e907654bfbfd32740afebdd5a4399a04730a60eb63bc1762af",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    }
+  },
+  "earlierCases": [
+    {
+      "path": "artifacts/wrapper-checkpoint-20261120/redirect-matrix/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "redirect-matrix",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-checkpoint-20261120/post-url/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "post-url",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "02fda47965e30120d5e99b5a658e9007bc1abd0bae10c8ba683cf9f6040aff79",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-checkpoint-20261120/cookie-policy-retry/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "cookie-policy",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-checkpoint-20261120/interception/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "interception",
+      "error": null,
+      "apkSha256": "02fda47965e30120d5e99b5a658e9007bc1abd0bae10c8ba683cf9f6040aff79",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-checkpoint-20261120/css-images/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "css-images",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/native7-checkpoint-20261120/https-trust-evidence/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "https-trust",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-history-clear-20261120/history-list/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "history-list",
+      "error": null,
+      "apkSha256": "e461980c220e3dc5a0e6e34545746174f75e68aeafb5fbcf74355950208d6b22",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-direct-nav-20261120/javascript-url/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "javascript-url",
+      "error": null,
+      "apkSha256": "56b45c97c939e6139e414280e3931d5fda35d506b8e7926310ce2bf8abc7d90d",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/wrapper-scroll-20261120/scroll-metrics/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "scroll-metrics",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "b88215a12d9eb4ca2a1898b62cf47861d7b28350b4abba66bfd94ebe3f382df0",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/native9-checkpoint-20261120/redirect-matrix/provider-trial-result.json",
+      "status": "failed",
+      "scenario": "redirect-matrix",
+      "error": "Framework navigation trial failed",
+      "apkSha256": "40b3d0d62b4185b7f6ab6129e264aca026566969fec59c2bed6dfe0bb6189cfb",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/native9-checkpoint-20261120/post-url/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "post-url",
+      "error": null,
+      "apkSha256": "40b3d0d62b4185b7f6ab6129e264aca026566969fec59c2bed6dfe0bb6189cfb",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/native9-checkpoint-20261120/load-headers/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "load-headers",
+      "error": null,
+      "apkSha256": "40b3d0d62b4185b7f6ab6129e264aca026566969fec59c2bed6dfe0bb6189cfb",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    {
+      "path": "artifacts/native9-checkpoint-20261120/interception-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "scenario": "interception-lifecycle",
+      "error": null,
+      "apkSha256": "40b3d0d62b4185b7f6ab6129e264aca026566969fec59c2bed6dfe0bb6189cfb",
+      "frameworkSha256": null,
+      "stockProvider": "com.google.android.webview",
+      "stockVersion": "157.0.8103.40",
+      "candidateProvider": "com.android.webview",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    }
+  ],
+  "sevenPatchValidation": "artifacts/native7-checkpoint-20261120/validation-summary.json",
+  "stockLocalContent": "artifacts/wrapper-checkpoint-20261120/local-content-stock/baseline-result.json",
+  "expandedRedirectStudy": "artifacts/header-redirect-stock-v4-20261120/baseline-result.json",
+  "stockProviderAfterAllTrials": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "size": 52124066033,
+    "sha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "fullArchiveVerification": "waydroid.tar.zst: OK"
+  },
+  "phoneActions": []
+}

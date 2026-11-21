@@ -1,0 +1,4880 @@
+{
+  "status": "recorded",
+  "studyVersion": 4,
+  "scope": "Stock observation only; no candidate or general redirect compatibility claim",
+  "identity": {
+    "serial": "192.168.240.112:5555",
+    "ro.product.device": "waydroid_x86_64",
+    "ro.build.version.sdk": "33",
+    "ro.product.cpu.abilist": "x86_64,x86,arm64-v8a,armeabi-v7a,armeabi",
+    "ro.build.fingerprint": "waydroid/lineage_waydroid_x86_64/waydroid_x86_64:13/TQ3A.230901.001/eng.aleast.20260403.113748:userdebug/test-keys",
+    "sys.boot_completed": "1",
+    "id": "uid=2000(shell) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs)",
+    "guard": {
+      "passed": true,
+      "product": "waydroid_x86_64",
+      "sdk": "33",
+      "abis": [
+        "x86_64",
+        "x86",
+        "arm64-v8a",
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "shellUid": 2000,
+      "reasons": []
+    }
+  },
+  "backup": {
+    "status": "verified",
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "archiveRehashed": false
+  },
+  "providerBefore": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false,
+    "dump": "Current WebView Update Service state\n  Multiprocess enabled: true\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  Minimum targetSdkVersion: 33\n  Minimum WebView version code: 556311636\n  Number of relros started: 2\n  Number of relros finished: 2\n  WebView package dirty: false\n  Any WebView package installed: true\n  Preferred WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  WebView packages:\n    Valid package com.google.android.webview (versionName: 157.0.8103.40, versionCode: 810304008, targetSdkVersion: 36) is  installed/enabled for all users\n    com.google.android.webview.beta is NOT installed.\n    com.google.android.webview.dev is NOT installed.\n    com.google.android.webview.canary is NOT installed.\n    com.google.android.webview.debug is NOT installed.\n    Valid package com.android.webview (versionName: 159.0-provider-prototype, versionCode: 1590000001, targetSdkVersion: 33) is  installed/enabled for all users\n"
+  },
+  "apkSha256": "36b9dd4398f1c997e7ea03dbde768d9fa7c852a1287429b54a6edddd4a398dec",
+  "install": {
+    "apk": "/home/zane/source/mixed/geckoView-android/framework-host/build/outputs/apk/debug/framework-host-debug.apk",
+    "output": "Performing Push Install\nframework-host/build/outputs/apk/debug/framework-host-debug.apk: 1 file pushed, 0 skipped. 165.8 MB/s (2872510 bytes in 0.017s)\nSuccess"
+  },
+  "observations": {
+    "status": "passed",
+    "studyVersion": 4,
+    "token": "7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+    "baseUrl": "http://127.0.0.1:36199",
+    "observations": [
+      {
+        "case": "xprobe",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=same&hop=start",
+        "suppliedHeaders": {
+          "X-Probe-Header": "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "authorization",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=same&hop=start",
+        "suppliedHeaders": {
+          "Authorization": "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "cookie",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=same&hop=start",
+        "suppliedHeaders": {
+          "Cookie": "probe_redirect=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "referer",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=same&hop=start",
+        "suppliedHeaders": {
+          "Referer": "http://referrer.invalid/probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "referersame",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=same&hop=start",
+        "suppliedHeaders": {
+          "Referer": "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "useragent",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=same&hop=start",
+        "suppliedHeaders": {
+          "User-Agent": "ProbeAgent/7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "combined",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=same&hop=start",
+        "suppliedHeaders": {
+          "X-Probe-Header": "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Authorization": "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Cookie": "probe_redirect=7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Referer": "http://referrer.invalid/probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "User-Agent": "ProbeAgent/7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "accept",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=same&hop=start",
+        "suppliedHeaders": {
+          "Accept": "application/x-probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "acceptlanguage",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=same&hop=start",
+        "suppliedHeaders": {
+          "Accept-Language": "en-XP, fr;q=0.4"
+        }
+      },
+      {
+        "case": "xsecond",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=same&hop=start",
+        "suppliedHeaders": {
+          "X-Second-Probe": "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "xempty",
+        "route": "same",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=same&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=same&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=same&hop=start",
+        "suppliedHeaders": {
+          "X-Empty-Probe": ""
+        }
+      },
+      {
+        "case": "xprobe",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=cross&hop=start",
+        "suppliedHeaders": {
+          "X-Probe-Header": "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "authorization",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Authorization": "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "cookie",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Cookie": "probe_redirect=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "referer",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Referer": "http://referrer.invalid/probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "referersame",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Referer": "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "useragent",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=cross&hop=start",
+        "suppliedHeaders": {
+          "User-Agent": "ProbeAgent/7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "combined",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=cross&hop=start",
+        "suppliedHeaders": {
+          "X-Probe-Header": "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Authorization": "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Cookie": "probe_redirect=7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Referer": "http://referrer.invalid/probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "User-Agent": "ProbeAgent/7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "accept",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Accept": "application/x-probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "acceptlanguage",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=cross&hop=start",
+        "suppliedHeaders": {
+          "Accept-Language": "en-XP, fr;q=0.4"
+        }
+      },
+      {
+        "case": "xsecond",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=cross&hop=start",
+        "suppliedHeaders": {
+          "X-Second-Probe": "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "xempty",
+        "route": "cross",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=cross&hop=start",
+        "finalUrl": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=cross&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=cross&hop=start",
+        "suppliedHeaders": {
+          "X-Empty-Probe": ""
+        }
+      },
+      {
+        "case": "combined",
+        "route": "chain",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=chain&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=chain&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=chain&hop=start",
+        "suppliedHeaders": {
+          "X-Probe-Header": "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Authorization": "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Cookie": "probe_redirect=7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "Referer": "http://referrer.invalid/probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307",
+          "User-Agent": "ProbeAgent/7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      },
+      {
+        "case": "referersame",
+        "route": "chain",
+        "startUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=chain&hop=start",
+        "finalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=chain&hop=final",
+        "originalUrl": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=chain&hop=start",
+        "suppliedHeaders": {
+          "Referer": "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        }
+      }
+    ],
+    "events": [
+      {
+        "phase": "same:xprobe",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:authorization",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:cookie",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:referer",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:referersame",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:useragent",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:combined",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:accept",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:acceptlanguage",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:xsecond",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "same:xempty",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=same&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:xprobe",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xprobe&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:authorization",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=authorization&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:cookie",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=cookie&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:referer",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referer&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:referersame",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:useragent",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=useragent&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:combined",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:accept",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=accept&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:acceptlanguage",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=acceptlanguage&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:xsecond",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xsecond&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "cross:xempty",
+        "kind": "pageFinished",
+        "url": "http://localhost:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=xempty&route=cross&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "chain:combined",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=combined&route=chain&hop=final",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "chain:referersame",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:36199/header-redirect-study?token=7ff6d14b-e50a-4da6-ab09-b1a5382c8307&case=referersame&route=chain&hop=final",
+        "owner": true,
+        "onUi": true
+      }
+    ],
+    "limitations": "Two loopback origins, HTTP GET 302 and specified headers only; no HTTPS or general redirect parity claim.",
+    "instrumentationCodePassed": true,
+    "checksPassed": true,
+    "passed": true,
+    "timedOut": false
+  },
+  "fixtureEvents": [
+    {
+      "path": "/header-redirect-study",
+      "case": "xprobe",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.781355554
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xprobe",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.786371427
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "authorization",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.843145165
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "authorization",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.849370434
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "cookie",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.867439898
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "cookie",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.871593923
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referer",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.924265288
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referer",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.938098384
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.973839969
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5646.981272708
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "useragent",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.001189894
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "useragent",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.00527599
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.022882923
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.026321262
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "accept",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.045685421
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "accept",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.049046322
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "acceptlanguage",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "accept-language",
+          "en-XP, fr;q=0.4"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ]
+      ],
+      "time": 5647.069645546
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "acceptlanguage",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "accept-language",
+          "en-XP, fr;q=0.4"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ]
+      ],
+      "time": 5647.073201123
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xsecond",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-second-probe",
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.088286871
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xsecond",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-second-probe",
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.091722409
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xempty",
+      "route": "same",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-empty-probe",
+          ""
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.106225574
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xempty",
+      "route": "same",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-empty-probe",
+          ""
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.109808048
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xprobe",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.129677293
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xprobe",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.133289267
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "authorization",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.151647529
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "authorization",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.155142804
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "cookie",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.173486733
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "cookie",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.177098844
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referer",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.199114746
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referer",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.202917881
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.217237364
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.220796794
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "useragent",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.24048753
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "useragent",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.243917778
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.262593411
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.266213648
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "accept",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.284891079
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "accept",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.288605663
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "acceptlanguage",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "accept-language",
+          "en-XP, fr;q=0.4"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ]
+      ],
+      "time": 5647.309187976
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "acceptlanguage",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.313267331
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xsecond",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-second-probe",
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.333931099
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xsecond",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.33779799
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xempty",
+      "route": "cross",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "x-empty-probe",
+          ""
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.356047344
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "xempty",
+      "route": "cross",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.358751342
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "chain",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "authorization",
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "x-probe-header",
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.375090822
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "chain",
+      "hop": "middle",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.378442536
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "combined",
+      "route": "chain",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://referrer.invalid/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.381822634
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "chain",
+      "hop": "start",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.398235017
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "chain",
+      "hop": "middle",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "localhost:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.402243323
+    },
+    {
+      "path": "/header-redirect-study",
+      "case": "referersame",
+      "route": "chain",
+      "hop": "final",
+      "method": "GET",
+      "headers": [
+        [
+          "Host",
+          "127.0.0.1:36199"
+        ],
+        [
+          "Connection",
+          "keep-alive"
+        ],
+        [
+          "Upgrade-Insecure-Requests",
+          "1"
+        ],
+        [
+          "User-Agent",
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        [
+          "Accept",
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        [
+          "X-Requested-With",
+          "dev.geckowebview.frameworkhost"
+        ],
+        [
+          "Sec-Fetch-Site",
+          "none"
+        ],
+        [
+          "Sec-Fetch-Mode",
+          "navigate"
+        ],
+        [
+          "Sec-Fetch-User",
+          "?1"
+        ],
+        [
+          "Sec-Fetch-Dest",
+          "document"
+        ],
+        [
+          "Referer",
+          "http://127.0.0.1:36199/"
+        ],
+        [
+          "Accept-Encoding",
+          "gzip, deflate, br, zstd"
+        ],
+        [
+          "Accept-Language",
+          "en-US,en;q=0.9"
+        ]
+      ],
+      "time": 5647.40622844
+    }
+  ],
+  "collectionErrors": [],
+  "selectedHeaders": [
+    {
+      "route": "same",
+      "case": "xprobe",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "xprobe",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "authorization",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "authorization",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "cookie",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "cookie",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "referer",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "referer",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "referersame",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "referersame",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "useragent",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "useragent",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "combined",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "combined",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "accept",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "accept",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "acceptlanguage",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-XP, fr;q=0.4"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "acceptlanguage",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-XP, fr;q=0.4"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "xsecond",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "xsecond",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "xempty",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [
+          ""
+        ],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "same",
+      "case": "xempty",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [
+          ""
+        ],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xprobe",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xprobe",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "authorization",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "authorization",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "cookie",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "cookie",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "referer",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "referer",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "referersame",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "referersame",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "useragent",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "useragent",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "combined",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "combined",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "accept",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "accept",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "acceptlanguage",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-XP, fr;q=0.4"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "acceptlanguage",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xsecond",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [
+          "second-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xsecond",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xempty",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [
+          ""
+        ],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "cross",
+      "case": "xempty",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "combined",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [
+          "custom-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "authorization": [
+          "Bearer probe-7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "combined",
+      "hop": "middle",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "combined",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://referrer.invalid/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "referersame",
+      "hop": "start",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/referrer-path?probe=7ff6d14b-e50a-4da6-ab09-b1a5382c8307"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "referersame",
+      "hop": "middle",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "localhost:36199"
+        ]
+      }
+    },
+    {
+      "route": "chain",
+      "case": "referersame",
+      "hop": "final",
+      "headers": {
+        "x-probe-header": [],
+        "authorization": [],
+        "cookie": [],
+        "referer": [
+          "http://127.0.0.1:36199/"
+        ],
+        "user-agent": [
+          "Mozilla/5.0 (Linux; Android 13; WayDroid x86_64 Device Build/TQ3A.230901.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/157.0.8103.40 Safari/537.36"
+        ],
+        "accept": [
+          "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        ],
+        "accept-language": [
+          "en-US,en;q=0.9"
+        ],
+        "x-second-probe": [],
+        "x-empty-probe": [],
+        "host": [
+          "127.0.0.1:36199"
+        ]
+      }
+    }
+  ],
+  "providerAfter": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false,
+    "dump": "Current WebView Update Service state\n  Multiprocess enabled: true\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  Minimum targetSdkVersion: 33\n  Minimum WebView version code: 556311636\n  Number of relros started: 2\n  Number of relros finished: 2\n  WebView package dirty: false\n  Any WebView package installed: true\n  Preferred WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  WebView packages:\n    Valid package com.google.android.webview (versionName: 157.0.8103.40, versionCode: 810304008, targetSdkVersion: 36) is  installed/enabled for all users\n    com.google.android.webview.beta is NOT installed.\n    com.google.android.webview.dev is NOT installed.\n    com.google.android.webview.canary is NOT installed.\n    com.google.android.webview.debug is NOT installed.\n    Valid package com.android.webview (versionName: 159.0-provider-prototype, versionCode: 1590000001, targetSdkVersion: 33) is  installed/enabled for all users\n"
+  }
+}

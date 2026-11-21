@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.parse
 import zipfile
+import provider_post_scenario
 from zoneinfo import ZoneInfo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -169,6 +170,7 @@ class Device:
 class Fixtures(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def initialize_state(server):
+        provider_post_scenario.initialize(server)
         server.storage_reports = {}
         server.storage_report_condition = threading.Condition()
         server.origin_storage_reports = {}
@@ -212,11 +214,14 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if provider_post_scenario.handle(self, parsed, "GET"):
+            return
         if path in ("/image-lifecycle", "/image-lifecycle-image", "/image-lifecycle-phase"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
-            expected = {"token"} if path == "/image-lifecycle" else {"token", "case"}
+            expected = ({"token", "css"} if "css" in params else {"token"}) if path == "/image-lifecycle" else {"token", "case"}
             if (set(params) != expected or any(len(v) != 1 for v in params.values())
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or ("css" in params and params["css"] != ["1"])
                     or ("case" in params and not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", params["case"][0]))):
                 self._send(400, b"Invalid image lifecycle arguments")
                 return
@@ -226,6 +231,9 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                     "path": path, "case": params.get("case", [None])[0], "time": time.monotonic()})
             if path == "/image-lifecycle":
                 body = (pathlib.Path(__file__).resolve().parent / "fixtures/image-lifecycle.html").read_bytes()
+                if params.get("css") == ["1"]:
+                    image_url = "/image-lifecycle-image?token=" + token + "&amp;case=css-initial"
+                    body += ('<div id="css-initial" style="width:20px;height:20px;background-image:url(&quot;' + image_url + '&quot;)"></div>').encode()
                 self._send(200, body, content_type="text/html; charset=utf-8")
             elif path == "/image-lifecycle-image":
                 gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x01L\x00;"
@@ -237,9 +245,9 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "case", "route", "hop"} or any(len(value) != 1 for value in params.values())
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
-                    or params["case"][0] not in ("xprobe", "authorization", "cookie", "referer", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty")
+                    or params["case"][0] not in ("xprobe", "authorization", "cookie", "referer", "referersame", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty")
                     or params["route"][0] not in ("same", "cross", "chain") or params["hop"][0] not in ("start", "middle", "final")
-                    or (params["route"][0] == "chain" and params["case"][0] != "combined")
+                    or (params["route"][0] == "chain" and params["case"][0] not in ("combined", "referersame"))
                     or (params["route"][0] != "chain" and params["hop"][0] == "middle")):
                 self._send(400, b"Invalid header redirect study arguments")
                 return
@@ -312,7 +320,7 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "entry"} or any(len(value) != 1 for value in params.values())
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
-                    or params["entry"][0] not in ("A", "B", "C", "D")):
+                    or params["entry"][0] not in ("A", "B", "C", "D", "E")):
                 self._send(400, b"Invalid history fixture arguments")
                 return
             entry = params["entry"][0]
@@ -832,6 +840,8 @@ run();
 
     def do_POST(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if provider_post_scenario.handle(self, parsed, "POST"):
+            return
         if parsed.path == "/storage-origin/report":
             try:
                 params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

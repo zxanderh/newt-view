@@ -76,6 +76,22 @@ public final class ProviderSettingsInstrumentation extends Instrumentation {
         require(done.await(Math.min(remaining(), 8000), TimeUnit.MILLISECONDS), "JS result timed out");
         return value.get();
     }
+    private String measureAppliedTextZoom(String source, String initial) throws Exception {
+        JSONObject before = new JSONObject(initial);
+        long end = Math.min(deadline, SystemClock.elapsedRealtime() + 5000);
+        String measurement = eval(first, source);
+        observations.put("zoom200FirstMeasurement", measurement);
+        while (SystemClock.elapsedRealtime() < end) {
+            JSONObject current = new JSONObject(measurement);
+            if (current.getDouble("height") >= before.getDouble("height") * 1.4
+                    && current.getDouble("frameHeight") >= before.getDouble("frameHeight") * 1.4) {
+                break;
+            }
+            Thread.sleep(50);
+            measurement = eval(first, source);
+        }
+        return measurement;
+    }
     private void marker(String phase) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(baseUrl + "/settings-phase?token=" + token + "&phase=" + phase).openConnection();
         connection.setConnectTimeout((int) leftTime(5000));
@@ -137,9 +153,12 @@ public final class ProviderSettingsInstrumentation extends Instrumentation {
             String fixtureC = "data:text/html;base64," + Base64.encodeToString(fixture.replace("IMAGE_URL", urlC).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
             String measure = "(()=>{let t=document.getElementById('text'),i=document.getElementById('image'),f=document.getElementById('frame').contentDocument.getElementById('text');return {height:t.getBoundingClientRect().height,font:getComputedStyle(t).fontSize,frameHeight:f.getBoundingClientRect().height,frameFont:getComputedStyle(f).fontSize,imageComplete:i.complete,imageWidth:i.naturalWidth}})()";
             ui(() -> { first.loadUrl(fixtureA); });
-            waitLoad(5); observations.put("zoom100ImagesEnabled", eval(first, measure));
+            waitLoad(5);
+            String initialMeasurement = eval(first, measure);
+            observations.put("zoom100ImagesEnabled", initialMeasurement);
             ui(() -> { first.getSettings().setTextZoom(200); first.getSettings().setLoadsImagesAutomatically(false); first.loadUrl(fixtureB); });
-            waitLoad(6); observations.put("zoom200ImagesDisabled", eval(first, measure));
+            waitLoad(6);
+            observations.put("zoom200ImagesDisabled", measureAppliedTextZoom(measure, initialMeasurement));
             marker("disabled-complete");
             AtomicReference<JSONObject> zoomA = new AtomicReference<>(), zoomB = new AtomicReference<>();
             ui(() -> { try { zoomA.set(snapshot(first.getSettings())); zoomB.set(snapshot(second.getSettings())); } catch (Exception error) { throw new RuntimeException(error); } });

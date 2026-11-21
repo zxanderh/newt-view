@@ -11,7 +11,7 @@ import traceback
 import provider_trial as trial
 import waydroid
 
-CASES = ("xprobe", "authorization", "cookie", "referer", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty")
+CASES = ("xprobe", "authorization", "cookie", "referer", "referersame", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty")
 ROUTES = ("same", "cross")
 SELECTED = ("x-probe-header", "authorization", "cookie", "referer", "user-agent", "accept", "accept-language", "x-second-probe", "x-empty-probe", "host")
 
@@ -22,11 +22,11 @@ def validate_observation(result, base, events):
     token = result.get("token")
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
         return ["missing or invalid token"]
-    if result.get("status") != "passed" or result.get("baseUrl") != base or result.get("studyVersion") != 2:
+    if result.get("status") != "passed" or result.get("baseUrl") != base or result.get("studyVersion") != 4:
         errors.append("instrumentation failed or fixture origin mismatch")
     port = base.rsplit(":", 1)[-1]
     observations = result.get("observations")
-    pairs = {(route, case) for route in ROUTES for case in CASES} | {("chain", "combined")}
+    pairs = {(route, case) for route in ROUTES for case in CASES} | {("chain", "combined"), ("chain", "referersame")}
     if (not isinstance(observations, list) or len(observations) != len(pairs)
             or any(not isinstance(row, dict) for row in observations)
             or {(row.get("route"), row.get("case")) for row in observations} != pairs):
@@ -36,6 +36,7 @@ def validate_observation(result, base, events):
                     "authorization": ("Authorization", "Bearer probe-" + token),
                     "cookie": ("Cookie", "probe_redirect=" + token),
                     "referer": ("Referer", "http://referrer.invalid/probe-" + token),
+                    "referersame": ("Referer", base + "/referrer-path?probe=" + token),
                     "useragent": ("User-Agent", "ProbeAgent/" + token),
                     "accept": ("Accept", "application/x-probe-" + token),
                     "acceptlanguage": ("Accept-Language", "en-XP, fr;q=0.4"),
@@ -99,7 +100,7 @@ def main():
     out = args.output or trial.ROOT / "artifacts" / ("header-redirect-stock-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     out.mkdir(parents=True, exist_ok=False)
     device = trial.Device(args.serial)
-    report = {"status": "failed", "studyVersion": 2, "scope": "Stock observation only; no candidate or general redirect compatibility claim"}
+    report = {"status": "failed", "studyVersion": 4, "scope": "Stock observation only; no candidate or general redirect compatibility claim"}
     try:
         report["identity"] = device.identity()
         report["backup"] = trial.verify_backup(trial.DEFAULT_BACKUP_DIR / "manifest.json", trial.DEFAULT_BACKUP_DIR / "waydroid.tar.zst")

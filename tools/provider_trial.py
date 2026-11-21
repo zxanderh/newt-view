@@ -20,6 +20,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import verify_provider_apk
 import waydroid
+import cookie_policy_tls_fixture
 from provider_process_lifecycle import ProcessLifecycleObserver
 from provider_suffix_scenario import run_suffix_scenario
 from provider_profile_lock_scenario import run_profile_lock_scenario
@@ -29,14 +30,25 @@ from provider_lifecycle_scenario import run_lifecycle_scenario
 from provider_storage_scenario import run_storage_scenario
 from provider_origin_storage_scenario import run_origin_storage_scenario
 from provider_interception_lifecycle_scenario import run_interception_lifecycle_scenario
-from provider_history_scenario import run_history_scenario
+from provider_history_scenario import run_history_scenario, run_history_list_scenario
+from provider_javascript_url_scenario import run_javascript_url_scenario
+from provider_scroll_metrics_scenario import run_scroll_metrics_scenario
 from provider_settings_scenario import run_settings_scenario
 from provider_cookie_core_scenario import run_cookie_core_scenario
+from provider_cookie_policy_scenario import run_cookie_policy_scenario
+from provider_https_trust_scenario import run_https_trust_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
+from provider_post_scenario import run_post_scenario
 from provider_dom_storage_scenario import run_dom_storage_scenario
-from provider_image_lifecycle_scenario import run_image_lifecycle_scenario
+from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_css_images_scenario
 
 ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifecycle", "storage", "storage-origins")
+INSTRUMENTATION_SCENARIOS = (
+    "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
+    "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
+    "cookie-policy", "https-trust", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "css-images", "scroll-metrics",
+)
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
 DEFAULT_INVENTORY = verify_provider_apk.DEFAULT_INVENTORY
@@ -733,6 +745,61 @@ def run_interception_scenario(device, extras, out, label, fixture_server, baseli
     return result
 
 
+def redirect_matrix_differences(baseline, candidate):
+    """Compare supplied-header behavior per hop while allowing browser defaults to differ."""
+    errors = []
+    left = {(r["route"], r["case"], r["hop"]): r for r in baseline["fixtureEvents"]}
+    right = {(r["route"], r["case"], r["hop"]): r for r in candidate["fixtureEvents"]}
+    if left.keys() != right.keys():
+        return ["redirect fixture inventories differ"]
+    observations = {(r["route"], r["case"]): r for r in baseline["observations"]}
+    candidate_observations = {(r["route"], r["case"]): r for r in candidate["observations"]}
+    def normalize(value, result):
+        return value.replace(result["token"], "<token>") if isinstance(value, str) else value
+
+    def values(row, name, result):
+        return [normalize(value, result) for key, value in row["headers"] if key.lower() == name.lower()]
+
+    for key in sorted(left):
+        supplied = observations[key[:2]]["suppliedHeaders"]
+        candidate_supplied = candidate_observations[key[:2]]["suppliedHeaders"]
+        for name, value in supplied.items():
+            a, b = values(left[key], name, baseline), values(right[key], name, candidate)
+            if name.lower() in ("cookie", "user-agent", "accept"):
+                # Each engine supplies its own default for these fields.
+                a = any(normalize(value, baseline) in item for item in a)
+                b = any(normalize(candidate_supplied[name], candidate) in item for item in b)
+            elif name.lower() == "accept-language" and normalize(value, baseline) not in a:
+                a = []
+                b = [item for item in b if normalize(candidate_supplied[name], candidate) in item]
+            if a != b:
+                errors.append(f"{key[0]}/{key[1]}/{key[2]} {name}: baseline={a!r}, candidate={b!r}")
+    for key, row in observations.items():
+        a = normalize(row.get("originalUrl"), baseline)
+        b = normalize(candidate_observations[key].get("originalUrl"), candidate)
+        if a != b:
+            errors.append(f"{key[0]}/{key[1]} originalUrl differs")
+    return errors
+
+
+def run_redirect_matrix(device, extras, out, label, fixture_server, baseline=None):
+    # Import lazily: the standalone stock study imports this module for Device.
+    import provider_header_redirect_baseline as study
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE,
+        FRAMEWORK_PACKAGE + "/.ProviderHeaderRedirectInstrumentation", extras, out, label, 125)
+    with fixture_server.header_redirect_study_lock:
+        events = list(fixture_server.header_redirect_study_requests.get(result.get("token"), []))
+    errors = study.validate_observation(result, extras["baseUrl"], events)
+    result["fixtureEvents"] = events
+    if not errors and baseline is not None:
+        errors.extend(redirect_matrix_differences(baseline, result))
+    result["checks"] = {"redirectMatrix": {"passed": not errors, "errors": errors}}
+    result["passed"] = bool(result.get("passed")) and not errors
+    if not result["passed"]: result["status"] = "failed"
+    write_report(out / f"{label}-result.json", result)
+    return result
+
+
 def run_http_scenario(device, component, extras, out, label, timeout, fixture_server):
     with ProcessLifecycleObserver(device, fixture_server, out, label) as observer:
         result = device.run_instrumentation(FRAMEWORK_PACKAGE, component, extras, out, label, timeout)
@@ -1030,12 +1097,16 @@ def execute(args, *, device_factory=Device):
                 component = NAVIGATION_COMPONENT
                 extras = {}
                 navigation_timeout = 60
-                if scenario in ("http-lifecycle", "javascript", "javascript-lifecycle", "java-interface", "interception", "interception-lifecycle", "settings", "history", "cookie-core", "load-headers", "dom-storage", "image-lifecycle") or scenario in ACTIVITY_SCENARIOS:
+                if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
                     if scenario not in ("threads", "lifecycle"):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
+                    if scenario in ("cookie-policy", "https-trust"):
+                        https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
+                        fixture_server.cookie_policy_https_port = https_server.server_port
+                        extras["httpsBaseUrl"] = https_base
                     activity_label = "profiles" if scenario in ("profiles", "profile-locks") else scenario
                     if scenario in ACTIVITY_SCENARIOS:
                         baseline_result = run_activity_scenario(device, out, "baseline-" + activity_label, fixture_server,
@@ -1050,6 +1121,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "interception-lifecycle":
                         baseline_result = run_interception_lifecycle_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-interception-lifecycle", fixture_server)
+                    elif scenario == "history-list":
+                        baseline_result = run_history_list_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history-list")
                     elif scenario == "history":
                         baseline_result = run_history_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history")
@@ -1059,18 +1133,43 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "cookie-core":
                         baseline_result = run_cookie_core_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-core", fixture_server)
+                    elif scenario == "https-trust":
+                        baseline_result = run_https_trust_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server)
+                    elif scenario == "cookie-policy":
+                        baseline_result = run_cookie_policy_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-policy", fixture_server, https_server)
                     elif scenario == "load-headers":
                         baseline_result = run_load_headers_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-headers", fixture_server)
+                    elif scenario == "post-url":
+                        baseline_result = run_post_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-post-url", fixture_server)
+                    elif scenario == "redirect-matrix":
+                        if provider_before["package"] != "com.google.android.webview":
+                            raise RuntimeError("Redirect matrix requires settled Google WebView baseline")
+                        baseline_result = run_redirect_matrix(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-redirect-matrix", fixture_server)
                     elif scenario == "dom-storage":
                         baseline_result = run_dom_storage_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-dom-storage")
+                    elif scenario == "css-images":
+                        if provider_before["package"] != "com.google.android.webview":
+                            raise RuntimeError("CSS image comparison requires settled Google WebView baseline")
+                        baseline_result = run_css_images_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-css-images", fixture_server)
                     elif scenario == "image-lifecycle":
                         baseline_result = run_image_lifecycle_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-image-lifecycle", fixture_server)
                     elif scenario == "javascript-lifecycle":
                         baseline_result = run_javascript_lifecycle_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-javascript-lifecycle")
+                    elif scenario == "javascript-url":
+                        baseline_result = run_javascript_url_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-javascript-url")
+                    elif scenario == "scroll-metrics":
+                        baseline_result = run_scroll_metrics_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-scroll-metrics")
                     elif scenario == "javascript":
                         baseline_result = run_javascript_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-javascript")
@@ -1111,6 +1210,9 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "interception-lifecycle":
                     navigation_result = run_interception_lifecycle_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "history-list":
+                    navigation_result = run_history_list_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "history":
                     navigation_result = run_history_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
@@ -1120,17 +1222,38 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "cookie-core":
                     navigation_result = run_cookie_core_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "https-trust":
+                    navigation_result = run_https_trust_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result)
+                elif scenario == "cookie-policy":
+                    navigation_result = run_cookie_policy_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, https_server, baseline_result)
                 elif scenario == "load-headers":
                     navigation_result = run_load_headers_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "post-url":
+                    navigation_result = run_post_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "redirect-matrix":
+                    navigation_result = run_redirect_matrix(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "dom-storage":
                     navigation_result = run_dom_storage_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "css-images":
+                    navigation_result = run_css_images_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "image-lifecycle":
                     navigation_result = run_image_lifecycle_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "javascript-lifecycle":
                     navigation_result = run_javascript_lifecycle_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "javascript-url":
+                    navigation_result = run_javascript_url_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "scroll-metrics":
+                    navigation_result = run_scroll_metrics_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "javascript":
                     navigation_result = run_javascript_scenario(device,
@@ -1222,7 +1345,7 @@ def build_parser():
                        help="Install the verified candidate and test APKs, then run loader-only linkage smoke")
     modes.add_argument("--navigation-trial", action="store_true",
                        help="Explicitly select the candidate, run framework navigation smoke, and restore provider")
-    parser.add_argument("--scenario", choices=("data", "http-lifecycle", "javascript", "javascript-lifecycle", "java-interface", "interception", "interception-lifecycle", "history", "settings", "cookie-core", "load-headers", "dom-storage", "image-lifecycle", *ACTIVITY_SCENARIOS), default="data",
+    parser.add_argument("--scenario", choices=("data", *INSTRUMENTATION_SCENARIOS, *ACTIVITY_SCENARIOS), default="data",
                         help="Navigation scenario; HTTP/lifecycle and profiles first run the original provider as baseline")
     parser.add_argument("--thread-mode", choices=("background", "main"), default="background")
     parser.add_argument("--mixed-thread-probe", action="store_true",

@@ -1,0 +1,147 @@
+{
+  "status": "recorded",
+  "scope": "Stock observation only; not a provider conformance result",
+  "providerSelectionAttempted": false,
+  "identity": {
+    "serial": "192.168.240.112:5555",
+    "ro.product.device": "waydroid_x86_64",
+    "ro.build.version.sdk": "33",
+    "ro.product.cpu.abilist": "x86_64,x86,arm64-v8a,armeabi-v7a,armeabi",
+    "ro.build.fingerprint": "waydroid/lineage_waydroid_x86_64/waydroid_x86_64:13/TQ3A.230901.001/eng.aleast.20260403.113748:userdebug/test-keys",
+    "sys.boot_completed": "1",
+    "id": "uid=2000(shell) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs)",
+    "guard": {
+      "passed": true,
+      "product": "waydroid_x86_64",
+      "sdk": "33",
+      "abis": [
+        "x86_64",
+        "x86",
+        "arm64-v8a",
+        "armeabi-v7a",
+        "armeabi"
+      ],
+      "shellUid": 2000,
+      "reasons": []
+    }
+  },
+  "backup": {
+    "status": "verified",
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "archiveRehashed": false
+  },
+  "frameworkCapture": {
+    "passed": true,
+    "fingerprint": "waydroid/lineage_waydroid_x86_64/waydroid_x86_64:13/TQ3A.230901.001/eng.aleast.20260403.113748:userdebug/test-keys",
+    "capturedFingerprint": "waydroid/lineage_waydroid_x86_64/waydroid_x86_64:13/TQ3A.230901.001/eng.aleast.20260403.113748:userdebug/test-keys",
+    "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130",
+    "capturedFrameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130",
+    "reasons": []
+  },
+  "providerBefore": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false,
+    "dump": "Current WebView Update Service state\n  Multiprocess enabled: true\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  Minimum targetSdkVersion: 33\n  Minimum WebView version code: 556311636\n  Number of relros started: 2\n  Number of relros finished: 2\n  WebView package dirty: false\n  Any WebView package installed: true\n  Preferred WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  WebView packages:\n    Valid package com.google.android.webview (versionName: 157.0.8103.40, versionCode: 810304008, targetSdkVersion: 36) is  installed/enabled for all users\n    com.google.android.webview.beta is NOT installed.\n    com.google.android.webview.dev is NOT installed.\n    com.google.android.webview.canary is NOT installed.\n    com.google.android.webview.debug is NOT installed.\n    Valid package com.android.webview (versionName: 159.0-provider-prototype, versionCode: 1590000001, targetSdkVersion: 33) is  installed/enabled for all users\n"
+  },
+  "apkSha256": "8b8d86852e03572e10faaf19b43fa53fdbdc79801ae78b5f5e515c66b70ae22c",
+  "install": {
+    "apk": "/home/zane/source/mixed/geckoView-android/artifacts/wrapper-checkpoint-20261120/framework.apk",
+    "output": "Performing Push Install\nartifacts/wrapper-checkpoint-20261120/framework.apk: 1 file pushed, 0 skipped. 111.9 MB/s (2852714 bytes in 0.024s)\nSuccess"
+  },
+  "observations": {
+    "withBase": {
+      "callbackUrl": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/",
+      "url": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/history-entry",
+      "originalUrl": "data:text/html;charset=utf-8;base64,",
+      "document": {
+        "baseURI": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/",
+        "href": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/",
+        "imageComplete": true,
+        "imageNaturalWidth": 1,
+        "origin": "http://127.0.0.1:38889",
+        "text": "caf\u00e9 \u4e16\u754c",
+        "url": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/"
+      }
+    },
+    "nullBase": {
+      "callbackUrl": "about:blank",
+      "url": "about:blank",
+      "originalUrl": "data:text/html;charset=utf-8;base64,",
+      "document": {
+        "baseURI": "about:blank",
+        "href": "about:blank",
+        "imageComplete": false,
+        "imageNaturalWidth": 0,
+        "origin": "null",
+        "text": "null base \u4e16\u754c",
+        "url": "about:blank"
+      }
+    },
+    "token": "ffffcf28-d5c8-4318-90fe-4231163242b3",
+    "baseUrl": "http://127.0.0.1:38889",
+    "callbacks": [
+      {
+        "phase": "withBase",
+        "kind": "pageStarted",
+        "url": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "withBase",
+        "kind": "pageFinished",
+        "url": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "nullBase",
+        "kind": "pageStarted",
+        "url": "about:blank",
+        "owner": true,
+        "onUi": true
+      },
+      {
+        "phase": "nullBase",
+        "kind": "pageFinished",
+        "url": "about:blank",
+        "owner": true,
+        "onUi": true
+      }
+    ],
+    "limitations": "Stock observations only. Covers loadDataWithBaseURL base/history URL behavior and one relative PNG; no local files, assets, content URIs, CSP, CORS, or security policy claims.",
+    "status": "passed",
+    "instrumentationCodePassed": true,
+    "checksPassed": true,
+    "passed": true,
+    "timedOut": false
+  },
+  "fixtureEvents": [
+    {
+      "method": "GET",
+      "path": "/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/relative.png",
+      "host": "127.0.0.1:38889",
+      "referer": "http://127.0.0.1:38889/local-content/ffffcf28-d5c8-4318-90fe-4231163242b3/base/"
+    }
+  ],
+  "validationErrors": [],
+  "providerAfter": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false,
+    "dump": "Current WebView Update Service state\n  Multiprocess enabled: true\n  Current WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  Minimum targetSdkVersion: 33\n  Minimum WebView version code: 556311636\n  Number of relros started: 2\n  Number of relros finished: 2\n  WebView package dirty: false\n  Any WebView package installed: true\n  Preferred WebView package (name, version): (com.google.android.webview, 157.0.8103.40)\n  WebView packages:\n    Valid package com.google.android.webview (versionName: 157.0.8103.40, versionCode: 810304008, targetSdkVersion: 36) is  installed/enabled for all users\n    com.google.android.webview.beta is NOT installed.\n    com.google.android.webview.dev is NOT installed.\n    com.google.android.webview.canary is NOT installed.\n    com.google.android.webview.debug is NOT installed.\n    Valid package com.android.webview (versionName: 159.0-provider-prototype, versionCode: 1590000001, targetSdkVersion: 33) is  installed/enabled for all users\n"
+  }
+}

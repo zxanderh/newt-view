@@ -62,3 +62,22 @@ imageGate.snapshotAll = function() {
   return snapshot;
 };
 </script>
+
+<script>
+// Opt-in stock diagnostic: a dynamic top-document CSS image and a separate
+// document inserted while images are disabled. CSS URLs are fixture-only.
+imageGate.exerciseCss = function(base, token) {
+  const url = name => base + '/image-lifecycle-image?token=' + encodeURIComponent(token) + '&case=' + name;
+  const dynamic = document.createElement('div');
+  dynamic.style.cssText = 'width:20px;height:20px';
+  dynamic.style.backgroundImage = 'url("' + url('css-dynamic') + '")';
+  document.body.appendChild(dynamic);
+  imageGate.cssFrame = document.createElement('iframe');
+  imageGate.cssFrame.onload = () => { imageGate.cssFrameReady = true; };
+  imageGate.cssFrame.srcdoc = '<!doctype html><body><div style="width:20px;height:20px;background-image:url(&quot;' + url('css-frame') + '&quot;)"></div></body>';
+  document.body.appendChild(imageGate.cssFrame);
+  // Force style/layout while the disabled interval is still active.
+  getComputedStyle(dynamic).backgroundImage;
+  dynamic.getBoundingClientRect();
+};
+</script>

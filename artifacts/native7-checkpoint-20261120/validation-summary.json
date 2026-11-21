@@ -1,0 +1,104 @@
+{
+  "engine": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-preload-seven-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "a5426473995244ed9e01432a97c37fc07994dbc95d2621874fc830fe6671b6a7",
+    "packagedLibxulSha256": "86bb5d6e3c55f319d0cece79a47f63dc3ac6dfd261f90d6be4a63b443c9e4de6"
+  },
+  "apks": {
+    "framework-expanded.apk": "c6320b0c2b874f76569e3a9baf101aa04e4fcff711f4af802bbb7836b4ea5f46",
+    "framework.apk": "0e304bfbec80b31bebd7b3e7d0f5ea1b58fdaaae3e0cb149eb7c90a4d54d9a89",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766"
+  },
+  "trials": {
+    "image-lifecycle": {
+      "path": "artifacts/native7-checkpoint-20261120/image-lifecycle/provider-trial-result.json",
+      "status": "passed",
+      "error": null,
+      "providerApkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130"
+    },
+    "settings": {
+      "path": "artifacts/native7-checkpoint-20261120/settings/provider-trial-result.json",
+      "status": "failed",
+      "error": "Original-provider scenario baseline failed; candidate not selected",
+      "providerApkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "baselinePassed": false,
+      "candidatePassed": null,
+      "restoration": {
+        "required": false,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": null,
+      "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130"
+    },
+    "settings-retry": {
+      "path": "artifacts/native7-checkpoint-20261120/settings-retry/provider-trial-result.json",
+      "status": "failed",
+      "error": "Original-provider scenario baseline failed; candidate not selected",
+      "providerApkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "baselinePassed": false,
+      "candidatePassed": null,
+      "restoration": {
+        "required": false,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": null,
+      "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130"
+    },
+    "settings-zoom-settled": {
+      "path": "artifacts/native7-checkpoint-20261120/settings-zoom-settled/provider-trial-result.json",
+      "status": "passed",
+      "error": null,
+      "providerApkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130"
+    },
+    "redirect-negative-control": {
+      "path": "artifacts/native7-checkpoint-20261120/redirect-negative-control/provider-trial-result.json",
+      "status": "failed",
+      "error": "Framework navigation trial failed",
+      "providerApkSha256": "b8593c6f00d62adaca8468845a69a135d74dc613241ff51f5c295301241f6766",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "frameworkSha256": "aad6cda42d6849f719f32ddbd6e9629b95b65e117626c9879b355a746759f130"
+    }
+  }
+}

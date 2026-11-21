@@ -38,6 +38,7 @@ import java.util.TreeMap;
 import java.util.Collections;
 import org.mozilla.gecko.util.ThreadUtils;
 import org.mozilla.gecko.util.BundleEventListener;
+import org.mozilla.gecko.util.GeckoBundle;
 import org.mozilla.geckoview.AllowOrDeny;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
@@ -45,9 +46,12 @@ import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoSessionSettings;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebRequestError;
+import org.mozilla.geckoview.WebViewEmbeddingCapabilities;
 
 /** WebViewProvider facade around a GeckoView child of the real framework WebView. */
 public final class GeckoViewBackend implements InvocationHandler {
+    private static final String JAVASCRIPT_URL_PREFIX = "javascript:";
+    private static final String SCROLL_METRICS_EVENT = "GeckoView:WebViewScrollMetrics";
     private final WebView host;
     private final WebView.PrivateAccess privateAccess;
     private final WebViewDelegate webViewDelegate;
@@ -68,10 +72,17 @@ public final class GeckoViewBackend implements InvocationHandler {
     private int progress;
     private int scrollX;
     private int scrollY;
+    private double documentWidthCss;
+    private double documentHeightCss;
+    private double documentScale = 1;
+    private double compositorScale;
+    private final BundleEventListener scrollMetricsListener = (event, data, callback) -> updateScrollMetrics(data);
     private boolean canGoBack;
     private boolean canGoForward;
     private int historyIndex = -1;
     private int historySize;
+    private HistorySnapshot historySnapshot = HistorySnapshot.empty();
+    private int historyClearGeneration;
     private boolean paused;
     private boolean destroyed;
     // A newly opened Gecko session reports its implicit initial document.
@@ -80,11 +91,21 @@ public final class GeckoViewBackend implements InvocationHandler {
     private boolean suppressBootstrapDocument;
     // Session history events arrive on the WebView creator Looper.
     private final BundleEventListener historyStateListener = (event, data, callback) -> {
-        if (destroyed) return;
+        if (destroyed || data.getInt("clearGeneration") != historyClearGeneration) return;
         int index = data.getInt("index");
         int count = data.getInt("count");
         historySize = Math.max(0, count);
         historyIndex = index >= 0 && index < historySize ? index : -1;
+        GeckoBundle[] entries = data.getBundleArray("entries");
+        if (entries != null && entries.length == historySize) {
+            HistorySnapshot.Item[] items = new HistorySnapshot.Item[entries.length];
+            for (int i = 0; i < entries.length; i++) {
+                GeckoBundle entry = entries[i];
+                items[i] = new HistorySnapshot.Item(entry.getString("url"),
+                    entry.getString("originalUrl"), entry.getString("title"));
+            }
+            historySnapshot = new HistorySnapshot(historyIndex, items);
+        }
         canGoBack = historyIndex > 0;
         canGoForward = historyIndex >= 0 && historyIndex + 1 < historySize;
     };
@@ -152,14 +173,24 @@ public final class GeckoViewBackend implements InvocationHandler {
                 Map<String, String> headers = new java.util.LinkedHashMap<>((Map<String, String>) args[1]);
                 GeckoSession.Loader loader = new GeckoSession.Loader().uri(uri)
                     .headerFilter(GeckoSession.HEADER_FILTER_UNRESTRICTED_UNSAFE).additionalHeaders(headers);
-                originalUrl = uri;
-                currentUrl = uri;
-                title = null;
-                progress = 0;
-                navigate(uri, () -> session.load(loader));
+                if (WebViewEmbeddingCapabilities.hasNativeRedirectHeaders()) {
+                    loader.webViewRedirectHeaders(true);
+                }
+                load(uri, () -> session.load(loader));
                 return null;
             }
             load((String) args[0]);
+            return null;
+        }
+        if ("postUrl".equals(name)) {
+            String uri = (String) args[0];
+            byte[] body = (byte[]) args[1];
+            if (uri == null || body == null) throw new IllegalArgumentException("URL and POST data are required");
+            if (body.length == 0 && !WebViewEmbeddingCapabilities.hasNativeEmptyPost()) {
+                throw unsupported("postUrl with an empty body");
+            }
+            GeckoSession.Loader loader = new GeckoSession.Loader().uri(uri).webViewPostData(body);
+            load(uri, () -> session.load(loader));
             return null;
         }
         if ("canGoBack".equals(name)) return validHistoryOffset(-1);
@@ -187,7 +218,8 @@ public final class GeckoViewBackend implements InvocationHandler {
             if (resourceInterceptor != null) resourceInterceptor.cancelPending();
             session.stop(); return null;
         }
-        if ("clearHistory".equals(name)) { requireSession(); session.purgeHistory(); return null; }
+        if ("copyBackForwardList".equals(name)) return historySnapshot.copy();
+        if ("clearHistory".equals(name)) { clearHistory(); return null; }
         if ("getUrl".equals(name)) return currentUrl;
         if ("getOriginalUrl".equals(name)) return originalUrl;
         if ("getTitle".equals(name)) return title;
@@ -258,6 +290,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         installDelegates();
         session.getWebViewEventDispatcher().registerUiThreadListener(
             historyStateListener, "GeckoView:WebViewHistory:State");
+        session.getWebViewEventDispatcher().registerUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
         session.open(runtime);
         session.getWebViewEventDispatcher().dispatch("GeckoView:WebViewHistory:Enable", null);
         javaInterfaces = new JavaScriptInterfaceRegistry(host.getContext(), session, callbackHandler);
@@ -292,6 +325,17 @@ public final class GeckoViewBackend implements InvocationHandler {
         return historyIndex >= 0 && historyIndex < historySize && target >= 0 && target < historySize;
     }
 
+    private void clearHistory() {
+        requireSession();
+        // Framework callers can read the cleared list before Gecko delivers its snapshot.
+        historySnapshot = historySnapshot.currentOnly();
+        historyIndex = historySnapshot.getCurrentIndex();
+        historySize = historySnapshot.getSize();
+        GeckoBundle clear = new GeckoBundle();
+        clear.putInt("clearGeneration", ++historyClearGeneration);
+        session.getWebViewEventDispatcher().dispatch("GeckoView:WebViewHistory:Clear", clear);
+    }
+
     private void installDelegates() {
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public void onLocationChange(
@@ -306,6 +350,7 @@ public final class GeckoViewBackend implements InvocationHandler {
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(
                     GeckoSession ignored, GeckoSession.NavigationDelegate.LoadRequest request) {
                 lastLoadRequest = request;
+                if (request.isDirectNavigation) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
                 WebViewClient client = webViewClient;
                 boolean override = client != null && client.shouldOverrideUrlLoading(host, request.uri);
                 return GeckoResult.fromValue(override ? AllowOrDeny.DENY : AllowOrDeny.ALLOW);
@@ -346,6 +391,9 @@ public final class GeckoViewBackend implements InvocationHandler {
                 suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
                 firstPageStart = false;
                 if (suppressBootstrapDocument) return;
+                documentWidthCss = documentHeightCss = 0;
+                documentScale = 1;
+                compositorScale = 0;
                 currentUrl = uri;
                 originalUrl = uri;
                 progress = 0;
@@ -390,13 +438,38 @@ public final class GeckoViewBackend implements InvocationHandler {
         });
         session.setScrollDelegate(new GeckoSession.ScrollDelegate() {
             @Override public void onScrollChanged(GeckoSession ignored, int x, int y) {
-                scrollX = x;
-                scrollY = y;
-                privateAccess.setScrollXRaw(x);
-                privateAccess.setScrollYRaw(y);
-                host.invalidate();
+                if (compositorScale == 0) setEngineScrollOffset(x, y, documentScale);
             }
         });
+        session.setCompositorScrollDelegate(new GeckoSession.CompositorScrollDelegate() {
+            @Override public void onScrollChanged(GeckoSession ignored, GeckoSession.ScrollPositionUpdate update) {
+                if (destroyed || !Float.isFinite(update.zoom) || update.zoom <= 0) return;
+                compositorScale = update.zoom;
+                setEngineScrollOffset(update.scrollX, update.scrollY, compositorScale);
+            }
+        });
+    }
+
+    private void setEngineScrollOffset(double x, double y, double scale) {
+        scrollX = Math.round((float) (x * scale));
+        scrollY = Math.round((float) (y * scale));
+        privateAccess.setScrollXRaw(scrollX);
+        privateAccess.setScrollYRaw(scrollY);
+        host.invalidate();
+    }
+
+    private void updateScrollMetrics(GeckoBundle data) {
+        if (destroyed) return;
+        double width = data.getDouble("width");
+        double height = data.getDouble("height");
+        double scale = data.getDouble("scale");
+        if (Double.isFinite(width) && width > 0 && Double.isFinite(height) && height > 0
+                && Double.isFinite(scale) && scale > 0) {
+            documentWidthCss = width;
+            documentHeightCss = height;
+            documentScale = scale;
+            host.invalidate();
+        }
     }
 
     private static int webViewErrorCode(int code) {
@@ -415,13 +488,23 @@ public final class GeckoViewBackend implements InvocationHandler {
     }
 
     private void load(String uri) {
+        load(uri, () -> session.loadUri(uri));
+    }
+
+    private void load(String uri, Runnable operation) {
         requireSession();
         if (uri == null) throw new IllegalArgumentException("url must not be null");
+        if (uri.regionMatches(true, 0, JAVASCRIPT_URL_PREFIX, 0, JAVASCRIPT_URL_PREFIX.length())) {
+            // A JavaScript URL acts on the committed document. Gecko reports any
+            // resulting navigation through the ordinary document callbacks.
+            if (settings.getJavaScriptEnabled()) navigate(uri, operation);
+            return;
+        }
         originalUrl = uri;
         currentUrl = uri;
         title = null;
         progress = 0;
-        navigate(uri, () -> session.loadUri(uri));
+        navigate(uri, operation);
     }
 
     private void navigate(String uri, Runnable operation) {
@@ -526,6 +609,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         if (destroyed) return;
         historyIndex = -1;
         historySize = 0;
+        historySnapshot = HistorySnapshot.empty();
         destroyed = true;
         navigationGeneration++;
         if (resourceInterceptor != null) resourceInterceptor.close();
@@ -535,6 +619,8 @@ public final class GeckoViewBackend implements InvocationHandler {
         if (session != null) {
             session.getWebViewEventDispatcher().unregisterUiThreadListener(
                 historyStateListener, "GeckoView:WebViewHistory:State");
+            session.getWebViewEventDispatcher().unregisterUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
+            session.setCompositorScrollDelegate(null);
             session.close();
         }
         if (geckoView != null && geckoView.getParent() == host) host.removeView(geckoView);
@@ -696,10 +782,9 @@ public final class GeckoViewBackend implements InvocationHandler {
                 if ("computeVerticalScrollOffset".equals(name)) return scrollY;
                 if ("computeHorizontalScrollExtent".equals(name)) return viewportWidth();
                 if ("computeVerticalScrollExtent".equals(name)) return viewportHeight();
-                // GeckoView exposes scroll offsets but not document extents through this API.
-                // Report a viewport-sized lower bound until a content-size bridge exists.
-                if ("computeHorizontalScrollRange".equals(name)) return Math.max(viewportWidth(), scrollX + viewportWidth());
-                if ("computeVerticalScrollRange".equals(name)) return Math.max(viewportHeight(), scrollY + viewportHeight());
+                double scale = compositorScale > 0 ? compositorScale : documentScale;
+                if ("computeHorizontalScrollRange".equals(name)) return Math.max(viewportWidth(), Math.round((float) (documentWidthCss * scale)));
+                if ("computeVerticalScrollRange".equals(name)) return Math.max(viewportHeight(), Math.round((float) (documentHeightCss * scale)));
                 if ("computeScroll".equals(name)) { if (geckoView != null) geckoView.computeScroll(); return null; }
                 throw unsupported("ScrollDelegate." + name);
             });

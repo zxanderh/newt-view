@@ -1,0 +1,135 @@
+package dev.geckowebview.frameworkhost;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONTokener;
+
+/** Stock-first observations for WebView.loadDataWithBaseURL. */
+public final class ProviderLocalContentInstrumentation extends Instrumentation {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final JSONArray callbacks = new JSONArray();
+    private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
+    private String provider, base, token, phase;
+    private long deadline;
+    private HostActivity activity;
+    private WebView view;
+
+    @Override public void onCreate(Bundle args) {
+        super.onCreate(args);
+        provider = args.getString("expectedProvider");
+        base = args.getString("baseUrl");
+        start();
+    }
+
+    private long remaining(long cap) { return Math.max(0, Math.min(cap, deadline - SystemClock.elapsedRealtime())); }
+    private static void require(boolean ok, String message) { if (!ok) throw new AssertionError(message); }
+
+    private void ui(Runnable work) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        main.post(() -> { try { work.run(); } catch (Throwable error) { failure.set(error); } finally { done.countDown(); } });
+        require(done.await(remaining(8000), TimeUnit.MILLISECONDS), "UI timeout: " + phase);
+        if (failure.get() != null) throw new RuntimeException(failure.get());
+        if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
+    }
+
+    private JSONObject load(String label, String baseUrl, String historyUrl, String html) throws Exception {
+        phase = label;
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicReference<String> callbackUrl = new AtomicReference<>();
+        ui(() -> {
+            view.setWebViewClient(new WebViewClient() {
+                @Override public void onPageStarted(WebView actual, String url, android.graphics.Bitmap icon) {
+                    record("pageStarted", actual, url);
+                }
+                @Override public void onPageFinished(WebView actual, String url) {
+                    record("pageFinished", actual, url);
+                    callbackUrl.set(url);
+                    finished.countDown();
+                }
+            });
+            view.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", historyUrl);
+        });
+        require(finished.await(remaining(12000), TimeUnit.MILLISECONDS), "loadDataWithBaseURL callback timed out: " + label);
+        if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
+        Thread.sleep(700);
+        CountDownLatch evaluated = new CountDownLatch(1);
+        AtomicReference<String> raw = new AtomicReference<>();
+        AtomicReference<String> current = new AtomicReference<>(), original = new AtomicReference<>();
+        ui(() -> {
+            current.set(view.getUrl());
+            original.set(view.getOriginalUrl());
+            view.evaluateJavascript("({href:location.href,origin:location.origin,baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',imageComplete:!!document.getElementById('relative')?.complete,imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
+                if (Looper.myLooper() != Looper.getMainLooper()) callbackFailure.compareAndSet(null, new AssertionError("Evaluation callback off UI"));
+                raw.set(value); evaluated.countDown();
+            });
+        });
+        require(evaluated.await(remaining(8000), TimeUnit.MILLISECONDS), "evaluation timed out: " + label);
+        if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
+        Object value = new JSONTokener(raw.get()).nextValue();
+        return new JSONObject().put("callbackUrl", callbackUrl.get() == null ? JSONObject.NULL : callbackUrl.get())
+            .put("url", current.get() == null ? JSONObject.NULL : current.get())
+            .put("originalUrl", original.get() == null ? JSONObject.NULL : original.get())
+            .put("document", value);
+    }
+
+    private void record(String kind, WebView actual, String url) {
+        try {
+            boolean owner = actual == view, onUi = Looper.myLooper() == Looper.getMainLooper();
+            synchronized (callbacks) { callbacks.put(new JSONObject().put("phase", phase).put("kind", kind)
+                .put("url", url == null ? JSONObject.NULL : url).put("owner", owner).put("onUi", onUi)); }
+            if (!owner || !onUi) callbackFailure.compareAndSet(null, new AssertionError("Wrong callback owner or Looper"));
+        } catch (Throwable error) { callbackFailure.compareAndSet(null, error); }
+    }
+
+    @Override public void onStart() {
+        deadline = SystemClock.elapsedRealtime() + 55000;
+        Bundle output = new Bundle();
+        JSONObject result = new JSONObject();
+        boolean passed = false;
+        try {
+            require(provider != null && WebView.getCurrentWebViewPackage() != null
+                && provider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
+            require(base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid fixture base");
+            token = UUID.randomUUID().toString();
+            activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            view = activity.webView;
+            ui(() -> view.getSettings().setJavaScriptEnabled(true));
+
+            String hostBase = base + "/local-content/" + token + "/base/";
+            String history = base + "/local-content/" + token + "/history-entry";
+            String html = "<!doctype html><meta charset='utf-8'><title>base probe</title>"
+                + "<p id='unicode'>café 世界</p><img id='relative' src='relative.png'>";
+            JSONObject withBase = load("withBase", hostBase, history, html);
+            result.put("withBase", withBase);
+
+            String nullHtml = "<!doctype html><meta charset='utf-8'><p id='unicode'>null base 世界</p>";
+            result.put("nullBase", load("nullBase", null, null, nullHtml));
+            result.put("token", token).put("baseUrl", base);
+            synchronized (callbacks) { result.put("callbacks", callbacks); }
+            result.put("limitations", "Stock observations only. Covers loadDataWithBaseURL base/history URL behavior and one relative PNG; no local files, assets, content URIs, CSP, CORS, or security policy claims.");
+            passed = true;
+            result.put("status", "passed");
+        } catch (Throwable error) {
+            try { result.put("status", "failed").put("detail", android.util.Log.getStackTraceString(error)); }
+            catch (Exception ignored) { }
+        } finally {
+            if (activity != null) try { ui(activity::finish); } catch (Throwable ignored) { }
+            output.putString("result", result.toString());
+            finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, output);
+        }
+    }
+}

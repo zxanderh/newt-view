@@ -44,6 +44,32 @@ class ImageLifecycleTests(unittest.TestCase):
                 if fault == "marker": entries = [e for e in entries if e.get("case") != "reenabled"]
                 self.assertTrue(scenario.validate_image_lifecycle(result, self.base, entries)[0])
 
+    def test_css_counts_compare_by_phase_not_interleaving(self):
+        result, entries = self.sample()
+        result["cssProbe"] = True
+        result["documentUrl"] += "&css=1"
+        result["callbacks"][0]["url"] += "&css=1"
+        entries.insert(1, {"path": "/image-lifecycle-image", "case": "css-initial"})
+        entries.insert(2, {"path": "/image-lifecycle-phase", "case": "css-created"})
+        index = next(i for i, row in enumerate(entries) if row.get("case") == "disabled-complete")
+        entries.insert(index + 1, {"path": "/image-lifecycle-phase", "case": "css-before-enable"})
+        entries.extend([{"path": "/image-lifecycle-image", "case": "css-dynamic"},
+                        {"path": "/image-lifecycle-image", "case": "css-frame"},
+                        {"path": "/image-lifecycle-phase", "case": "css-settled"}])
+        stock = copy.deepcopy(result); stock["fixtureEvents"] = copy.deepcopy(entries)
+        candidate = copy.deepcopy(entries)
+        a, b = len(candidate) - 3, len(candidate) - 2
+        candidate[a], candidate[b] = candidate[b], candidate[a]
+        errors, differences, _, counts = scenario.validate_css_images(result, self.base, candidate, stock)
+        self.assertEqual((errors, differences), ([], []))
+        self.assertEqual(counts["disabled"], {"css-initial": 1})
+        moved = candidate.pop(-2)
+        candidate.insert(1, moved)
+        self.assertTrue(scenario.validate_css_images(result, self.base, candidate, stock)[1])
+        candidate = copy.deepcopy(entries)
+        candidate = [entry for entry in candidate if entry.get("case") != "css-before-enable"]
+        self.assertTrue(scenario.validate_css_images(result, self.base, candidate, stock)[0])
+
     def test_runner_records_failure(self):
         stock, old = self.sample(); stock["fixtureEvents"] = old
         candidate, entries = self.sample(); entries.insert(1, {"path": "/image-lifecycle-image", "case": "preload"})

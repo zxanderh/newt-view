@@ -13,8 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -30,6 +30,7 @@ import org.mozilla.geckoview.GeckoSession;
 final class WebResourceInterceptor implements AutoCloseable {
     private static final String PREFIX = "GeckoView:WebResourceInterception:";
     private static final String REQUEST = PREFIX + "Request", READ = PREFIX + "Read", CLOSE = PREFIX + "Close", CANCEL = PREFIX + "Cancel";
+    private static final int MAX_STREAMS = 64;
     private final WebView host;
     private final Supplier<WebViewClient> clientSupplier;
     private final EventDispatcher dispatcher;
@@ -37,10 +38,13 @@ final class WebResourceInterceptor implements AutoCloseable {
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(2, 4, 30, TimeUnit.SECONDS,
         new ArrayBlockingQueue<>(64), r -> new Thread(r, "GeckoInterception"));
     // Permits remain held until close finishes, bounding pending cleanup even for stuck streams.
-    private final java.util.concurrent.Semaphore slots = new java.util.concurrent.Semaphore(64);
-    private final ExecutorService closer = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "GeckoInterceptionClose"); t.setDaemon(true); return t;
-    });
+    private final Semaphore slots = new Semaphore(MAX_STREAMS);
+    private final ThreadPoolExecutor closer = new ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(MAX_STREAMS), r -> {
+            Thread thread = new Thread(r, "GeckoInterceptionClose");
+            thread.setDaemon(true);
+            return thread;
+        });
     private final ConcurrentHashMap<Integer, AtomicBoolean> decisions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, SyntheticResponseStream> streams = new ConcurrentHashMap<>();
     private final AtomicInteger nextStream = new AtomicInteger();
@@ -51,6 +55,7 @@ final class WebResourceInterceptor implements AutoCloseable {
         this.host = host;
         this.clientSupplier = clientSupplier;
         this.dispatcher = session.getWebViewEventDispatcher();
+        closer.allowCoreThreadTimeOut(true);
     }
     void enable() {
         dispatcher.registerUiThreadListener(listener, REQUEST, READ, CLOSE, CANCEL);
@@ -74,13 +79,20 @@ final class WebResourceInterceptor implements AutoCloseable {
                 int id = message.getInt("id");
                 SyntheticResponseStream stream = streams.get(id);
                 if (stream == null) { postError(callback, new IllegalStateException("Stream closed")); return; }
-                workers.execute(() -> {
-                    try {
-                        GeckoBundle result = stream.read(message.getInt("maxBytes"));
-                        if (result.getBoolean("eof")) closeStream(streams.remove(id));
-                        postSuccess(callback, result);
-                    } catch (Throwable error) { closeStream(streams.remove(id)); postError(callback, error); }
-                });
+                try {
+                    workers.execute(() -> {
+                        try {
+                            GeckoBundle result = stream.read(message.getInt("maxBytes"));
+                            if (result.getBoolean("eof")) closeStream(streams.remove(id));
+                            postSuccess(callback, result);
+                        } catch (Throwable error) { closeStream(streams.remove(id)); postError(callback, error); }
+                    });
+                } catch (RejectedExecutionException error) {
+                    // A rejected read cannot reach the worker's error cleanup. Release
+                    // its stream and slot even if Gecko never sends a later Close.
+                    if (streams.remove(id, stream)) closeStream(stream);
+                    postError(callback, error);
+                }
                 return;
             }
             WebViewClient client = clientSupplier.get();
@@ -170,6 +182,6 @@ final class WebResourceInterceptor implements AutoCloseable {
         dispatcher.unregisterUiThreadListener(listener, REQUEST, READ, CLOSE, CANCEL);
         for (Integer id : streams.keySet()) closeStream(streams.remove(id));
         workers.shutdown();
-        // The daemon closer remains available for app callbacks returning after destruction.
+        // Idle threads time out. A late app callback can still schedule its stream close.
     }
 }

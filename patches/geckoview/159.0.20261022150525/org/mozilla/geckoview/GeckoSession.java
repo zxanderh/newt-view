@@ -2185,6 +2185,8 @@ public class GeckoSession {
     private GeckoSession mReferrerSession;
     private String mReferrerUri;
     private GeckoBundle mHeaders;
+    private boolean mWebViewRedirectHeaders;
+    private String mWebViewPostData;
     private @LoadFlags int mLoadFlags = LOAD_FLAGS_NONE;
     private boolean mIsDataUri;
     private @HeaderFilter int mHeaderFilter = HEADER_FILTER_CORS_SAFELISTED;
@@ -2209,7 +2211,8 @@ public class GeckoSession {
       // Move to Objects.hashCode once our MIN_SDK >= 19
       return Arrays.hashCode(
           new Object[] {
-            mUri, mReferrerSession, mReferrerUri, mHeaders, mLoadFlags, mIsDataUri, mHeaderFilter
+            mUri, mReferrerSession, mReferrerUri, mHeaders, mLoadFlags, mIsDataUri, mHeaderFilter,
+            mWebViewRedirectHeaders, mWebViewPostData
           });
     }
 
@@ -2231,6 +2234,8 @@ public class GeckoSession {
           && equals(mLoadFlags, other.mLoadFlags)
           && equals(mIsDataUri, other.mIsDataUri)
           && equals(mHeaderFilter, other.mHeaderFilter)
+          && mWebViewRedirectHeaders == other.mWebViewRedirectHeaders
+          && equals(mWebViewPostData, other.mWebViewPostData)
           && equals(mTextDirectiveUserActivation, other.mTextDirectiveUserActivation);
     }
 
@@ -2350,6 +2355,20 @@ public class GeckoSession {
         bundle.putString(entry.getKey(), entry.getValue());
       }
       mHeaders = bundle;
+      return this;
+    }
+
+    /** Internal WebView-only opt-in; requires the matching native capability. */
+    @NonNull
+    public Loader webViewRedirectHeaders(final boolean enabled) {
+      mWebViewRedirectHeaders = enabled;
+      return this;
+    }
+
+    /** Snapshots the Android WebView form body as uninterpreted bytes. */
+    @NonNull
+    public Loader webViewPostData(final @NonNull byte[] body) {
+      mWebViewPostData = Base64.encodeToString(body, Base64.NO_WRAP);
       return this;
     }
 
@@ -2488,6 +2507,7 @@ public class GeckoSession {
               msg.putString("uri", request.mUri);
               msg.putInt("flags", loadFlags);
               msg.putInt("headerFilter", request.mHeaderFilter);
+              msg.putBoolean("webViewRedirectHeaders", request.mWebViewRedirectHeaders);
               msg.putBoolean("textDirectiveUserActivation", request.mTextDirectiveUserActivation);
 
               if (request.mReferrerUri != null) {
@@ -2500,6 +2520,9 @@ public class GeckoSession {
 
               if (request.mHeaders != null) {
                 msg.putBundle("headers", request.mHeaders);
+              }
+              if (request.mWebViewPostData != null) {
+                msg.putString("webViewPostData", request.mWebViewPostData);
               }
 
               if (request.mOriginalInput != null) {

@@ -2,6 +2,8 @@
 import { GeckoViewModule } from "resource://gre/modules/GeckoViewModule.sys.mjs";
 
 const STATE = "GeckoView:WebViewHistory:State";
+const ENABLE = "GeckoView:WebViewHistory:Enable";
+const CLEAR = "GeckoView:WebViewHistory:Clear";
 
 class HistoryListener {
   constructor(owner) {
@@ -28,11 +30,23 @@ export class GeckoViewWebViewHistory extends GeckoViewModule {
   onInit() {
     this.closed = false;
     this.historyEnabled = false;
-    this.registerListener(["GeckoView:WebViewHistory:Enable"]);
+    this.clearGeneration = 0;
+    this.registerListener([ENABLE, CLEAR]);
   }
 
   onEvent(event, data, callback) {
-    if (event !== "GeckoView:WebViewHistory:Enable" || this.closed) return;
+    if (this.closed) return;
+    if (event === CLEAR) {
+      try {
+        this.browser.purgeSessionHistory();
+      } finally {
+        // Any snapshots already queued before this purge retain the old generation.
+        this.clearGeneration = data.clearGeneration;
+        this.publish();
+      }
+      return;
+    }
+    if (event !== ENABLE) return;
     if (this.historyEnabled) { callback?.onSuccess(); return; }
     this.historyEnabled = true;
     this.listener = new HistoryListener(this);
@@ -68,9 +82,21 @@ export class GeckoViewWebViewHistory extends GeckoViewModule {
       this.attach(context);
       return;
     }
+    const entries = [];
+    for (let i = 0; i < history.count; i++) {
+      const entry = history.getEntryAtIndex(i);
+      const url = entry.URI?.spec ?? null;
+      entries.push({
+        url,
+        originalUrl: entry.originalURI?.spec ?? url,
+        title: entry.title,
+      });
+    }
     this.eventDispatcher.sendRequest(STATE, {
       index: history.index,
       count: history.count,
+      clearGeneration: this.clearGeneration,
+      entries,
     });
   }
 

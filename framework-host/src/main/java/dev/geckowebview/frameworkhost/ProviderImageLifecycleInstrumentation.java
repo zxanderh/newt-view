@@ -25,9 +25,10 @@ public final class ProviderImageLifecycleInstrumentation extends Instrumentation
     private final AtomicReference<Throwable> callbackError = new AtomicReference<>();
     private String base, provider, token, phase = "startup";
     private long deadline;
+    private boolean cssProbe;
     private HostActivity activity;
     private WebView view;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); start(); }
+    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); cssProbe = "true".equals(args.getString("cssProbe")); start(); }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private static void require(boolean value, String message) { if (!value) throw new AssertionError(message); }
     private void ui(Runnable action) throws Exception {
@@ -72,7 +73,7 @@ public final class ProviderImageLifecycleInstrumentation extends Instrumentation
             require(base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}/?"), "Invalid fixture origin");
             if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
             token = UUID.randomUUID().toString();
-            String expected = base + "/image-lifecycle?token=" + token;
+            String expected = base + "/image-lifecycle?token=" + token + (cssProbe ? "&css=1" : "");
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = activity.webView;
             CountDownLatch loaded = new CountDownLatch(1);
@@ -101,20 +102,29 @@ public final class ProviderImageLifecycleInstrumentation extends Instrumentation
             while (!Boolean.TRUE.equals(eval("imageGate.ready")) && SystemClock.elapsedRealtime() < until) Thread.sleep(100);
             require(Boolean.TRUE.equals(eval("imageGate.ready")), "Frame did not become ready");
             eval("imageGate.exerciseExtras(" + JSONObject.quote(base) + "," + JSONObject.quote(token) + ");true");
+            if (cssProbe) {
+                eval("imageGate.exerciseCss(" + JSONObject.quote(base) + "," + JSONObject.quote(token) + ");true");
+                long cssUntil = SystemClock.elapsedRealtime() + remaining(5000);
+                while (!Boolean.TRUE.equals(eval("!!imageGate.cssFrameReady")) && SystemClock.elapsedRealtime() < cssUntil) Thread.sleep(100);
+                require(Boolean.TRUE.equals(eval("!!imageGate.cssFrameReady")), "CSS frame did not become ready");
+                marker("css-created");
+            }
             Thread.sleep(500);
             phase = "disabled"; observations.put("disabled", snapshot()); event("disabled");
             marker("disabled-complete");
+            if (cssProbe) marker("css-before-enable");
             phase = "reenabling"; ui(() -> view.getSettings().setLoadsImagesAutomatically(true)); event("enabled");
             marker("reenabled");
             Thread.sleep(1200);
             phase = "reenabled"; observations.put("reenabled", snapshot()); event("reenabled");
+            if (cssProbe) marker("css-settled");
             AtomicReference<String> actual = new AtomicReference<>(); ui(() -> actual.set(view.getUrl()));
             require(expected.equals(actual.get()), "Wrong lifecycle document URL");
             result.put("documentUrl", actual.get());
             passed = true; result.put("status", "passed");
         } catch (Throwable error) { try { result.put("status", "failed").put("detail", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { } }
         finally {
-            try { result.put("token", token).put("baseUrl", base).put("observations", observations).put("events", events);
+            try { result.put("token", token).put("baseUrl", base).put("cssProbe", cssProbe).put("observations", observations).put("events", events);
                 synchronized (callbacks) { result.put("callbacks", callbacks); }
                 result.put("limitations", "Observation only; no candidate parity claim or unobserved image types covered."); } catch (Exception ignored) { }
             if (activity != null) try { ui(activity::finish); } catch (Throwable ignored) { }

@@ -1,0 +1,88 @@
+--- a/netwerk/protocol/http/HttpBaseChannel.h
++++ b/netwerk/protocol/http/HttpBaseChannel.h
+@@ -118,6 +118,7 @@
+ 
+   // C++ only. The caller must supply the trusted parent document load state.
+   nsresult SetWebViewNavigationHeaders(const nsACString& aHeaders);
++  static bool HasExplicitWebViewReferrer(nsIHttpChannel* aChannel);
+ 
+   HttpBaseChannel();
+ 
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -2094,7 +2094,7 @@
+   }
+ 
+   // Gecko owns connection framing, cookies, UA and Accept negotiation for
+-  // these loads. The wrapper handles Referer with an origin-only ReferrerInfo.
++  // these loads. Referer is carried separately in Gecko's ReferrerInfo.
+   static constexpr const char* kReserved[] = {
+       "Accept", "Accept-Encoding", "Connection", "Content-Length", "Cookie",
+       "Cookie2", "Expect", "Host", "Keep-Alive", "Origin", "Referer", "TE",
+@@ -2113,6 +2113,15 @@
+   RefPtr<HttpBaseChannel> httpChannel = do_QueryObject(aChannel);
+   return httpChannel ? httpChannel->SetWebViewNavigationHeaders(aHeaders)
+                      : NS_OK;
++}
++
++bool HttpBaseChannel::HasExplicitWebViewReferrer(nsIHttpChannel* aChannel) {
++  if (!XRE_IsParentProcess()) {
++    return false;
++  }
++  RefPtr<HttpBaseChannel> httpChannel = do_QueryObject(aChannel);
++  return httpChannel &&
++         httpChannel->mWebViewNavigationHeaders.Contains("Referer"_ns);
+ }
+ 
+ nsresult HttpBaseChannel::SetWebViewNavigationHeaders(const nsACString& aHeaders) {
+@@ -2129,6 +2138,12 @@
+     nsAutoCString name(Substring(line, 0, colon));
+     nsAutoCString value(Substring(line, colon + 1));
+     value.Trim(" \t");
++    if (name.EqualsIgnoreCase("Referer") && value.IsEmpty()) {
++      // The parent load state supplies the real URI in ReferrerInfo. Never
++      // install the marker as a raw request header.
++      mWebViewNavigationHeaders.InsertOrUpdate("Referer"_ns, nsCString());
++      continue;
++    }
+     if (!IsWebViewNavigationHeader(name, value)) {
+       continue;
+     }
+@@ -5376,6 +5391,15 @@
+ 
+   nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(newChannel);
+ 
++  // The replacement computes its referrer during configuration. Let it
++  // compare the explicit app referrer with its own URI on each hop.
++  if (XRE_IsParentProcess() && mWebViewNavigationHeaders.Contains("Referer"_ns) &&
++      (newURI->SchemeIs("http") || newURI->SchemeIs("https"))) {
++    if (RefPtr<HttpBaseChannel> next = do_QueryObject(newChannel)) {
++      next->mWebViewNavigationHeaders.InsertOrUpdate("Referer"_ns, nsCString());
++    }
++  }
++
+   ReplacementReason redirectType =
+       redirectFlags & (nsIChannelEventSink::REDIRECT_INTERNAL |
+                        nsIChannelEventSink::REDIRECT_TRANSPARENT)
+@@ -5587,6 +5611,9 @@
+       for (auto iter = mWebViewNavigationHeaders.ConstIter(); !iter.Done();
+            iter.Next()) {
+         const auto& name = iter.Key();
++        if (name.EqualsIgnoreCase("Referer")) {
++          continue;
++        }
+         const auto& value = iter.Data();
+         nsAutoCString previous;
+         if (NS_FAILED(GetRequestHeader(name, previous)) || !previous.Equals(value)) {
+--- a/dom/security/ReferrerInfo.cpp
++++ b/dom/security/ReferrerInfo.cpp
+@@ -512,7 +512,8 @@
+                                          nsIURI* aReferrer) {
+   nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+ 
+-  if (!loadInfo->TriggeringPrincipal()->GetIsContentPrincipal()) {
++  if (!loadInfo->TriggeringPrincipal()->GetIsContentPrincipal() &&
++      !HttpBaseChannel::HasExplicitWebViewReferrer(aChannel)) {
+     LOG(("no triggering URI via loadInfo, assuming load is cross-site"));
+     return true;
+   }

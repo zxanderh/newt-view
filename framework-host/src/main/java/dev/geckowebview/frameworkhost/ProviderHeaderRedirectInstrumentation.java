@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** Stock observation only: supplied request headers across same/cross-origin redirects. */
+/** Records supplied request headers across same/cross-origin redirects for paired comparison. */
 public final class ProviderHeaderRedirectInstrumentation extends Instrumentation {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONArray events = new JSONArray(), observations = new JSONArray();
@@ -49,6 +49,7 @@ public final class ProviderHeaderRedirectInstrumentation extends Instrumentation
         all.put("Referer", "http://referrer.invalid/probe-" + token);
         all.put("User-Agent", "ProbeAgent/" + token);
         if ("combined".equals(name)) return all;
+        if ("referersame".equals(name)) { Map<String, String> value = new LinkedHashMap<>(); value.put("Referer", base + "/referrer-path?probe=" + token); return value; }
         if ("accept".equals(name)) { Map<String, String> value = new LinkedHashMap<>(); value.put("Accept", "application/x-probe-" + token); return value; }
         if ("acceptlanguage".equals(name)) { Map<String, String> value = new LinkedHashMap<>(); value.put("Accept-Language", "en-XP, fr;q=0.4"); return value; }
         if ("xsecond".equals(name)) { Map<String, String> value = new LinkedHashMap<>(); value.put("X-Second-Probe", "second-" + token); return value; }
@@ -85,7 +86,8 @@ public final class ProviderHeaderRedirectInstrumentation extends Instrumentation
             });
             view.loadUrl(start, requested);
         });
-        require(finished.await(remaining(10000), TimeUnit.MILLISECONDS), "Redirect timed out at " + phase);
+        long navigationTimeout = observations.length() == 0 ? 25000 : 10000;
+        require(finished.await(remaining(navigationTimeout), TimeUnit.MILLISECONDS), "Redirect timed out at " + phase);
         if (callbackError.get() != null) throw new RuntimeException(callbackError.get());
         AtomicReference<String> actual = new AtomicReference<>(), original = new AtomicReference<>();
         ui(() -> { actual.set(view.getUrl()); original.set(view.getOriginalUrl()); });
@@ -105,15 +107,16 @@ public final class ProviderHeaderRedirectInstrumentation extends Instrumentation
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = host.webView;
             for (String route : new String[] {"same", "cross"}) {
-                for (String test : new String[] {"xprobe", "authorization", "cookie", "referer", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty"}) navigate(test, route);
+                for (String test : new String[] {"xprobe", "authorization", "cookie", "referer", "referersame", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty"}) navigate(test, route);
             }
             navigate("combined", "chain");
+            navigate("referersame", "chain");
             passed = true; result.put("status", "passed");
         } catch (Throwable error) { try { result.put("status", "failed").put("detail", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { } }
         finally {
-            try { result.put("studyVersion", 2).put("token", token).put("baseUrl", base).put("observations", observations);
+            try { result.put("studyVersion", 4).put("token", token).put("baseUrl", base).put("observations", observations);
                 synchronized (events) { result.put("events", events); }
-                result.put("limitations", "Stock observation only: two loopback origins, HTTP GET 302, specified headers; no candidate, HTTPS or general redirect parity claim."); } catch (Exception ignored) { }
+                result.put("limitations", "Two loopback origins, HTTP GET 302 and specified headers only; no HTTPS or general redirect parity claim."); } catch (Exception ignored) { }
             if (host != null) try { ui(host::finish); } catch (Throwable ignored) { }
             output.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, output);
         }

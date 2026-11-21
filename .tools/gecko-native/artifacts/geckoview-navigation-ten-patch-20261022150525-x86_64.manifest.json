@@ -1,0 +1,20 @@
+{
+  "sourceRevision": "5add844c26613d7e4d84c799d6e23cf987b1240d",
+  "sourceBuildId": "20261022150525",
+  "artifactBuildId": "20261022150525",
+  "aar": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.aar",
+  "aarSha256": "dea515dd77f0cf27f6d89c440a432873e35e3a2eea8fa270631927ee656815e3",
+  "patches": {
+    "0001-webview-cookie-flush.patch": "9ff0694b2644f730b41016107b7ec7f2a69d1ecf04a21a67d43a0d5f22913e48",
+    "0002-wrap-sys-random.patch": "f769b05373a260742fb83e3d43e408c3b1ca06ac4b4b079f8298cb7bfd326fb8",
+    "0003-webview-cookie-set-result.patch": "05793ce7244206e5ecf79a9e47cbc43c9071138f00f8bfca10acc5a7275e8e0d",
+    "0004-webview-sw-fallback.patch": "576a5ab24a67ac02a60ae7f42c6a61feaab6f625fe56ac147e4e43e277eabd92",
+    "0005-webview-domstorage-getter.patch": "af8e5b3cbb76586fa8faabe4f4646eba1e09cbc9a44ccc3ecd0d85d000270fd4",
+    "0006-webview-image-defer.patch": "849ed26310a22310587463b37ad7a0f559ac80fd02708668a2d626f2fb5bd0b1",
+    "0008-webview-dynamic-image-preload.patch": "c254f61d764767a78c917110c9eedae5b54c342893c4e5c83482b6e0ab4f9168",
+    "0009-webview-redirect-headers.patch": "a953561479ca28ebf13ef79c8b92b6de6bb1b53dffe4f6dff5aea51533776d45",
+    "0010-webview-empty-post.patch": "a7eaef71872dcfceeab1fed606a3b8a78e28f8194c8f843bbe186bfff7fa436f",
+    "0011-webview-explicit-referrer.patch": "dbdf77c7c0048c712abc25114b6ddc6872c1518a0e83b800c9a36dc4659ffd84"
+  },
+  "buildReport": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.json"
+}

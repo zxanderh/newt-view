@@ -8,6 +8,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.webkit.WebView;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
 import android.webkit.WebViewClient;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -21,16 +23,19 @@ import org.json.JSONObject;
 public final class ProviderHistoryInstrumentation extends Instrumentation {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final JSONObject checks = new JSONObject(), observations = new JSONObject();
+    private final JSONObject listChecks = new JSONObject(), listObservations = new JSONObject();
     private final JSONArray pages = new JSONArray();
     private final AtomicInteger finished = new AtomicInteger();
     private volatile CountDownLatch page;
     private volatile String expected;
     private String base, provider, token, phase = "startup";
+    private boolean historyListMode;
     private long deadline;
     private HostActivity activity;
     private WebView view;
     @Override public void onCreate(Bundle args) {
-        super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); start();
+        super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider");
+        historyListMode = "true".equals(args.getString("historyList")); start();
     }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
@@ -90,6 +95,11 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
                     if (source == view && url != null && url.equals(expected) && latch != null) latch.countDown();
                 }
             }));
+            if (historyListMode) {
+                runHistoryList();
+                passed = true;
+                return;
+            }
             phase = "initial";
             observations.put("initial", snapshot());
             for (String entry : new String[] {"A", "B", "C", "D"}) navigate(entry, () -> view.loadUrl(url(entry)));
@@ -146,10 +156,122 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
             try {
                 synchronized (pages) { result.put("pages", pages); }
                 result.put("status", passed ? "passed" : "failed").put("phase", phase).put("token", token)
-                    .put("checks", checks).put("observations", observations);
+                    .put("checks", historyListMode ? listChecks : checks).put("observations", observations)
+                    .put("historyListChecks", listChecks).put("historyListObservations", listObservations);
             } catch (Exception ignored) { }
             if (activity != null) try { ui(activity::finish); } catch (Exception ignored) { }
             bundle.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, bundle);
+        }
+    }
+
+    private JSONObject historyListSnapshot(WebBackForwardList list) throws Exception {
+        JSONArray items = new JSONArray();
+        for (int index = 0; index < list.getSize(); index++) {
+            WebHistoryItem item = list.getItemAtIndex(index);
+            items.put(item == null ? JSONObject.NULL : new JSONObject()
+                .put("url", item.getUrl()).put("originalUrl", item.getOriginalUrl()).put("title", item.getTitle()));
+        }
+        return new JSONObject().put("size", list.getSize()).put("currentIndex", list.getCurrentIndex()).put("items", items);
+    }
+
+    private JSONObject copiedHistoryList() throws Exception {
+        AtomicReference<JSONObject> snapshot = new AtomicReference<>();
+        ui(() -> {
+            try { snapshot.set(historyListSnapshot(view.copyBackForwardList())); }
+            catch (Exception error) { throw new RuntimeException(error); }
+        });
+        return snapshot.get();
+    }
+
+    private JSONObject savedHistoryListSnapshot(WebBackForwardList list) throws Exception {
+        AtomicReference<JSONObject> snapshot = new AtomicReference<>();
+        ui(() -> {
+            try { snapshot.set(historyListSnapshot(list)); }
+            catch (Exception error) { throw new RuntimeException(error); }
+        });
+        return snapshot.get();
+    }
+
+    private void runHistoryList() throws Exception {
+        phase = "list-initial";
+        JSONObject initial = copiedHistoryList();
+        listObservations.put("initial", initial);
+        require(initial.optInt("size", -1) == 0 && initial.optInt("currentIndex", -2) == -1,
+            "Initial WebBackForwardList was not empty: " + initial);
+        listChecks.put("initialEmpty", "passed");
+
+        for (String entry : new String[] {"A", "B", "C", "D"}) {
+            phase = "list-load-" + entry;
+            navigate(entry, () -> view.loadUrl(url(entry)));
+        }
+        AtomicReference<WebBackForwardList> savedReference = new AtomicReference<>();
+        ui(() -> savedReference.set(view.copyBackForwardList()));
+        WebBackForwardList saved = savedReference.get();
+        JSONObject four = savedHistoryListSnapshot(saved);
+        listObservations.put("fourEntries", four);
+        require(four.optInt("size", -1) == 4 && four.optInt("currentIndex", -1) == 3,
+            "Four-entry history size/index mismatch: " + four);
+        checkListItems(four, new String[] {"A", "B", "C", "D"});
+        listChecks.put("fourEntries", "passed");
+
+        phase = "list-traverse-back";
+        navigate("B", () -> view.goBackOrForward(-2));
+        JSONObject afterTraversal = copiedHistoryList();
+        JSONObject savedAfterTraversal = savedHistoryListSnapshot(saved);
+        listObservations.put("afterTraversal", afterTraversal).put("savedAfterTraversal", savedAfterTraversal);
+        require(afterTraversal.optInt("size", -1) == 4 && afterTraversal.optInt("currentIndex", -1) == 1,
+            "Traversal current index mismatch: " + afterTraversal);
+        require(four.toString().equals(savedAfterTraversal.toString()),
+            "Previously copied history list changed after traversal");
+        checkListItems(afterTraversal, new String[] {"A", "B", "C", "D"});
+        listChecks.put("traversalAndSnapshot", "passed");
+
+        AtomicReference<JSONObject> bounds = new AtomicReference<>();
+        ui(() -> {
+            try { bounds.set(new JSONObject().put("negativeIsNull", saved.getItemAtIndex(-1) == null)
+                .put("sizeIsNull", saved.getItemAtIndex(saved.getSize()) == null)); }
+            catch (Exception error) { throw new RuntimeException(error); }
+        });
+        listObservations.put("bounds", bounds.get());
+        require(bounds.get().optBoolean("negativeIsNull") && bounds.get().optBoolean("sizeIsNull"),
+            "History item bounds were not null: " + bounds.get());
+        listChecks.put("bounds", "passed");
+
+        phase = "list-branch-replacement";
+        navigate("D", () -> view.loadUrl(url("D")));
+        JSONObject replaced = copiedHistoryList();
+        listObservations.put("branchReplacement", replaced);
+        require(replaced.optInt("size", -1) == 3 && replaced.optInt("currentIndex", -1) == 2,
+            "Forward branch was not replaced: " + replaced);
+        checkListItems(replaced, new String[] {"A", "B", "D"});
+        listChecks.put("branchReplacement", "passed");
+
+        phase = "list-clear";
+        ui(view::clearHistory);
+        JSONObject cleared = copiedHistoryList();
+        listObservations.put("clearHistory", cleared);
+        require(cleared.optInt("size", -1) == 1 && cleared.optInt("currentIndex", -1) == 0,
+            "clearHistory did not retain only the current item: " + cleared);
+        checkListItems(cleared, new String[] {"D"});
+        phase = "list-load-after-clear";
+        navigate("E", () -> view.loadUrl(url("E")));
+        JSONObject afterClear = copiedHistoryList();
+        listObservations.put("loadAfterClear", afterClear);
+        require(afterClear.optInt("size", -1) == 2 && afterClear.optInt("currentIndex", -1) == 1,
+            "Entries removed by clearHistory reappeared: " + afterClear);
+        checkListItems(afterClear, new String[] {"D", "E"});
+        listChecks.put("clearHistory", "passed");
+    }
+
+    private void checkListItems(JSONObject snapshot, String[] entries) throws Exception {
+        JSONArray items = snapshot.getJSONArray("items");
+        require(items.length() == entries.length, "History item count mismatch: " + snapshot);
+        for (int index = 0; index < entries.length; index++) {
+            String entry = entries[index];
+            JSONObject item = items.getJSONObject(index);
+            require(url(entry).equals(item.optString("url")), "History URL mismatch at " + index + ": " + item);
+            require(url(entry).equals(item.optString("originalUrl")), "History original URL mismatch at " + index + ": " + item);
+            require(("History " + entry).equals(item.optString("title")), "History title mismatch at " + index + ": " + item);
         }
     }
 }

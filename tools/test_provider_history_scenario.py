@@ -83,4 +83,65 @@ class HistoryScenarioTests(unittest.TestCase):
             self.assertEqual(json.loads(pathlib.Path(path, "candidate-result.json").read_text())["status"], "failed")
 
 
+class HistoryListScenarioTests(unittest.TestCase):
+    base = "http://127.0.0.1:4444"
+    token = "token1"
+
+    def url(self, name):
+        return f"{self.base}/history?token={self.token}&entry={name}"
+
+    def snapshot(self, entries, index):
+        return {"size": len(entries), "currentIndex": index,
+                "items": [{"url": self.url(entry), "originalUrl": self.url(entry), "title": f"History {entry}"}
+                          for entry in entries]}
+
+    def sample(self):
+        four = self.snapshot(["A", "B", "C", "D"], 3)
+        observations = {"initial": self.snapshot([], -1), "fourEntries": four,
+                        "afterTraversal": self.snapshot(["A", "B", "C", "D"], 1),
+                        "savedAfterTraversal": copy.deepcopy(four),
+                        "bounds": {"negativeIsNull": True, "sizeIsNull": True},
+                        "branchReplacement": self.snapshot(["A", "B", "D"], 2),
+                        "clearHistory": self.snapshot(["D"], 0),
+                        "loadAfterClear": self.snapshot(["D", "E"], 1)}
+        return {"status": "passed", "passed": True, "token": self.token,
+                "historyListChecks": {key: "passed" for key in history.LIST_CHECKS},
+                "historyListObservations": observations,
+                "pages": [self.url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]}
+
+    def test_accepts_full_list_contract(self):
+        self.assertEqual(history.validate_history_list(self.sample(), self.base), ([], []))
+
+    def test_detects_mutated_snapshot_and_wrong_item_metadata(self):
+        result = self.sample()
+        result["historyListObservations"]["savedAfterTraversal"]["items"][0]["title"] = "mutated"
+        errors, _ = history.validate_history_list(result, self.base)
+        self.assertIn("copied WebBackForwardList changed after traversal", errors)
+        self.assertIn("history-list item mismatch: savedAfterTraversal[0]", errors)
+
+    def test_compares_candidate_with_stock_after_normalizing_token(self):
+        baseline = self.sample()
+        candidate = copy.deepcopy(baseline)
+        candidate["token"] = "token2"
+        for value in candidate["historyListObservations"].values():
+            for item in value.get("items", []):
+                item["url"] = item["url"].replace("token=token1", "token=token2")
+                item["originalUrl"] = item["originalUrl"].replace("token=token1", "token=token2")
+        candidate["pages"] = [url.replace("token=token1", "token=token2") for url in candidate["pages"]]
+        self.assertEqual(history.validate_history_list(candidate, self.base, baseline), ([], []))
+        candidate["historyListObservations"]["clearHistory"]["items"][0]["title"] = "different"
+        errors, differences = history.validate_history_list(candidate, self.base, baseline)
+        self.assertTrue(errors)
+        self.assertEqual(differences[0]["field"], "historyListObservations")
+
+    def test_runner_emits_contract_check(self):
+        candidate = self.sample()
+        device = mock.Mock()
+        device.run_instrumentation.return_value = candidate
+        with tempfile.TemporaryDirectory() as path:
+            result = history.run_history_list_scenario(device, {"baseUrl": self.base}, pathlib.Path(path), "candidate")
+            self.assertTrue(result["passed"])
+            self.assertTrue(result["checks"]["historyListContract"]["passed"])
+
+
 if __name__ == "__main__": unittest.main()

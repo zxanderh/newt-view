@@ -74,12 +74,16 @@ class GeneratedCapabilityRuntimeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             variants = (
-                ("wrapper", None, "false,false,false"),
+                ("wrapper", None, "false,false,false,false,false"),
                 ("native", {"patches": {prepare.DOM_STORAGE_PATCH: "0" * 64,
                                         prepare.IMAGE_DEFERRAL_PATCH: "0" * 64,
+                                        prepare.REDIRECT_HEADERS_PATCH: "0" * 64,
+                                        prepare.EMPTY_POST_PATCH: "0" * 64,
                                         "0001-webview-cookie-flush.patch": "0" * 64,
-                                        "0003-webview-cookie-set-result.patch": "0" * 64}}, "true,true,true"),
-                ("spoof", {"patches": {"x" + prepare.DOM_STORAGE_PATCH: "0" * 64}}, "false,false,false"),
+                                        "0003-webview-cookie-set-result.patch": "0" * 64}}, "true,true,true,true,true"),
+                ("spoof", {"patches": {"x" + prepare.DOM_STORAGE_PATCH: "0" * 64,
+                                       "x" + prepare.REDIRECT_HEADERS_PATCH: "0" * 64,
+                                       "x" + prepare.EMPTY_POST_PATCH: "0" * 64}}, "false,false,false,false,false"),
             )
             for name, metadata, _expected in variants:
                 folder = root / name
@@ -90,7 +94,10 @@ class GeneratedCapabilityRuntimeTests(unittest.TestCase):
             consumer = root / "Consumer.java"
             consumer.write_text("public class Consumer { public static void main(String[] args) { "
                 "System.out.print(org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeDomStorage() + \",\" + "
-                "org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeImageDeferral() + \",\" + org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeCookieManager()); } }")
+                "org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeImageDeferral() + \",\" + "
+                "org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeCookieManager() + \",\" + "
+                "org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeRedirectHeaders() + \",\" + "
+                "org.mozilla.geckoview.WebViewEmbeddingCapabilities.hasNativeEmptyPost()); } }")
             output = root / "consumer"
             subprocess.run(["javac", "-cp", str(root / "wrapper"), "-d", str(output), str(consumer)],
                            check=True, capture_output=True)

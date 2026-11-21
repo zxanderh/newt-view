@@ -1,0 +1,21 @@
+--- a/docshell/base/nsDocShellLoadState.cpp
++++ b/docshell/base/nsDocShellLoadState.cpp
+@@ -3,6 +3,7 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "nsDocShellLoadState.h"
++#include "nsIMIMEInputStream.h"
+ #include "nsIDocShell.h"
+ #include "nsDocShell.h"
+ #include "nsILoadInfo.h"
+@@ -633,7 +634,9 @@
+     rv = postData->Available(&available);
+     NS_ENSURE_SUCCESS(rv, rv);
+     if (available == 0) {
+-      return NS_ERROR_INVALID_ARG;
++      // A MIME stream carries request headers even when the form body is empty.
++      nsCOMPtr<nsIMIMEInputStream> mime = do_QueryInterface(postData);
++      NS_ENSURE_TRUE(mime, NS_ERROR_INVALID_ARG);
+     }
+   }
+ 

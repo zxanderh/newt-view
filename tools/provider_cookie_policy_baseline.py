@@ -7,7 +7,6 @@ import pathlib
 import re
 import traceback
 
-import provider_trial as trial
 import cookie_policy_tls_fixture
 import waydroid
 
@@ -85,6 +84,7 @@ def validate(result, events, policy_events=None):
 
 
 def main():
+    import provider_trial as trial
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial")
     parser.add_argument("--framework-apk", required=True, type=pathlib.Path)

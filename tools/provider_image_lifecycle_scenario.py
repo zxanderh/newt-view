@@ -121,6 +121,92 @@ def validate_image_lifecycle(result, base_url, fixture_events, baseline=None):
     return errors, differences
 
 
+CSS_CASES = {"css-initial", "css-dynamic", "css-frame"}
+CSS_MARKERS = ["css-created", "disabled-complete", "css-before-enable", "reenabled", "css-settled"]
+
+
+def css_evidence(result, fixture):
+    """Collect ordered events and validate markers without assuming CSS load policy."""
+    errors = []
+    markers = [r.get("case") for r in fixture if r.get("path") == "/image-lifecycle-phase"]
+    if result.get("cssProbe") is not True or markers != CSS_MARKERS:
+        errors.append("CSS probe phase inventory mismatch")
+    if not isinstance(result.get("documentUrl"), str) or not result["documentUrl"].endswith("&css=1"):
+        errors.append("CSS probe document identity mismatch")
+    ordered = [{"path": r.get("path"), "case": r.get("case")} for r in fixture
+               if r.get("path") == "/image-lifecycle-phase" or
+               (r.get("path") == "/image-lifecycle-image" and r.get("case") in CSS_CASES)]
+    return errors, ordered
+
+
+def css_phase_counts(ordered):
+    """Split at the marker immediately before re-enable; order within a phase is irrelevant."""
+    counts = {"disabled": Counter(), "enabled": Counter()}
+    phase = "disabled"
+    for row in ordered:
+        if row.get("path") == "/image-lifecycle-phase" and row.get("case") == "css-before-enable":
+            phase = "enabled"
+        elif row.get("path") == "/image-lifecycle-image":
+            counts[phase][row["case"]] += 1
+    return {phase: dict(sorted(value.items())) for phase, value in counts.items()}
+
+
+def css_lifecycle_inputs(result, events):
+    """Reuse the unchanged image-object/preload contract on the opt-in document."""
+    clean = json.loads(json.dumps(result))
+    for key in ("documentUrl",):
+        if isinstance(clean.get(key), str) and clean[key].endswith("&css=1"):
+            clean[key] = clean[key][:-6]
+    for callback in clean.get("callbacks", []):
+        if isinstance(callback.get("url"), str) and callback["url"].endswith("&css=1"):
+            callback["url"] = callback["url"][:-6]
+    clean_events = [row for row in events
+                    if not (row.get("path") == "/image-lifecycle-image" and row.get("case") in CSS_CASES)
+                    and not (row.get("path") == "/image-lifecycle-phase" and row.get("case") in {"css-created", "css-before-enable", "css-settled"})]
+    clean["fixtureEvents"] = clean_events
+    return clean, clean_events
+
+
+def validate_css_images(result, base_url, fixture_events, baseline=None):
+    errors, ordered = css_evidence(result, fixture_events)
+    clean, clean_events = css_lifecycle_inputs(result, fixture_events)
+    clean_baseline = None
+    if baseline is not None:
+        old_events = baseline.get("fixtureEvents", [])
+        old_errors, old_ordered = css_evidence(baseline, old_events)
+        if old_errors:
+            errors.append("invalid stock CSS baseline: " + "; ".join(old_errors))
+        clean_baseline, _ = css_lifecycle_inputs(baseline, old_events)
+    else:
+        old_ordered = []
+    lifecycle_errors, differences = validate_image_lifecycle(clean, base_url, clean_events, clean_baseline)
+    errors.extend(lifecycle_errors)
+    counts = css_phase_counts(ordered)
+    if baseline is not None and not old_errors:
+        old_counts = css_phase_counts(old_ordered)
+        if counts != old_counts:
+            differences.append({"field": "cssPhaseRequestCounts", "baseline": old_counts, "candidate": counts})
+    return errors, differences, ordered, counts
+
+
+def run_css_images_scenario(device, extras, out, label, fixture_server, baseline=None):
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, {**extras, "cssProbe": "true"}, out, label, timeout=90)
+    with fixture_server.image_lifecycle_lock:
+        events = list(fixture_server.image_lifecycle_events.get(result.get("token"), []))
+    errors, differences, ordered, counts = validate_css_images(result, extras["baseUrl"], events, baseline)
+    result["checks"] = {"cssImages": {"passed": not errors and not differences, "errors": errors}}
+    result["cssDifferences"] = differences
+    result["cssOrderedEvents"] = ordered
+    result["cssPhaseRequestCounts"] = counts
+    result["fixtureEvents"] = events
+    result["scope"] = "Initial and dynamic CSS backgrounds plus an inserted srcdoc background; counts compared around re-enable."
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences
+    if not result["passed"]: result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def run_image_lifecycle_scenario(device, extras, out, label, fixture_server, baseline=None):
     result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, extras, out, label, timeout=90)
     with fixture_server.image_lifecycle_lock:

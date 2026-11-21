@@ -47,6 +47,8 @@ NEW_OMNI_ENTRIES = frozenset({
 CAPABILITIES_CLASS = "org/mozilla/geckoview/WebViewEmbeddingCapabilities"
 DOM_STORAGE_PATCH = "0005-webview-domstorage-getter.patch"
 IMAGE_DEFERRAL_PATCH = "0006-webview-image-defer.patch"
+REDIRECT_HEADERS_PATCH = "0009-webview-redirect-headers.patch"
+EMPTY_POST_PATCH = "0010-webview-empty-post.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -58,6 +60,8 @@ def capabilities_source(native_metadata: dict | None) -> str:
         patches = {}
     dom_storage = "true" if DOM_STORAGE_PATCH in patches else "false"
     image_deferral = "true" if IMAGE_DEFERRAL_PATCH in patches else "false"
+    redirect_headers = "true" if REDIRECT_HEADERS_PATCH in patches else "false"
+    empty_post = "true" if EMPTY_POST_PATCH in patches else "false"
     cookie_manager = "true" if {"0001-webview-cookie-flush.patch", "0003-webview-cookie-set-result.patch"}.issubset(patches) else "false"
     # Callers use methods, so javac cannot inline a public constant from another AAR.
     return f'''package org.mozilla.geckoview;
@@ -67,12 +71,16 @@ public final class WebViewEmbeddingCapabilities {{
     private static final boolean nativeDomStorage = {dom_storage};
     private static final boolean nativeImageDeferral = {image_deferral};
     private static final boolean nativeCookieManager = {cookie_manager};
+    private static final boolean nativeRedirectHeaders = {redirect_headers};
+    private static final boolean nativeEmptyPost = {empty_post};
 
     private WebViewEmbeddingCapabilities() {{}}
 
     public static boolean hasNativeDomStorage() {{ return nativeDomStorage; }}
     public static boolean hasNativeImageDeferral() {{ return nativeImageDeferral; }}
     public static boolean hasNativeCookieManager() {{ return nativeCookieManager; }}
+    public static boolean hasNativeRedirectHeaders() {{ return nativeRedirectHeaders; }}
+    public static boolean hasNativeEmptyPost() {{ return nativeEmptyPost; }}
 }}
 '''
 
@@ -204,9 +212,12 @@ def main() -> None:
                           if path.is_file() and path.suffix in (".js", ".mjs"))
     expected_omni = {
         "modules/GeckoViewStartup.sys.mjs",
+        "modules/GeckoViewNavigation.sys.mjs",
         "modules/GeckoViewStorageController.sys.mjs",
         "modules/GeckoViewContent.sys.mjs",
         "actors/GeckoViewContentChild.sys.mjs",
+        "actors/ScrollDelegateChild.sys.mjs",
+        "actors/ScrollDelegateParent.sys.mjs",
         "chrome/geckoview/content/geckoview.js",
         *NEW_OMNI_ENTRIES,
     }
