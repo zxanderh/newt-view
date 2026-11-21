@@ -16,6 +16,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -723,6 +724,10 @@ public final class GeckoRuntime implements Parcelable {
   @UiThread
   public static @NonNull GeckoRuntime createForWebViewProvider(
       final @NonNull Context context, final @NonNull GeckoRuntimeSettings settings) {
+    ThreadUtils.assertOnUiThread();
+    if (context.getApplicationInfo().targetSdkVersion >= Build.VERSION_CODES.O) {
+      WebViewEmbeddingCapabilities.enableNativeNetworkPolicy();
+    }
     return create(context, settings, true);
   }
 

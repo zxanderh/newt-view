@@ -1,5 +1,8 @@
 plugins { id 'com.android.application' }
 def frameworkHostTargetSdk = providers.gradleProperty('frameworkHostTargetSdk').map { it.toInteger() }.getOrElse(33)
+def networkSecurityConfig = providers.gradleProperty('frameworkHostRestrictCleartext').map {
+    it.toBoolean() ? '@xml/host_network_policy' : '@xml/cookie_policy_network_security'
+}.getOrElse('@xml/cookie_policy_network_security')
 
 android {
     namespace 'dev.geckowebview.frameworkhost'
@@ -8,6 +11,7 @@ android {
         applicationId 'dev.geckowebview.frameworkhost'
         minSdk 33
         targetSdk frameworkHostTargetSdk
+        manifestPlaceholders = [frameworkHostNetworkSecurityConfig: networkSecurityConfig]
         versionCode 1
         versionName '0.1'
     }

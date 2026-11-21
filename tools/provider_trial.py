@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Guarded, reversible trial controller for a candidate Android WebView provider APK."""
 import argparse
+import base64
 import contextlib
 import datetime
 import fcntl
@@ -11,6 +12,7 @@ import pathlib
 import re
 import shlex
 import signal
+import ssl
 import subprocess
 import sys
 import time
@@ -36,7 +38,7 @@ from provider_scroll_metrics_scenario import run_scroll_metrics_scenario
 from provider_settings_scenario import run_settings_scenario
 from provider_cookie_core_scenario import run_cookie_core_scenario
 from provider_cookie_policy_scenario import run_cookie_policy_scenario
-from provider_https_trust_scenario import run_https_trust_scenario
+from provider_https_trust_scenario import run_cleartext_policy_scenario, run_https_trust_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
@@ -47,7 +49,7 @@ ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifec
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
-    "cookie-policy", "https-trust", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "cookie-policy", "https-trust", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics",
 )
 
@@ -1107,7 +1109,11 @@ def execute(args, *, device_factory=Device):
                     if scenario in ("cookie-policy", "https-trust"):
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         fixture_server.cookie_policy_https_port = https_server.server_port
+                        https_server.https_trust_http_port = fixture_server.server_port
                         extras["httpsBaseUrl"] = https_base
+                        if scenario == "https-trust":
+                            fixture_leaf = ssl.PEM_cert_to_DER_cert(cookie_policy_tls_fixture.CERTIFICATE.read_text())
+                            extras["tlsFixtureLeaf"] = base64.b64encode(fixture_leaf).decode("ascii")
                     activity_label = "profiles" if scenario in ("profiles", "profile-locks") else scenario
                     if scenario in ACTIVITY_SCENARIOS:
                         baseline_result = run_activity_scenario(device, out, "baseline-" + activity_label, fixture_server,
@@ -1139,7 +1145,11 @@ def execute(args, *, device_factory=Device):
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-data")
                     elif scenario == "https-trust":
                         baseline_result = run_https_trust_scenario(device,
-                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server)
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server,
+                            http_server=fixture_server)
+                    elif scenario == "cleartext-policy":
+                        baseline_result = run_cleartext_policy_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cleartext-policy", fixture_server)
                     elif scenario == "cookie-policy":
                         baseline_result = run_cookie_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-policy", fixture_server, https_server)
@@ -1231,7 +1241,11 @@ def execute(args, *, device_factory=Device):
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "https-trust":
                     navigation_result = run_https_trust_scenario(device,
-                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result)
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result,
+                        http_server=fixture_server)
+                elif scenario == "cleartext-policy":
+                    navigation_result = run_cleartext_policy_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "cookie-policy":
                     navigation_result = run_cookie_policy_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, https_server, baseline_result)

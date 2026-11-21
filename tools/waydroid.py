@@ -178,6 +178,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         server.interception_probe_requests = {}
         server.cookie_probe_lock = threading.Lock()
         server.cookie_probe_requests = {}
+        server.https_trust_lock = threading.Lock()
+        server.https_trust_requests = {}
         server.cookie_policy_lock = threading.Lock()
         server.cookie_policy_events = {}
         server.settings_probe_lock = threading.Lock()
@@ -405,7 +407,10 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             else:
                 self._send(200, json.dumps({"cookie": self.headers.get("Cookie", "")}).encode(), content_type="application/json")
             return
-        if path in ("/cookie-probe", "/cookie-echo", "/cookie-synthetic"):
+        if path in ("/cleartext-policy-redirect", "/cleartext-policy-page", "/cleartext-policy-worker", "/https-trust-redirect"):
+            self._host_network_policy_fixture(parsed)
+            return
+        if path in ("/cookie-probe", "/cookie-probe-image", "/cookie-echo", "/cookie-synthetic"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token"} or len(params["token"]) != 1
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])):
@@ -416,6 +421,9 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                 self.server.cookie_probe_requests.setdefault(token, []).append({"path": path, "cookie": self.headers.get("Cookie", "")})
             if path == "/cookie-synthetic":
                 self._send(404, b"Cookie API channels must never reach the network")
+            elif path == "/cookie-probe-image":
+                gif = b"GIF89a\x01\x00\x01\x00\x80\x00\x00\x00\x00\x00\xff\xff\xff!\xf9\x04\x00\x00\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
+                self._send(200, gif, content_type="image/gif")
             elif path == "/cookie-echo":
                 self._send(200, json.dumps({"cookie": self.headers.get("Cookie", "")}).encode(), content_type="application/json")
             else:
@@ -976,6 +984,53 @@ addEventListener('message',event => {
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'nonce-java-interface-fixture'; frame-src 'self' http://localhost:" + str(self.server.server_port))
         self.end_headers()
         self.wfile.write(body)
+
+    def _host_network_policy_fixture(self, parsed):
+        params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        tokens = params.get("token", [])
+        token = tokens[0] if len(tokens) == 1 else ""
+        is_tls_redirect = parsed.path == "/https-trust-redirect"
+        http_port = getattr(self.server, "https_trust_http_port", None) if is_tls_redirect else self.server.server_port
+        expected = {"token": [token]}
+        if is_tls_redirect:
+            expected["port"] = [str(http_port)]
+        if not re.fullmatch(r"[0-9a-f]{32}", token) or http_port is None or params != expected:
+            self._send(400, b"Invalid host network policy fixture arguments")
+            return
+        blocked_origin = f"http://localhost:{http_port}"
+        if is_tls_redirect:
+            with self.server.https_trust_lock:
+                self.server.https_trust_requests.setdefault(token, []).append({"path": parsed.path})
+            destination = blocked_origin + "/cookie-probe?token=" + token + "redirect"
+        else:
+            suffix = {"/cleartext-policy-page": "page", "/cleartext-policy-worker": "worker",
+                      "/cleartext-policy-redirect": "httpredirect-start"}[parsed.path]
+            with self.server.cookie_probe_lock:
+                self.server.cookie_probe_requests.setdefault(token + suffix, []).append({"path": parsed.path})
+            if suffix == "page":
+                self._send(200, ("<!doctype html><title>Cleartext policy page</title>"
+                    f'<img id="allowed" src="/cookie-probe-image?token={token}allowedimage">'
+                    f'<img id="denied" src="{blocked_origin}/cookie-probe-image?token={token}subresource">'
+                    '<output id="worker-result">pending</output><script>'
+                    f'const worker = new Worker("/cleartext-policy-worker?token={token}");'
+                    'worker.onmessage = event => document.getElementById("worker-result").textContent = event.data;'
+                    'worker.onerror = () => document.getElementById("worker-result").textContent = "worker-error";'
+                    '</script>').encode())
+                return
+            if suffix == "worker":
+                urls = json.dumps([f"/cookie-probe?token={token}workerallowed",
+                                   f"{blocked_origin}/cookie-probe?token={token}workerdenied"])
+                self._send(200, (f"Promise.all({urls}.map(url => fetch(url, {{mode: 'no-cors'}})"
+                    ".then(() => 'loaded', () => 'blocked')))"
+                    ".then(results => postMessage(results.join(',')));".encode()),
+                    content_type="text/javascript; charset=utf-8")
+                return
+            destination = blocked_origin + "/cookie-probe?token=" + token + "httpredirect"
+        self.send_response(302)
+        self.send_header("Location", destination)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def _send(self, status, payload, *, content_type="text/html; charset=utf-8"):
         self.send_response(status)

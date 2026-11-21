@@ -1,0 +1,93 @@
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
+@@ -42,6 +42,7 @@
+ import android.os.PowerManager;
+ import android.os.Vibrator;
+ import android.provider.Settings;
++import android.security.NetworkSecurityPolicy;
+ import android.util.DisplayMetrics;
+ import android.util.Log;
+ import android.view.ContextThemeWrapper;
+@@ -81,6 +82,29 @@
+   // Name for app-scoped prefs
+   public static final String APP_PREFS_NAME = "GeckoApp";
+
++  private static volatile boolean sUseWebViewNetworkPolicy;
++
++  /** Use the consuming Android application's network policy for the provider runtime. */
++  public static void enableWebViewNetworkPolicy() {
++    sUseWebViewNetworkPolicy = true;
++  }
++
++  @WrapForJNI(calledFrom = "gecko")
++  private static boolean isWebViewCleartextPermitted(final String host) {
++    if (!sUseWebViewNetworkPolicy) {
++      return true;
++    }
++    if (host == null || host.isEmpty()) {
++      return false;
++    }
++    try {
++      return NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host);
++    } catch (final RuntimeException error) {
++      Log.w(LOGTAG, "Unable to evaluate the app's cleartext traffic policy", error);
++      return false;
++    }
++  }
++
+   private static class GeckoCrashHandler extends CrashHandler {
+
+     public GeckoCrashHandler(final Class<? extends Service> handlerService) {
+--- a/netwerk/base/nsIOService.cpp
++++ b/netwerk/base/nsIOService.cpp
+@@ -419,6 +419,24 @@
+ }
+
+ #ifdef MOZ_WIDGET_ANDROID
++bool nsIOService::IsAndroidCleartextPermitted(nsIURI* aURI) {
++  MOZ_ASSERT(NS_IsMainThread());
++  // Child loads and redirect replacements use the HTTP channel in the parent.
++  // The parent owns the consuming app's Android NetworkSecurityPolicy.
++  if (!XRE_IsParentProcess()) {
++    return true;
++  }
++  if (!mozilla::AndroidBridge::Bridge()) {
++    return false;
++  }
++  nsAutoCString host;
++  if (NS_FAILED(aURI->GetAsciiHost(host))) {
++    host.Truncate();
++  }
++  return java::GeckoAppShell::IsWebViewCleartextPermitted(
++      NS_ConvertASCIItoUTF16(host));
++}
++
+ bool nsIOService::ShouldAddAdditionalSearchHeaders(nsIURI* aURI,
+                                                    bool* aHeaderVal) {
+   if (!(mozilla::AndroidBridge::Bridge())) {
+--- a/netwerk/base/nsIOService.h
++++ b/netwerk/base/nsIOService.h
+@@ -136,6 +136,7 @@
+   static void IncreaseSocketProcessCrashCount();
+ #ifdef MOZ_WIDGET_ANDROID
+   static bool ShouldAddAdditionalSearchHeaders(nsIURI* aURI, bool* val);
++  static bool IsAndroidCleartextPermitted(nsIURI* aURI);
+ #endif
+
+   // Returns true if this is an essential domain and a fallback domain
+--- a/netwerk/protocol/http/nsHttpChannel.cpp
++++ b/netwerk/protocol/http/nsHttpChannel.cpp
+@@ -1192,6 +1192,13 @@
+     return AsyncCall(&nsHttpChannel::HandleAsyncRedirectChannelToHttps);
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  // Assess the real connection after HTTPS upgrades and before cache/network I/O.
++  if (mURI->SchemeIs("http") && !nsIOService::IsAndroidCleartextPermitted(mURI)) {
++    return NS_ERROR_BLOCKED_BY_POLICY;
++  }
++#endif
++
+   // ensure that we are using a valid hostname
+   if (!net_IsValidDNSHost(nsDependentCString(mConnectionInfo->Origin()))) {
+     return NS_ERROR_UNKNOWN_HOST;

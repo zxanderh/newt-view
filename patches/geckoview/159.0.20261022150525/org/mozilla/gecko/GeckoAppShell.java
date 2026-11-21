@@ -42,6 +42,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.Vibrator;
 import android.provider.Settings;
+import android.security.NetworkSecurityPolicy;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.view.ContextThemeWrapper;
@@ -80,6 +81,30 @@ public class GeckoAppShell {
 
   // Name for app-scoped prefs
   public static final String APP_PREFS_NAME = "GeckoApp";
+
+  private static volatile boolean sUseWebViewNetworkPolicy;
+
+  /** Use the consuming Android application's network policy for the provider runtime. */
+  public static void enableWebViewNetworkPolicy() {
+    sUseWebViewNetworkPolicy = true;
+  }
+
+  // This entry point matches the native cleartext patch's JNI binding.
+  @WrapForJNI(calledFrom = "gecko")
+  private static boolean isWebViewCleartextPermitted(final String host) {
+    if (!sUseWebViewNetworkPolicy) {
+      return true;
+    }
+    if (host == null || host.isEmpty()) {
+      return false;
+    }
+    try {
+      return NetworkSecurityPolicy.getInstance().isCleartextTrafficPermitted(host);
+    } catch (final RuntimeException error) {
+      Log.w(LOGTAG, "Unable to evaluate the app's cleartext traffic policy", error);
+      return false;
+    }
+  }
 
   private static class GeckoCrashHandler extends CrashHandler {
 

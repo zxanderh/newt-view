@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "5408221",
+  "hostTestsPassed": 234,
+  "nativeBuild": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-cleartext-eleven-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "4df54addd9b02104b588006d896a160a07084ec738df07d99ab434bed337766a",
+    "report": ".tools/gecko-native/artifacts/geckoview-cleartext-eleven-patch-20261022150525-x86_64.json",
+    "matchingPackagedNativeLibraries": 13,
+    "libxulSha256": "cad349dbc024136e4d271c2abc8df7a474b1d53827d550a2d0fa474b87b501a6"
+  },
+  "apks": {
+    "framework-default.apk": "2b6c29b4f0698e28562e8195237ee02d6b332ba620bafbb97cd1214f556762f8",
+    "framework-legacy.apk": "0e92ae89827b87f28fab34cfa7e593e98d8342983b508a7a1895ef5950856cd5",
+    "framework-restricted.apk": "1333a3ce8b740cdb220709272204ab3cc4a6a7a74409bbfe600633b875c04def",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "8532429524d0689e97ca5e86d7268a59929d28abdc4713ec13b96ad980840c31"
+  },
+  "pairedTrials": {
+    "cleartext-policy-restricted": {
+      "path": "artifacts/host-network-checkpoint-20261120/cleartext-policy-restricted/provider-trial-result.json",
+      "status": "failed",
+      "frameworkApk": "framework-restricted.apk",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "targetSdk": 33,
+      "networkCheck": {
+        "passed": true,
+        "errors": []
+      },
+      "callbackErrors": [
+        "incomplete cleartext observation: cleartext",
+        "incomplete cleartext observation: httpRedirect"
+      ],
+      "differenceFields": [
+        "cleartext",
+        "httpRedirect"
+      ],
+      "stockRequestCounts": {
+        "allowed": 1,
+        "httpredirect-start": 1,
+        "page": 1,
+        "allowedimage": 1,
+        "worker": 1,
+        "workerallowed": 1,
+        "cleartext": 0,
+        "httpredirect": 0,
+        "subresource": 0,
+        "workerdenied": 0
+      },
+      "candidateRequestCounts": {
+        "allowed": 1,
+        "httpredirect-start": 1,
+        "page": 1,
+        "allowedimage": 1,
+        "worker": 1,
+        "workerallowed": 1,
+        "cleartext": 0,
+        "httpredirect": 0,
+        "subresource": 0,
+        "workerdenied": 0
+      },
+      "workerResults": [
+        "loaded,blocked",
+        "loaded,blocked"
+      ]
+    },
+    "cleartext-policy-legacy": {
+      "path": "artifacts/host-network-checkpoint-20261120/cleartext-policy-legacy/provider-trial-result.json",
+      "status": "failed",
+      "frameworkApk": "framework-legacy.apk",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "targetSdk": 25,
+      "networkCheck": {
+        "passed": true,
+        "errors": []
+      },
+      "callbackErrors": [],
+      "differenceFields": [
+        "httpRedirect"
+      ],
+      "stockRequestCounts": {
+        "allowed": 1,
+        "httpredirect-start": 1,
+        "page": 1,
+        "allowedimage": 1,
+        "worker": 1,
+        "workerallowed": 1,
+        "cleartext": 1,
+        "httpredirect": 1,
+        "subresource": 1,
+        "workerdenied": 1
+      },
+      "candidateRequestCounts": {
+        "allowed": 1,
+        "httpredirect-start": 1,
+        "page": 1,
+        "allowedimage": 1,
+        "worker": 1,
+        "workerallowed": 1,
+        "cleartext": 1,
+        "httpredirect": 1,
+        "subresource": 1,
+        "workerdenied": 1
+      },
+      "workerResults": [
+        "loaded,loaded",
+        "loaded,loaded"
+      ]
+    },
+    "https-trust-restricted": {
+      "path": "artifacts/host-network-checkpoint-20261120/https-trust-restricted/provider-trial-result.json",
+      "status": "failed",
+      "frameworkApk": "framework-restricted.apk",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "errors": [
+        "trusted TLS callback evidence missing",
+        "rejected TLS callback evidence missing",
+        "trusted request not observed exactly once",
+        "cleartext denial callback evidence missing",
+        "redirect denial callback evidence missing",
+        "HTTPS redirect request evidence missing"
+      ],
+      "platformTrustObservations": [
+        {
+          "trustedHostAccepted": true,
+          "configuredAnchorUsed": true,
+          "ipHostRejected": true
+        },
+        {
+          "trustedHostAccepted": true,
+          "configuredAnchorUsed": true,
+          "ipHostRejected": true
+        }
+      ],
+      "trustedHttpRequests": [
+        1,
+        0
+      ],
+      "httpsRedirectRequests": [
+        1,
+        0
+      ]
+    },
+    "redirect-matrix-default": {
+      "path": "artifacts/host-network-checkpoint-20261120/redirect-matrix-default/provider-trial-result.json",
+      "status": "passed",
+      "frameworkApk": "framework-default.apk",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "interception-lifecycle-default": {
+      "path": "artifacts/host-network-checkpoint-20261120/interception-lifecycle-default/provider-trial-result.json",
+      "status": "passed",
+      "frameworkApk": "framework-default.apk",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    }
+  },
+  "controls": {
+    "beforePatch": "artifacts/host-network-worker-control-20261120/cleartext-policy/provider-trial-result.json",
+    "beforePatchLegacy": "artifacts/host-network-legacy-control-20261120/cleartext-policy/provider-trial-result.json",
+    "beforePatchHttps": "artifacts/host-network-trust-oracle-20261120/https-trust/provider-trial-result.json",
+    "rollbackRecovery": {
+      "path": "artifacts/host-network-worker-control-20261120/rollback-recovery.json",
+      "scope": "Waydroid container restart",
+      "status": "verified",
+      "provider": {
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40",
+        "preferredPackage": "com.google.android.webview",
+        "preferredVersion": "157.0.8103.40",
+        "relrosStarted": 2,
+        "relrosFinished": 2,
+        "dirty": false
+      }
+    }
+  },
+  "stockProviderAfterAllTrials": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "size": 52124066033,
+    "sha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "priorFullArchiveVerification": "waydroid.tar.zst: OK"
+  },
+  "phoneActions": []
+}

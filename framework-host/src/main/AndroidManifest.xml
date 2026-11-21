@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="Gecko provider contract host" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:networkSecurityConfig="@xml/cookie_policy_network_security" android:allowBackup="false">
+    <application android:label="Gecko provider contract host" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:networkSecurityConfig="${frameworkHostNetworkSecurityConfig}" android:allowBackup="false">
         <activity android:name=".HttpHostActivity" android:exported="false" />
         <activity android:name=".OriginStorageActivity" android:process=":origin_storage" android:exported="true" />
         <activity android:name=".StorageActivity" android:process=":storage_probe" android:exported="true" android:launchMode="singleTop" />

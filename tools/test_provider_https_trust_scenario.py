@@ -4,29 +4,80 @@ import provider_https_trust_scenario as scenario
 
 
 class HttpsTrustTests(unittest.TestCase):
+    token = "a" * 32
+
+    def policy(self, blocked):
+        url = "http://localhost:123/cookie-probe?token=" + self.token + "cleartext"
+        events = ([{"kind": "error", "url": url, "code": -1}] if blocked else [])
+        return {"completed": True, "events": events + [{"kind": "finish", "url": url, "code": 0}]}
+
     def sample(self):
-        return {"token": "a" * 32,
+        return {"token": self.token,
+                "platformTlsPolicy": {"trustedHostAccepted": True, "configuredAnchorUsed": True, "ipHostRejected": True},
                 "trusted": {"starts": 1, "finishes": 1, "sslErrors": 0, "sslPrimary": -1,
                             "mainErrors": 0, "mainErrorCode": 0, "completed": True},
                 "rejected": {"starts": 0, "finishes": 1, "sslErrors": 1, "sslPrimary": 3,
-                             "mainErrors": 0, "mainErrorCode": 0, "completed": True}}
+                             "mainErrors": 0, "mainErrorCode": 0, "completed": True},
+                "cleartext": self.policy(True), "redirect": self.policy(True)}
+
+    def validate(self, result, baseline=None, **changes):
+        args = {"cleartext_requests": [], "redirect_requests": [{"path": "redirect"}], "redirect_target_requests": []}
+        args.update(changes)
+        return scenario.validate(result, [{"path": "/cookie-probe"}], [], baseline, **args)
 
     def test_validates_and_compares_complete_result(self):
         baseline = self.sample()
-        self.assertEqual(scenario.validate(baseline, [{"path": "/cookie-probe"}], [], baseline), ([], []))
+        self.assertEqual(self.validate(baseline, baseline), ([], []))
         candidate = copy.deepcopy(baseline)
         candidate["rejected"]["sslPrimary"] = 4
-        self.assertTrue(scenario.validate(candidate, [{"path": "/cookie-probe"}], [], baseline)[1])
+        self.assertTrue(self.validate(candidate, baseline)[1])
+
+    def test_tls_oracle_rejects_each_missing_or_failed_check(self):
+        for key in ("trustedHostAccepted", "configuredAnchorUsed", "ipHostRejected"):
+            with self.subTest(key=key):
+                candidate = self.sample(); candidate["platformTlsPolicy"][key] = False
+                self.assertIn("Android host TLS trust oracle mismatch", self.validate(candidate)[0])
+        candidate = self.sample(); del candidate["platformTlsPolicy"]
+        self.assertIn("Android host TLS trust oracle mismatch", self.validate(candidate)[0])
 
     def test_rejects_missing_or_unsafe_evidence(self):
-        for case in ("missing", "no_trusted_request", "rejected_request", "ssl_proceeded"):
-            with self.subTest(case=case):
-                result = self.sample(); trusted = [{"path": "/cookie-probe"}]; rejected = []
-                if case == "missing": del result["rejected"]
-                if case == "no_trusted_request": trusted = []
-                if case == "rejected_request": rejected = [{"path": "/cookie-probe"}]
-                if case == "ssl_proceeded": result["rejected"]["sslErrors"] = 0
-                self.assertTrue(scenario.validate(result, trusted, rejected)[0])
+        for name, kwargs in (("cleartext", {"cleartext_requests": [{}]}),
+                             ("redirect", {"redirect_target_requests": [{}]}),
+                             ("redirect source", {"redirect_requests": []})):
+            with self.subTest(name=name): self.assertTrue(self.validate(self.sample(), **kwargs)[0])
+        missing = self.sample(); del missing["rejected"]
+        self.assertTrue(self.validate(missing)[0])
+
+    def test_cleartext_scope_checks_allow_block_redirect_and_subresource(self):
+        result = {"token": self.token, "targetSdk": 33, "networkSecurityPolicy": {"127.0.0.1": True, "localhost": False},
+                  "allowed": self.policy(False), "cleartext": self.policy(True),
+                  "httpRedirect": self.policy(True), "page": self.policy(False), "workerResult": "loaded,blocked"}
+        requests = {key: [{"path": path}] for key, path in scenario.ALLOWED_HTTP_PATHS.items()}
+        requests.update({key: [] for key in scenario.BLOCKED_HTTP_CASES})
+        self.assertEqual(scenario.validate_cleartext(result, requests, result), ([], []))
+        for key in requests:
+            changed = copy.deepcopy(requests); changed[key] = [] if changed[key] else [{}]
+            self.assertTrue(scenario.validate_cleartext(result, changed)[0], key)
+        changed = copy.deepcopy(result); changed["cleartext"] = self.policy(False)
+        self.assertTrue(scenario.validate_cleartext(changed, requests)[0])
+        self.assertEqual(scenario.cleartext_network_errors(changed["workerResult"], requests), [])
+        changed = copy.deepcopy(result); changed["workerResult"] = "loaded,loaded"
+        self.assertTrue(scenario.validate_cleartext(changed, requests)[0])
+        changed = copy.deepcopy(result); changed["networkSecurityPolicy"]["localhost"] = True
+        self.assertTrue(scenario.validate_cleartext(changed, requests)[0])
+
+    def test_legacy_target_requires_all_exact_allowed_paths(self):
+        result = {"token": self.token, "targetSdk": 25, "networkSecurityPolicy": {"127.0.0.1": True, "localhost": False},
+                  "allowed": self.policy(False), "cleartext": self.policy(False), "httpRedirect": self.policy(False),
+                  "page": self.policy(False), "workerResult": "loaded,loaded"}
+        requests = {key: [{"path": path}] for key, path in {**scenario.ALLOWED_HTTP_PATHS, **scenario.BLOCKED_HTTP_PATHS}.items()}
+        self.assertEqual(scenario.validate_cleartext(result, requests, result), ([], []))
+        for name in scenario.BLOCKED_HTTP_PATHS:
+            with self.subTest(name=name):
+                changed = copy.deepcopy(requests); changed[name] = [{"path": "/incorrect"}]
+                self.assertTrue(scenario.validate_cleartext(result, changed)[0])
+        changed = copy.deepcopy(result); changed["targetSdk"] = 33
+        self.assertTrue(scenario.validate_cleartext(changed, requests)[0])
 
 
 if __name__ == "__main__": unittest.main()

@@ -43,6 +43,17 @@ class NativeVariantProvenanceTests(unittest.TestCase):
         self.assertEqual(aar, self.aar)
         self.assertEqual(metadata, self.metadata)
 
+    def test_cleartext_policy_opt_in_requires_the_exact_tracked_patch(self):
+        path = self.root / "patches/geckoview-native" / prepare.CLEARTEXT_POLICY_PATCH
+        path.parent.mkdir()
+        path.write_text("host cleartext policy patch")
+        self.assertNotIn("GeckoAppShell.enableWebViewNetworkPolicy()", prepare.capabilities_source(self.validate()[1]))
+        self.metadata["patches"][path.name] = prepare.sha256(path)
+        self.assertIn("GeckoAppShell.enableWebViewNetworkPolicy()", prepare.capabilities_source(self.validate()[1]))
+        path.write_text("different patch")
+        with self.assertRaises(SystemExit):
+            self.validate()
+
     def test_rejects_wrong_revision_build_and_hashes(self):
         for field, value in (("sourceRevision", "wrong"), ("sourceBuildId", "wrong"), ("aarSha256", "0" * 64)):
             with self.subTest(field=field):
