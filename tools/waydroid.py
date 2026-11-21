@@ -350,7 +350,25 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             else:
                 self._send(404, b"Interception or service worker must supply this response")
             return
-        if path in ("/cookie-policy-top", "/cookie-policy-frame", "/cookie-policy-echo"):
+        if path == "/cookie-policy-set-response":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "phase"} or any(len(values) != 1 for values in params.values())
+                    or not re.fullmatch(r"[0-9a-f]{32}", params["token"][0])
+                    or params["phase"][0] not in ("enabled", "disabled", "reenabled")):
+                self._send(400, b"Invalid cookie response fixture arguments")
+                return
+            token, phase = params["token"][0], params["phase"][0]
+            with self.server.cookie_probe_lock:
+                self.server.cookie_probe_requests.setdefault(token, []).append({"path": path, "phase": phase,
+                    "cookie": self.headers.get("Cookie", "")})
+            self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Set-Cookie", f"p{token}_response_{phase}=written; Path=/; SameSite=Lax")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path in ("/cookie-policy-top", "/cookie-policy-frame", "/cookie-policy-echo",
+                    "/cookie-chips-top", "/cookie-chips-frame", "/cookie-chips-echo"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "view"} or len(params["token"]) != 1 or len(params["view"]) != 1
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
@@ -358,42 +376,53 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                 self._send(400, b"Invalid cookie policy fixture arguments")
                 return
             token, view = params["token"][0], params["view"][0]
+            route, kind = path.rsplit("-", 1)
+            chips = route == "/cookie-chips"
             is_tls = bool(getattr(self.server, "cookie_policy_tls", False))
-            if (path == "/cookie-policy-top") == is_tls:
-                self._send(400, b"Cookie policy top requires HTTP and frame/echo require HTTPS")
+            top_tls = bool(getattr(self.server, "cookie_policy_top_tls", False))
+            if is_tls != (top_tls if kind == "top" else True):
+                self._send(400, b"Wrong listener for cookie policy fixture route")
                 return
             host = self.headers.get("Host", "")
-            expected_host = "127.0.0.1:" if path == "/cookie-policy-top" else "localhost:"
+            expected_host = getattr(self.server, "cookie_policy_top_host", "127.0.0.1:") if kind == "top" else "localhost:"
             if not host.startswith(expected_host):
-                self._send(400, b"Cookie policy fixture requires distinct loopback sites")
+                self._send(400, b"Wrong host for cookie policy fixture route")
                 return
             with self.server.cookie_policy_lock:
                 self.server.cookie_policy_events.setdefault(token, []).append({"path": path, "view": view,
                     "host": host, "cookie": self.headers.get("Cookie", "")})
             query = urllib.parse.urlencode({"token": token, "view": view})
-            if path == "/cookie-policy-top":
+            if kind == "top":
                 https_port = getattr(self.server, "cookie_policy_https_port", None)
                 if not isinstance(https_port, int) or not 1 <= https_port <= 65535:
                     self._send(503, b"HTTPS cookie policy fixture is not configured")
                     return
                 frame_origin = "https://localhost:" + str(https_port)
-                body = ("<!doctype html><title>Cookie policy top</title><script>window.thirdPartyResult={done:false};"
+                observation = "window.chipsResult" if chips else "window.thirdPartyResult"
+                body = ("<!doctype html><title>Cookie policy top</title><script>" + observation + "={done:false};"
                         "window.addEventListener('message',e=>{if(e.source===document.querySelector('iframe').contentWindow&&e.origin===" + json.dumps(frame_origin)
                         + "&&e.data&&e.data.token===" + json.dumps(token) + "&&e.data.view===" + json.dumps(view)
-                        + ")window.thirdPartyResult=e.data});"
-                        + "window.cookiePolicyProbe=(step)=>{window.thirdPartyResult={done:false};document.querySelector('iframe').contentWindow.postMessage({token:"
+                        + ")" + observation + "=e.data});"
+                        + "window.cookiePolicyProbe=(step)=>{" + observation + "={done:false};document.querySelector('iframe').contentWindow.postMessage({token:"
                         + json.dumps(token) + ",view:" + json.dumps(view) + ",step}," + json.dumps(frame_origin) + ")};</script><iframe src='" + frame_origin
-                        + "/cookie-policy-frame?" + query + "'></iframe>").encode()
+                        + route + "-frame?" + query + "'></iframe>").encode()
                 self._send(200, body)
-            elif path == "/cookie-policy-frame":
+            elif kind == "frame":
                 config = json.dumps({"token": token, "view": view})
-                echo = json.dumps("/cookie-policy-echo?" + query)
+                echo = json.dumps(route + "-echo?" + query)
+                attributes = "; Path=/; SameSite=None; Secure" + ("; Partitioned" if chips else "")
+                server_name = f"p{token}_{'chips' if chips else 'set'}_{view}"
+                js_prefix = f"p{token}_{'chips_js' if chips else 'js'}_{view}_"
+                cleanup = ("finally{for(const name of [" + json.dumps(server_name) + ",jsName])"
+                           "document.cookie=name+'=; Max-Age=0'+attrs;}") if chips else ""
                 script = ("<!doctype html><title>Cookie policy frame</title><script>const c=" + config
                           + ";const parentOrigin=new URL(document.referrer).origin;"
-                          + "async function probe(step){let before='',after='',network='',error=null;try{before=document.cookie;"
-                          + "document.cookie='p'+c.token+'_js_'+c.view+'_'+step+'=written; Path=/; SameSite=None; Secure';"
+                          + "const attrs=" + json.dumps(attributes) + ";"
+                          + "async function probe(step){let before='',after='',network='',error=null;"
+                          + "const jsName=" + json.dumps(js_prefix) + "+step;try{before=document.cookie;"
+                          + "document.cookie=jsName+'=written'+attrs;"
                           + "after=document.cookie;let r=await fetch(" + echo + ",{cache:'no-store'});network=(await r.json()).cookie;"
-                          + "}catch(e){error=String(e)}parent.postMessage({done:true,token:c.token,view:c.view,step,"
+                          + "}catch(e){error=String(e)}" + cleanup + "parent.postMessage({done:true,token:c.token,view:c.view,step,"
                           + "origin:location.origin,before,after,network,error},parentOrigin)}"
                           + "addEventListener('message',e=>{if(e.source===parent&&e.origin===parentOrigin&&e.data&&e.data.token===c.token&&e.data.view===c.view&&['blockedLive','reenabledLive'].includes(e.data.step))probe(e.data.step)});"
                           + "probe('initial');</script>")
@@ -401,7 +430,7 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")
-                self.send_header("Set-Cookie", f"p{token}_set_{view}=written; Path=/; SameSite=None; Secure")
+                self.send_header("Set-Cookie", server_name + ("=server" if chips else "=written") + attributes)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers(); self.wfile.write(body)
             else:

@@ -15,11 +15,20 @@ function firstPartyChannel(spec) {
   return { uri, channel };
 }
 const service = () => Cc["@mozilla.org/cookieService;1"].getService(Ci.nsICookieService);
+const policy = () => Services.prefs.getDefaultBranch("network.cookie.webview.");
 
 export const GeckoViewCookieManager = {
   onEvent(event, data, callback) {
     try {
       switch (event) {
+        case "GeckoView:CookieManager:GetAccept":
+          callback.onSuccess(policy().getBoolPref("accept", true));
+          return;
+        case "GeckoView:CookieManager:SetAccept":
+          if (typeof data.accept !== "boolean") throw new Error("Cookie policy value is required");
+          policy().setBoolPref("accept", data.accept);
+          callback.onSuccess(null);
+          return;
         case "GeckoView:CookieManager:Get": {
           const { uri, channel } = firstPartyChannel(data.url);
           callback.onSuccess(service().getCookieStringFromHttp(uri, channel) || null);

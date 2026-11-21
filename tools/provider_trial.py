@@ -37,7 +37,7 @@ from provider_javascript_url_scenario import run_javascript_url_scenario
 from provider_scroll_metrics_scenario import run_scroll_metrics_scenario
 from provider_settings_scenario import run_settings_scenario
 from provider_cookie_core_scenario import run_cookie_core_scenario
-from provider_cookie_policy_scenario import run_cookie_policy_scenario
+from provider_cookie_policy_scenario import run_cookie_global_policy_scenario, run_cookie_policy_scenario
 from provider_https_trust_scenario import run_cleartext_policy_scenario, run_https_trust_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
@@ -49,7 +49,7 @@ ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifec
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
-    "cookie-policy", "https-trust", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "cookie-policy", "cookie-global-policy", "https-trust", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics",
 )
 
@@ -1153,6 +1153,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "cookie-policy":
                         baseline_result = run_cookie_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-policy", fixture_server, https_server)
+                    elif scenario == "cookie-global-policy":
+                        baseline_result = run_cookie_global_policy_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-global-policy", fixture_server)
                     elif scenario == "load-headers":
                         baseline_result = run_load_headers_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-headers", fixture_server)
@@ -1249,6 +1252,9 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "cookie-policy":
                     navigation_result = run_cookie_policy_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, https_server, baseline_result)
+                elif scenario == "cookie-global-policy":
+                    navigation_result = run_cookie_global_policy_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "load-headers":
                     navigation_result = run_load_headers_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)

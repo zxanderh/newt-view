@@ -185,7 +185,8 @@ export class GeckoViewStartup {
           module: "resource://gre/modules/GeckoViewCookieManager.sys.mjs",
           ged: ["GeckoView:CookieManager:Get", "GeckoView:CookieManager:Set",
             "GeckoView:CookieManager:Has", "GeckoView:CookieManager:RemoveSession",
-            "GeckoView:CookieManager:RemoveAll", "GeckoView:CookieManager:Flush"],
+            "GeckoView:CookieManager:RemoveAll", "GeckoView:CookieManager:Flush",
+            "GeckoView:CookieManager:GetAccept", "GeckoView:CookieManager:SetAccept"],
         });
         GeckoViewUtils.addLazyGetter(this, "GeckoViewCookieFlushFaultProbe", {
           module: "resource://gre/modules/GeckoViewCookieFlushFaultProbe.sys.mjs",

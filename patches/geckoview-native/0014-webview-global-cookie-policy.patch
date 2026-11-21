@@ -1,0 +1,153 @@
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -1561,6 +1561,7 @@
+       mLoadEventFiring(false),
+       mSkipLoadEventAfterClose(false),
+       mDisableCookieAccess(false),
++      mWebViewAcceptCookies(CookieCommons::WebViewAcceptsCookies()),
+       mDisableDocWrite(false),
+       mTooDeepWriteRecursion(false),
+       mPendingMaybeEditingStateChanged(false),
+@@ -7136,6 +7137,12 @@
+       break;
+   }
+
++  // WebView's global cookie acceptance setting is snapshotted per document.
++  // Keep the security checks above active even when cookie access is disabled.
++  if (!mWebViewAcceptCookies) {
++    return;
++  }
++
+   bool thirdParty = true;
+   nsPIDOMWindowInner* innerWindow = GetInnerWindow();
+   // in gtests we don't have a window, let's consider those requests as 3rd
+@@ -7307,6 +7314,12 @@
+       break;
+   }
+
++  // Do not parse or store document cookies for documents created while
++  // WebView global cookie acceptance was disabled.
++  if (!mWebViewAcceptCookies) {
++    return;
++  }
++
+   if (!mDocumentURI) {
+     return;
+   }
+--- a/dom/base/Document.h
++++ b/dom/base/Document.h
+@@ -5351,6 +5351,9 @@
+   // When false, the .cookies property is completely disabled
+   bool mDisableCookieAccess : 1;
+
++  // Snapshot of WebView's global cookie acceptance setting for this document.
++  bool mWebViewAcceptCookies : 1;
++
+   // When false, the document.write() API is disabled.
+   bool mDisableDocWrite : 1;
+
+--- a/netwerk/cookie/CookieCommons.cpp
++++ b/netwerk/cookie/CookieCommons.cpp
+@@ -11,6 +11,7 @@
+ #include "ThirdPartyUtil.h"
+ #include "mozIThirdPartyUtil.h"
+ #include "mozilla/ContentBlockingNotifier.h"
++#include "mozilla/Preferences.h"
+ #include "mozilla/StaticPrefs_network.h"
+ #include "mozilla/StorageAccess.h"
+ #include "mozilla/dom/CanonicalBrowsingContext.h"
+@@ -39,6 +40,15 @@
+
+ namespace net {
+
++bool CookieCommons::WebViewAcceptsCookies() {
++#ifdef MOZ_WIDGET_ANDROID
++  return Preferences::GetBool("network.cookie.webview.accept", true,
++                              PrefValueKind::Default);
++#else
++  return true;
++#endif
++}
++
+ // static
+ bool CookieCommons::DomainMatches(Cookie* aCookie, const nsACString& aHost) {
+   // first, check for an exact host or domain cookie match, e.g. "google.com"
+--- a/netwerk/cookie/CookieCommons.h
++++ b/netwerk/cookie/CookieCommons.h
+@@ -62,6 +62,8 @@
+
+ class CookieCommons final {
+  public:
++  static bool WebViewAcceptsCookies();
++
+   static bool DomainMatches(Cookie* aCookie, const nsACString& aHost);
+
+   static bool PathMatches(Cookie* aCookie, const nsACString& aPath);
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -21,6 +21,7 @@
+ #include "mozilla/CompactPair.h"
+ #include "mozilla/Components.h"
+ #include "mozilla/ConsoleReportCollector.h"
++#include "mozilla/net/CookieCommons.h"
+ #include "mozilla/DebugOnly.h"
+ #include "mozilla/InputStreamLengthHelper.h"
+ #include "mozilla/LoadInfo.h"
+@@ -3877,7 +3878,9 @@
+
+ nsresult HttpBaseChannel::SetCookieHeaders(
+     const nsTArray<nsCString>& aCookieHeaders) {
+-  if (mLoadFlags & LOAD_ANONYMOUS) return NS_OK;
++  if ((mLoadFlags & LOAD_ANONYMOUS) || !CookieCommons::WebViewAcceptsCookies()) {
++    return NS_OK;
++  }
+
+   // The loadGroup of the channel in the parent process could be null in the
+   // XPCShell content process test, see test_cookiejars_wrap.js. In this case,
+@@ -4947,7 +4950,11 @@
+     return;
+   }
+
+-  bool useCookieService = (XRE_IsParentProcess());
++  bool useCookieService = XRE_IsParentProcess();
++  if (useCookieService && !CookieCommons::WebViewAcceptsCookies()) {
++    (void)mRequestHead.ClearHeader(nsHttp::Cookie);
++    return;
++  }
+   nsAutoCString cookie;
+   if (useCookieService) {
+     nsICookieService* cs = gHttpHandler->GetCookieService();
+--- a/netwerk/protocol/http/nsHttpChannel.cpp
++++ b/netwerk/protocol/http/nsHttpChannel.cpp
+@@ -29,6 +29,7 @@
+ #include "mozilla/DebugOnly.h"
+ #include "mozilla/FlowMarkers.h"
+ #include "mozilla/LoadInfo.h"
++#include "mozilla/net/CookieCommons.h"
+ #include "mozilla/NullPrincipal.h"
+ #include "mozilla/PerfStats.h"
+ #include "mozilla/ProfilerDumpOrCrash.h"
+@@ -721,7 +722,10 @@
+   // notify "http-on-modify-request-before-cookies" observers
+   gHttpHandler->OnModifyRequestBeforeCookies(this);
+
+-  if (mStaleRevalidation) {
++  if (!CookieCommons::WebViewAcceptsCookies()) {
++    // Revalidations can inherit a Cookie header from a previous channel.
++    (void)mRequestHead.ClearHeader(nsHttp::Cookie);
++  } else if (mStaleRevalidation) {
+     // This is a revalidating channel.
+     // The cookies (user set cookies + cookies from the cookeservice) are
+     // already copied to the request headers when opening this channel in
+@@ -2250,6 +2254,11 @@
+     mLNAPermission.mLocalNetworkPermission = LNAPermission::Granted;
+   }
+
++  // Recheck after asynchronous cache and connection preparation.
++  if (!CookieCommons::WebViewAcceptsCookies()) {
++    (void)mRequestHead.ClearHeader(nsHttp::Cookie);
++  }
++
+   rv = mTransaction->Init(mCaps, mConnectionInfo, &mRequestHead, mUploadStream,
+                           mReqContentLength, GetCurrentSerialEventTarget(),
+                           callbacks, this, mBrowserId, category,

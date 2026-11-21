@@ -1,0 +1,320 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "02927be",
+  "hostTestsPassed": 240,
+  "nativeBuild": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-cookie-global-thirteen-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "0c49eeb1454c518dd3b5cbe698afa36c03049f956f78f43ddcf806aca7188577",
+    "report": ".tools/gecko-native/artifacts/geckoview-cookie-global-thirteen-patch-20261022150525-x86_64.json",
+    "matchingPackagedNativeLibraries": 13,
+    "libxulSha256": "7a6af90145e0b5958d9b7baff56d7514bf7c68258f106a5b41cfe6eea95d6249"
+  },
+  "apks": {
+    "framework-retry.apk": "b6043436ad652b76f1cb639b73d8b89f43644901b64c2452a203b5987ef8fd5c",
+    "framework.apk": "961bb2e201caa24ceb102f048ba8a31a09c8314f43ac60088bf237487d487efe",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a"
+  },
+  "pairedTrials": {
+    "cookie-global-policy": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/cookie-global-policy-retry/provider-trial-result.json",
+      "frameworkApk": "framework-retry.apk",
+      "status": "passed",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "candidatePhase": "global-reenabled",
+      "candidateError": [],
+      "differenceFields": [],
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "candidatePolicy": {
+        "enabled": {
+          "after": true,
+          "network": true,
+          "nativeGet": true
+        },
+        "disabled": {
+          "after": true,
+          "network": false,
+          "nativeGet": true
+        },
+        "disabledNewDocument": {
+          "after": false,
+          "network": false,
+          "nativeGet": false
+        },
+        "reenabled": {
+          "after": false,
+          "network": true,
+          "nativeGet": true
+        },
+        "responseEnabled": {
+          "after": true,
+          "network": true,
+          "nativeGet": true
+        },
+        "responseDisabled": {
+          "after": false,
+          "network": false,
+          "nativeGet": false
+        },
+        "responseReenabled": {
+          "after": false,
+          "network": true,
+          "nativeGet": true
+        },
+        "managerWhileDisabled": true
+      }
+    },
+    "cookie-core": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/cookie-core/provider-trial-result.json",
+      "frameworkApk": "framework.apk",
+      "status": "passed",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "candidatePhase": "remove-all",
+      "candidateError": [],
+      "differenceFields": [],
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      }
+    },
+    "cookie-policy": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/cookie-policy-retry/provider-trial-result.json",
+      "frameworkApk": "framework-retry.apk",
+      "status": "failed",
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "candidatePhase": "third-party-seed",
+      "candidateError": [
+        "java.lang.RuntimeException: java.lang.UnsupportedOperationException: Per-view third-party cookie policy is not integrated"
+      ],
+      "differenceFields": [
+        "chipsAllowed",
+        "chipsBlocked",
+        "targetSdk",
+        "thirdPartyAllowSetting",
+        "thirdPartyAllowed",
+        "thirdPartyBlockSetting",
+        "thirdPartyBlocked",
+        "thirdPartyBlockedLive",
+        "thirdPartyDefaultFirst",
+        "thirdPartyDefaultSecond",
+        "thirdPartyReenabledLive"
+      ],
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "candidateGlobalPolicy": {
+        "enabled": {
+          "after": true,
+          "network": true,
+          "nativeGet": true
+        },
+        "disabled": {
+          "after": true,
+          "network": false,
+          "nativeGet": true
+        },
+        "disabledNewDocument": {
+          "after": false,
+          "network": false,
+          "nativeGet": false
+        },
+        "reenabled": {
+          "after": false,
+          "network": true,
+          "nativeGet": true
+        },
+        "responseEnabled": {
+          "after": true,
+          "network": true,
+          "nativeGet": true
+        },
+        "responseDisabled": {
+          "after": false,
+          "network": false,
+          "nativeGet": false
+        },
+        "responseReenabled": {
+          "after": false,
+          "network": true,
+          "nativeGet": true
+        },
+        "managerWhileDisabled": true
+      }
+    },
+    "redirect-matrix": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/redirect-matrix/provider-trial-result.json",
+      "frameworkApk": "framework.apk",
+      "status": "passed",
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateError": [],
+      "differenceFields": [],
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "requestCounts": [
+        50,
+        50
+      ]
+    }
+  },
+  "initialPolicyAttempts": {
+    "cookie-global-policy": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/cookie-global-policy/provider-trial-result.json",
+      "startupWaitLimitMs": 8000,
+      "geckoStartupObservedMsApprox": 10100,
+      "retryStartupWaitLimitMs": 20000,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      }
+    },
+    "cookie-policy": {
+      "path": "artifacts/cookie-global-checkpoint-20261121/cookie-policy/provider-trial-result.json",
+      "startupWaitLimitMs": 8000,
+      "geckoStartupObservedMsApprox": 10100,
+      "retryStartupWaitLimitMs": 20000,
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.50"
+      }
+    }
+  },
+  "stockThirdPartyPolicy": {
+    "topology-cross-site": {
+      "path": "artifacts/cookie-third-party-stock-20261121/topology-cross-site/cookie-policy-result.json",
+      "status": "passed",
+      "version": "157.0.8103.50",
+      "targetSdk": 33,
+      "topOrigin": "http://127.0.0.1:37011",
+      "frameOrigin": "https://localhost:35307",
+      "ordinarySeedAllowedDespiteBlockingSetting": {
+        "document": false,
+        "network": false
+      },
+      "thirdPartyDefaults": [
+        false,
+        false
+      ],
+      "chipsAllowed": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": true
+      },
+      "chipsBlocked": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": false
+      }
+    },
+    "topology-scheme-change": {
+      "path": "artifacts/cookie-third-party-stock-20261121/topology-scheme-change/cookie-policy-result.json",
+      "status": "passed",
+      "version": "157.0.8103.50",
+      "targetSdk": 33,
+      "topOrigin": "http://localhost:39017",
+      "frameOrigin": "https://localhost:38955",
+      "ordinarySeedAllowedDespiteBlockingSetting": {
+        "document": false,
+        "network": false
+      },
+      "thirdPartyDefaults": [
+        false,
+        false
+      ],
+      "chipsAllowed": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": true
+      },
+      "chipsBlocked": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": false
+      }
+    },
+    "topology-port-change": {
+      "path": "artifacts/cookie-third-party-stock-20261121/topology-port-change/cookie-policy-result.json",
+      "status": "passed",
+      "version": "157.0.8103.50",
+      "targetSdk": 33,
+      "topOrigin": "https://localhost:38069",
+      "frameOrigin": "https://localhost:38237",
+      "ordinarySeedAllowedDespiteBlockingSetting": {
+        "document": true,
+        "network": true
+      },
+      "thirdPartyDefaults": [
+        false,
+        false
+      ],
+      "chipsAllowed": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": true
+      },
+      "chipsBlocked": {
+        "serverAndDocumentCookiesOnNetwork": true,
+        "unpartitionedSeedOnNetwork": true
+      }
+    },
+    "target-19-isolated": {
+      "path": "artifacts/cookie-third-party-stock-20261121/target-19-isolated/cookie-policy-result.json",
+      "status": "failed",
+      "version": "157.0.8103.50",
+      "error": "Command '['adb', '-s', '192.168.240.112:5555', 'install', '--no-streaming', '-r', '-t', 'artifacts/cookie-third-party-stock-20261121/framework-19-isolated.apk']' timed out after 180 seconds",
+      "installerScreen": "Google Play Protect: Unsafe app blocked",
+      "installedAfterAttempt": false
+    }
+  },
+  "stockTopologyFrameworkApkSha256": "46ca276e31347e62cbf51e08e53b6354a886fc0a9bdf41cb4ef4ade4bb720fd5",
+  "controlWithoutGlobalCookiePolicy": "artifacts/cookie-policy-control-20261121/cookie-global-policy/provider-trial-result.json",
+  "stockProviderAfterAllTrials": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.50",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.50",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "size": 52124066033,
+    "sha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "priorFullArchiveVerification": "waydroid.tar.zst: OK"
+  },
+  "phoneActions": []
+}

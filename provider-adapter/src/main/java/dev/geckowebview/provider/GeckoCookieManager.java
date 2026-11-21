@@ -12,6 +12,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import org.mozilla.gecko.EventDispatcher;
 import org.mozilla.gecko.util.GeckoBundle;
+import org.mozilla.geckoview.WebViewEmbeddingCapabilities;
 
 /** Process-wide bridge to Gecko's profile cookie service. */
 final class GeckoCookieManager extends CookieManager {
@@ -82,8 +83,21 @@ final class GeckoCookieManager extends CookieManager {
     @Override public void removeSessionCookie() { submitAndWait(() -> remove("RemoveSession")); }
     @Override public void removeExpiredCookie() { throw new UnsupportedOperationException("Expired cookie removal is not implemented"); }
     @Override public void flush() { submitAndWait(() -> { dispatcher.queryVoid(PREFIX + "Flush").poll(30000); return null; }); }
-    @Override public void setAcceptCookie(boolean accept) { throw new UnsupportedOperationException("Gecko cookie acceptance policy is not integrated"); }
-    @Override public boolean acceptCookie() { throw new UnsupportedOperationException("Gecko cookie acceptance policy is not integrated"); }
+    @Override public void setAcceptCookie(boolean accept) {
+        requireGlobalCookiePolicy();
+        GeckoBundle data = new GeckoBundle();
+        data.putBoolean("accept", accept);
+        submitAndWait(() -> { dispatcher.queryVoid(PREFIX + "SetAccept", data).poll(30000); return null; });
+    }
+    @Override public boolean acceptCookie() {
+        requireGlobalCookiePolicy();
+        return submitAndWait(() -> dispatcher.queryBoolean(PREFIX + "GetAccept").poll(30000));
+    }
+    private static void requireGlobalCookiePolicy() {
+        if (!WebViewEmbeddingCapabilities.hasNativeGlobalCookiePolicy()) {
+            throw new UnsupportedOperationException("Gecko cookie acceptance policy is not integrated");
+        }
+    }
     @Override public void setAcceptThirdPartyCookies(WebView view, boolean accept) { throw new UnsupportedOperationException("Per-view third-party cookie policy is not integrated"); }
     @Override public boolean acceptThirdPartyCookies(WebView view) { throw new UnsupportedOperationException("Per-view third-party cookie policy is not integrated"); }
 }

@@ -19,7 +19,14 @@ class PolicyComparisonTests(unittest.TestCase):
             if isinstance(value, str): return value.replace("abc", "def").replace(":123", ":456")
             return value
         candidate["observations"] = replace(candidate["observations"])
+        base["fixtureEvents"] = [{"path": "/cookie-probe", "cookie": "pabc_http=secret"},
+                                 {"path": "/cookie-probe", "cookie": ""}]
+        candidate["fixtureEvents"] = [{"path": "/cookie-probe", "cookie": "pdef_http=secret"},
+                                      {"path": "/cookie-probe", "cookie": ""}]
         self.assertEqual(scenario.compare(candidate, base), [])
+        candidate["fixtureEvents"][1]["cookie"] = "pdef_http=secret"
+        self.assertEqual(scenario.compare(candidate, base)[0]["field"], "navigationRequestCookies")
+        candidate["fixtureEvents"][1]["cookie"] = ""
         candidate["observations"]["thirdPartyBlockedLive"]["network"] = "pdef_third_seed=seed"
         self.assertEqual(scenario.compare(candidate, base)[0]["field"], "thirdPartyBlockedLive")
 

@@ -1,6 +1,18 @@
 # CookieManager implementation status
 
-Framework CookieManager core operations now pass a paired manager-before-view API33 scenario on the coherent six-patch native build. The bounded result does not close global acceptance policy or per-view third-party policy, and broader manager/thread/failure contracts remain open.
+Framework CookieManager core operations and global acceptance pass paired API33 scenarios on the 13-patch native build. The expanded stock baseline covers the difference between ordinary and partitioned third-party cookies. [Validation](../artifacts/cookie-global-checkpoint-20261121/validation-summary.json)
+
+## November 21 Gecko result
+
+The manager sets a process-local preference synchronously, including before the first WebView. Gecko enforces it when sending HTTP requests, accepting response cookies and initializing document cookie access. The guarded scenario matches stock for setter readback, navigation headers, `document.cookie`, network fetches, response `Set-Cookie` and direct manager writes during disabled and re-enabled phases. The full scenario reaches its per-view getter and reports the unsupported operation. The first two policy attempts timed out at eight seconds during cold Gecko startup. The rerun changed the framework fixture's startup budget to twenty seconds and reused the same provider APK. [Global trial](../artifacts/cookie-global-checkpoint-20261121/cookie-global-policy-retry/provider-trial-result.json) · [Full trial](../artifacts/cookie-global-checkpoint-20261121/cookie-policy-retry/provider-trial-result.json)
+
+## November 21 policy observations
+
+Google WebView 157.0.8103.50 stops sending HTTP cookies and stops storing response `Set-Cookie` as soon as global acceptance is disabled. Existing documents keep their `document.cookie` reads and writes. Documents opened while disabled keep an empty getter and a no-op setter after re-enabling. Their network requests resume sending cookies, including cookies written through the manager while disabled. The previous Gecko APK fails at the first `acceptCookie()` call. [Paired control](../artifacts/cookie-policy-control-20261121/cookie-global-policy/provider-trial-result.json)
+
+Both untouched views in the target-33 stock fixture start with third-party cookies disabled. Changing the policy on the allowed view immediately changes its live iframe's ordinary cookie reads, writes and HTTP requests. The blocked view still reads and sends scoped `Partitioned; Secure; SameSite=None` cookies set by both the server and script. Its requests exclude the ordinary seed cookie. The fixture uses an HTTP `127.0.0.1` top document and an HTTPS `localhost` iframe with a CA scoped to the test app. [Stock HTTPS fixture](../artifacts/cookie-third-party-stock-20261121/target-33-confirmed/cookie-policy-result.json)
+
+With the switch off, an HTTP `localhost` top document and an HTTPS `localhost` iframe are third-party for ordinary cookies. Two HTTPS `localhost` endpoints on different ports are first-party for the same setting. Both controls preserve the partitioned cookies. [Scheme-change result](../artifacts/cookie-third-party-stock-20261121/topology-scheme-change/cookie-policy-result.json) · [Port-change result](../artifacts/cookie-third-party-stock-20261121/topology-port-change/cookie-policy-result.json)
 
 ## November 19 framework-core result
 
@@ -37,4 +49,4 @@ The two-patch and three-patch checkpoints remain historical. The coherent six-pa
 
 ## Remaining gates
 
-Implement and validate global acceptance and per-view third-party enforcement across network and DOM paths. Extend core acceptance/rejection/deletion coverage to more domain, path, secure, SameSite and error cases, including other Loopers, startup/failure ordering, restart and shutdown. Cover partitioning, multiple views/processes and remaining removal semantics. Keep framework factory behavior aligned with implemented operations, then rerun paired framework scenarios and existing regressions on the exact candidate APK after changes.
+Carry the live third-party policy on the top browsing context. Apply it to cookie candidates on HTTP and document reads, and to writes carrying the same context across IPC. Gecko currently partitions third-party cookies automatically. An allowed view needs the ordinary jar and an updated renderer cookie cache before its next synchronous `document.cookie` read. Preserve explicitly partitioned cookies, Gecko's other cookie checks and the partitioning of other storage. Keep worker attribution, nested frames and redirect hops in scope when validating the site decision. Extend core acceptance, rejection and deletion coverage to more domain, path, secure, SameSite and error cases, including other Loopers, startup/failure ordering, restart and shutdown. Rerun the paired policy and core fixtures on the exact packaged build after changes.

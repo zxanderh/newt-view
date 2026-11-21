@@ -51,6 +51,7 @@ REDIRECT_HEADERS_PATCH = "0009-webview-redirect-headers.patch"
 EMPTY_POST_PATCH = "0010-webview-empty-post.patch"
 CLEARTEXT_POLICY_PATCH = "0012-webview-cleartext-policy.patch"
 TLS_POLICY_PATCH = "0013-webview-tls-policy.patch"
+COOKIE_GLOBAL_POLICY_PATCH = "0014-webview-global-cookie-policy.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -69,6 +70,7 @@ def capabilities_source(native_metadata: dict | None) -> str:
     enable_tls_policy = ("org.mozilla.gecko.EnterpriseRoots.enableWebViewTlsPolicy();"
                          if TLS_POLICY_PATCH in patches else "")
     cookie_manager = "true" if {"0001-webview-cookie-flush.patch", "0003-webview-cookie-set-result.patch"}.issubset(patches) else "false"
+    global_cookie_policy = "true" if COOKIE_GLOBAL_POLICY_PATCH in patches else "false"
     # Callers use methods, so javac cannot inline a public constant from another AAR.
     return f'''package org.mozilla.geckoview;
 
@@ -85,6 +87,7 @@ public final class WebViewEmbeddingCapabilities {{
     public static boolean hasNativeDomStorage() {{ return nativeDomStorage; }}
     public static boolean hasNativeImageDeferral() {{ return nativeImageDeferral; }}
     public static boolean hasNativeCookieManager() {{ return nativeCookieManager; }}
+    public static boolean hasNativeGlobalCookiePolicy() {{ return {global_cookie_policy}; }}
     public static boolean hasNativeRedirectHeaders() {{ return nativeRedirectHeaders; }}
     public static boolean hasNativeEmptyPost() {{ return nativeEmptyPost; }}
     public static void enableNativeNetworkPolicy() {{ {enable_network_policy} }}
@@ -106,7 +109,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
     if not isinstance(patches, dict) or not patches:
         raise SystemExit("Native build manifest lacks native patch hashes")
     available = {path.name: path for path in NATIVE_PATCH_DIR.glob("*.patch") if path.is_file()}
-    for name in (CLEARTEXT_POLICY_PATCH, TLS_POLICY_PATCH):
+    for name in (CLEARTEXT_POLICY_PATCH, TLS_POLICY_PATCH, COOKIE_GLOBAL_POLICY_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

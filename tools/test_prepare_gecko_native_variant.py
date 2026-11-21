@@ -43,6 +43,18 @@ class NativeVariantProvenanceTests(unittest.TestCase):
         self.assertEqual(aar, self.aar)
         self.assertEqual(metadata, self.metadata)
 
+    def test_global_cookie_capability_requires_native_policy(self):
+        signature = "hasNativeGlobalCookiePolicy() { return "
+        self.assertIn(signature + "false", prepare.capabilities_source(self.validate()[1]))
+        path = self.root / "patches/geckoview-native" / prepare.COOKIE_GLOBAL_POLICY_PATCH
+        path.parent.mkdir()
+        path.write_text("global cookie policy")
+        self.metadata["patches"][path.name] = prepare.sha256(path)
+        self.assertIn(signature + "true", prepare.capabilities_source(self.validate()[1]))
+        path.unlink()
+        with self.assertRaises(SystemExit):
+            self.validate()
+
     def test_policy_opt_ins_require_the_exact_tracked_patches(self):
         directory = self.root / "patches/geckoview-native"
         directory.mkdir()
