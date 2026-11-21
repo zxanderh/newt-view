@@ -1,11 +1,13 @@
 plugins { id 'com.android.application' }
+def frameworkHostTargetSdk = providers.gradleProperty('frameworkHostTargetSdk').map { it.toInteger() }.getOrElse(33)
+
 android {
     namespace 'dev.geckowebview.frameworkhost'
     compileSdk 36
     defaultConfig {
         applicationId 'dev.geckowebview.frameworkhost'
         minSdk 33
-        targetSdk 33
+        targetSdk frameworkHostTargetSdk
         versionCode 1
         versionName '0.1'
     }

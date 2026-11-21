@@ -21,6 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.UUID;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 /** Records framework WebSettings defaults, mutations and observable per-view effects. */
 public final class ProviderSettingsInstrumentation extends Instrumentation {
@@ -167,6 +168,54 @@ public final class ProviderSettingsInstrumentation extends Instrumentation {
             ui(() -> { first.getSettings().setLoadsImagesAutomatically(true); first.loadUrl(fixtureC); });
             waitLoad(7); observations.put("zoom200ImagesReenabled", eval(first, measure));
             marker("reenabled-complete");
+            // Both documents are already loaded. Reverse the two settings and
+            // issue both fresh parser loads in one owner-Looper task.
+            AtomicReference<Boolean> firstSwapped = new AtomicReference<>(), secondSwapped = new AtomicReference<>();
+            ui(() -> {
+                first.getSettings().setJavaScriptEnabled(false);
+                second.getSettings().setJavaScriptEnabled(true);
+                firstSwapped.set(first.getSettings().getJavaScriptEnabled());
+                secondSwapped.set(second.getSettings().getJavaScriptEnabled());
+                first.loadUrl(URL + "%3C!--swap-first--%3E");
+                second.loadUrl(URL + "%3C!--swap-second--%3E");
+            });
+            waitLoad(8);
+            long swappedDeadline = Math.min(deadline, SystemClock.elapsedRealtime() + 12000);
+            while (siblingLoads.get() < 2 && SystemClock.elapsedRealtime() < swappedDeadline) Thread.sleep(50);
+            require(siblingLoads.get() >= 2, "Swapped sibling navigation timed out");
+            observations.put("javascriptSwapSettings", new JSONObject().put("first", firstSwapped.get()).put("second", secondSwapped.get()));
+            observations.put("javascriptSwapFirstPage", viewState(first));
+            observations.put("javascriptSwapSecondPage", viewState(second));
+            AtomicReference<JSONObject> legacy = new AtomicReference<>();
+            ui(() -> {
+                try {
+                    WebSettings a = first.getSettings(), b = second.getSettings();
+                    JSONObject values = new JSONObject();
+                    JSONArray form = new JSONArray().put(a.getSaveFormData());
+                    JSONArray password = new JSONArray().put(a.getSavePassword());
+                    JSONArray light = new JSONArray().put(a.getLightTouchEnabled());
+                    a.setSaveFormData(true); a.setSavePassword(true); a.setLightTouchEnabled(true);
+                    form.put(a.getSaveFormData()); password.put(a.getSavePassword()); light.put(a.getLightTouchEnabled());
+                    a.setSaveFormData(false); a.setSavePassword(false); a.setLightTouchEnabled(false);
+                    form.put(a.getSaveFormData()); password.put(a.getSavePassword()); light.put(a.getLightTouchEnabled());
+                    JSONArray zoom = new JSONArray().put(a.getDefaultZoom().name());
+                    a.setDefaultZoom(WebSettings.ZoomDensity.FAR); zoom.put(a.getDefaultZoom().name());
+                    a.setDefaultZoom(WebSettings.ZoomDensity.CLOSE); zoom.put(a.getDefaultZoom().name());
+                    JSONArray databasePath = new JSONArray().put(a.getDatabasePath());
+                    a.setDatabasePath("/example/legacy-a"); databasePath.put(a.getDatabasePath());
+                    a.setDatabasePath("/example/legacy-b"); databasePath.put(a.getDatabasePath());
+                    JSONArray plugins = new JSONArray().put(a.getPluginState().name());
+                    JSONArray siblingPlugins = new JSONArray().put(b.getPluginState().name());
+                    for (WebSettings.PluginState state : new WebSettings.PluginState[] {
+                            WebSettings.PluginState.ON, WebSettings.PluginState.ON_DEMAND, WebSettings.PluginState.OFF}) {
+                        a.setPluginState(state); plugins.put(a.getPluginState().name()); siblingPlugins.put(b.getPluginState().name());
+                    }
+                    legacy.set(values.put("saveFormData", form).put("savePassword", password)
+                        .put("lightTouch", light).put("defaultZoom", zoom).put("databasePath", databasePath)
+                        .put("pluginState", plugins).put("siblingPluginState", siblingPlugins));
+                } catch (Exception error) { throw new RuntimeException(error); }
+            });
+            observations.put("legacySettings", legacy.get());
             passed = true; result.put("status", "passed");
         } catch (Throwable error) { try { result.put("status", "failed").put("detail", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { } }
         finally {

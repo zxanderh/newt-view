@@ -8,7 +8,7 @@ import re
 FRAMEWORK_PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = FRAMEWORK_PACKAGE + "/dev.geckowebview.frameworkhost.ProviderHistoryInstrumentation"
 CHECKS = {"fourEntries", "backThree", "forwardTwo", "outOfRange", "forwardBranch", "clearHistory"}
-LIST_CHECKS = {"initialEmpty", "fourEntries", "traversalAndSnapshot", "bounds", "branchReplacement", "clearHistory", "redirectMetadata"}
+LIST_CHECKS = {"initialEmpty", "fourEntries", "traversalAndSnapshot", "bounds", "branchReplacement", "clearHistory", "redirectMetadata", "redirectChain"}
 BOUNDS = {
     "fourEntries": ("D", (True, True, True, False, False, False)),
     "backThree": ("A", (False, False, False, True, True, True)),
@@ -172,9 +172,25 @@ def validate_history_list(result, base_url, baseline=None):
             elif "originalUrl" not in item or item.get("originalUrl") not in (original_url, final_url, None):
                 errors.append("invalid redirect history original URL observation")
 
+    redirect_chain = observations.get("redirectChainHistory")
+    chain_start = base_url.rstrip("/") + "/navigation/redirect-chain"
+    chain_final = base_url.rstrip("/").replace("127.0.0.1", "localhost", 1) + "/navigation/c"
+    if not isinstance(redirect_chain, dict) or redirect_chain.get("size") != 4 or redirect_chain.get("currentIndex") != 3:
+        errors.append("cross-origin redirect chain did not create exactly one history entry")
+    else:
+        items = redirect_chain.get("items")
+        if not isinstance(items, list) or len(items) != 4:
+            errors.append("cross-origin redirect chain history items missing")
+        else:
+            item = items[3]
+            if (not isinstance(item, dict) or item.get("url") != chain_final
+                    or item.get("originalUrl") != chain_start or item.get("title") != "Navigation C"):
+                errors.append("cross-origin redirect chain original/final URL or title mismatch")
+
     pages = result.get("pages")
     expected_pages = [expected_url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]
     expected_pages.append(base_url.rstrip("/") + "/navigation/b")
+    expected_pages.append(chain_final)
     if not isinstance(pages, list):
         errors.append("history-list callback trace missing")
     else:

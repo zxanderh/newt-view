@@ -107,11 +107,18 @@ class HistoryListScenarioTests(unittest.TestCase):
                         "redirectHistory": {"size": 3, "currentIndex": 2, "items": [
                             {"url": self.url("D"), "originalUrl": self.url("D"), "title": "History D"},
                             {"url": self.url("E"), "originalUrl": self.url("E"), "title": "History E"},
-                            {"url": self.base + "/navigation/b", "originalUrl": self.base + "/navigation/redirect", "title": "Navigation B"}]}}
+                            {"url": self.base + "/navigation/b", "originalUrl": self.base + "/navigation/redirect", "title": "Navigation B"}]},
+                        "redirectChainHistory": {"size": 4, "currentIndex": 3, "items": [
+                            {"url": self.url("D"), "originalUrl": self.url("D"), "title": "History D"},
+                            {"url": self.url("E"), "originalUrl": self.url("E"), "title": "History E"},
+                            {"url": self.base + "/navigation/b", "originalUrl": self.base + "/navigation/redirect", "title": "Navigation B"},
+                            {"url": self.base.replace("127.0.0.1", "localhost", 1) + "/navigation/c",
+                             "originalUrl": self.base + "/navigation/redirect-chain", "title": "Navigation C"}]}}
         return {"status": "passed", "passed": True, "token": self.token,
                 "historyListChecks": {key: "passed" for key in history.LIST_CHECKS},
                 "historyListObservations": observations,
-                "pages": [self.url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")] + [self.base + "/navigation/b"]}
+                "pages": [self.url(entry) for entry in ("A", "B", "C", "D", "B", "D", "E")]
+                         + [self.base + "/navigation/b", self.base.replace("127.0.0.1", "localhost", 1) + "/navigation/c"]}
 
     def test_accepts_full_list_contract(self):
         self.assertEqual(history.validate_history_list(self.sample(), self.base), ([], []))
@@ -155,6 +162,18 @@ class HistoryListScenarioTests(unittest.TestCase):
         errors, differences = history.validate_history_list(candidate, self.base, stock)
         self.assertFalse(errors)
         self.assertEqual(differences[0]["field"], "historyListObservations")
+
+    def test_cross_origin_redirect_chain_requires_one_entry_and_original_start_url(self):
+        result = self.sample()
+        self.assertEqual(history.validate_history_list(result, self.base), ([], []))
+        chain = result["historyListObservations"]["redirectChainHistory"]
+        chain["items"][3]["originalUrl"] = self.base.replace("127.0.0.1", "localhost", 1) + "/navigation/redirect-chain"
+        self.assertIn("cross-origin redirect chain original/final URL or title mismatch",
+                      history.validate_history_list(result, self.base)[0])
+        chain["items"][3]["originalUrl"] = self.base + "/navigation/redirect-chain"
+        chain["size"] = 5
+        self.assertIn("cross-origin redirect chain did not create exactly one history entry",
+                      history.validate_history_list(result, self.base)[0])
 
 
 if __name__ == "__main__": unittest.main()

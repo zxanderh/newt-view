@@ -75,6 +75,10 @@ public final class ProviderLoadDataInstrumentation extends Instrumentation {
             cases.put("percent", runCase("percent", () -> view.loadData(encoded, "text/html", null)));
             cases.put("fragment", runCase("fragment", () -> view.loadData(
                 "%3Cbody%3Ebefore-fragment%3C%2Fbody%3E#literal-fragment", "text/html", null)));
+            cases.put("multipleHashes", runCase("multipleHashes", () -> view.loadData(
+                "%3Cbody%3Ebefore-hashes%3C%2Fbody%3E#first#second", "text/html", null)));
+            cases.put("directEncoding", runCase("directEncoding", () -> view.loadData(
+                "%3Cbody%3Ecaf%E9%3C%2Fbody%3E", "text/html", "UTF-8")));
             String binary = Base64.encodeToString("<html><body>café 東京</body></html>".getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
             cases.put("base64", runCase("base64", () -> view.loadData(binary, "text/html; charset=utf-8", "base64")));
             cases.put("dataBase", runCase("dataBase", () -> view.loadDataWithBaseURL("data:text/html,ignored", encoded, "text/html", null, "https://history.invalid/ignored")));
@@ -85,7 +89,12 @@ public final class ProviderLoadDataInstrumentation extends Instrumentation {
             try { result.put("error", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { }
         } finally {
             if (activity != null) try { ui(activity::finish); } catch (Throwable ignored) { }
-            try { synchronized (callbacks) { result.put("callbacks", callbacks); } result.put("cases", cases).put("status", passed ? "passed" : "failed"); } catch (Exception ignored) { }
+            try {
+                synchronized (callbacks) { result.put("callbacks", callbacks); }
+                result.put("cases", cases)
+                    .put("targetSdk", getTargetContext().getApplicationInfo().targetSdkVersion)
+                    .put("status", passed ? "passed" : "failed");
+            } catch (Exception ignored) { }
             output.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, output);
         }
     }

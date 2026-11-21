@@ -54,11 +54,29 @@ def validate_settings(result, counts, baseline=None, events=None):
         errors.append("user agent reset getter or navigator mismatch")
     if sibling.get("getUserAgentString") != sibling_defaults.get("getUserAgentString"):
         errors.append("user agent override leaked to sibling")
-    for key, title in (("javascriptDefaultPage", "before"), ("javascriptEnabledPage", "script-ran"), ("javascriptSiblingPage", "before")):
+    for key, title in (("javascriptDefaultPage", "before"), ("javascriptEnabledPage", "script-ran"), ("javascriptSiblingPage", "before"), ("javascriptSwapFirstPage", "before"), ("javascriptSwapSecondPage", "script-ran")):
         if not isinstance(obs.get(key), dict) or obs[key].get("title") != title:
             errors.append(f"JavaScript page effect mismatch: {key}")
+    if obs.get("javascriptSwapSettings") != {"first": False, "second": True}:
+        errors.append("JavaScript swapped settings mismatch")
     if changed.get("getJavaScriptEnabled") is not True or sibling.get("getJavaScriptEnabled") is not False:
         errors.append("JavaScript setting or sibling isolation mismatch")
+    legacy = obs.get("legacySettings")
+    expected_legacy = {
+        "saveFormData": [False, False, False], "savePassword": [False, False, False],
+        "lightTouch": [False, False, False], "defaultZoom": ["MEDIUM", "MEDIUM", "MEDIUM"],
+        "databasePath": ["", "", ""], "pluginState": ["OFF", "ON", "ON_DEMAND", "OFF"],
+        "siblingPluginState": ["OFF", "OFF", "OFF", "OFF"],
+    }
+    if not isinstance(legacy, dict):
+        errors.append("missing legacy settings observations")
+    else:
+        for key, expected in expected_legacy.items():
+            actual = legacy.get(key)
+            if (not isinstance(actual, list) or len(actual) != len(expected)
+                    or any(type(value) is not type(reference) or value != reference
+                           for value, reference in zip(actual, expected))):
+                errors.append(f"legacy setting mismatch: {key}")
     if zoom_a.get("getTextZoom") != 200 or zoom_a.get("getLoadsImagesAutomatically") is not False:
         errors.append("mutated zoom/image getters mismatch")
     if zoom_b.get("getTextZoom") != 100 or zoom_b.get("getLoadsImagesAutomatically") is not True:
@@ -111,10 +129,12 @@ def validate_settings(result, counts, baseline=None, events=None):
             for key in IMPLEMENTED:
                 if key != "getUserAgentString" and defaults.get(key) != base_defaults.get(key):
                     differences.append({"field": "defaultsA." + key, "baseline": base_defaults.get(key), "candidate": defaults.get(key)})
-            for key in ("javascriptDefaultPage", "javascriptEnabledPage", "javascriptSiblingPage"):
+            for key in ("javascriptDefaultPage", "javascriptEnabledPage", "javascriptSiblingPage", "javascriptSwapFirstPage", "javascriptSwapSecondPage"):
                 current = obs.get(key) if isinstance(obs.get(key), dict) else {}
                 if current.get("title") != base_obs[key].get("title"):
                     differences.append({"field": key + ".title", "baseline": base_obs[key].get("title"), "candidate": current.get("title")})
+            if legacy != base_obs.get("legacySettings"):
+                differences.append({"field": "legacySettings", "baseline": base_obs.get("legacySettings"), "candidate": legacy})
             base_before = _decoded(base_obs["zoom100ImagesEnabled"]); base_zoom = _decoded(base_obs["zoom200ImagesDisabled"])
             for field, ratio in ratios.items():
                 old = base_zoom[field] / base_before[field]

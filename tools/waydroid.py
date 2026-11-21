@@ -661,9 +661,14 @@ run();
             "/navigation/b": ("Navigation B", "navigation-marker-b"),
             "/navigation/c": ("Navigation C", "navigation-marker-c"),
         }
-        if path == "/navigation/redirect":
+        navigation_redirects = {
+            "/navigation/redirect": "/navigation/b",
+            "/navigation/redirect-chain": f"http://localhost:{self.server.server_port}/navigation/redirect-chain-hop",
+            "/navigation/redirect-chain-hop": "/navigation/c",
+        }
+        if path in navigation_redirects:
             self.send_response(302)
-            self.send_header("Location", "/navigation/b")
+            self.send_header("Location", navigation_redirects[path])
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", "0")
             self.end_headers()

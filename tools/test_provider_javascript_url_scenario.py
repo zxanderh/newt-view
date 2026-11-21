@@ -33,6 +33,11 @@ class JavascriptUrlScenarioTests(unittest.TestCase):
                                   {"pageStarts": 0, "pageFinishes": 0, "titleCallbacks": 1}),
                 "disabled": state("disabled", "JS URL title", {"sideEffect": None, "marker": "javascript url mutation"},
                                    {"pageStarts": 0, "pageFinishes": 0, "titleCallbacks": 0}),
+                "encoded": state("encoded", "JS URL title", {"origin": self.base, "value": "encoded # %", "marker": "javascript url mutation"},
+                                 {"pageStarts": 0, "pageFinishes": 0, "titleCallbacks": 0}),
+                "replacement": {**state("replacement", "JS replacement", {"origin": self.base, "body": "replacement body", "replacement": "replacement body", "oldMarker": None},
+                                        {"pageStarts": 0, "pageFinishes": 0, "titleCallbacks": 1}), "progressTrace": [10, 100]},
+                "afterReplacement": {"url": self.base + "/navigation/a", "pageStarts": 1, "pageFinishes": 1},
                 "callbacks": callbacks, "directLoadOverrides": 0}
 
     def test_accepts_side_effect_url_retention_and_disabled_control(self):
@@ -56,6 +61,27 @@ class JavascriptUrlScenarioTests(unittest.TestCase):
         errors, differences = scenario.validate_javascript_url(candidate, self.base, baseline)
         self.assertFalse(errors)
         self.assertEqual(differences[0]["field"], "enabled")
+
+    def test_encoded_and_replacement_must_be_observed_and_match_stock(self):
+        baseline = self.sample()
+        for field in ("encoded", "replacement"):
+            candidate = copy.deepcopy(baseline)
+            del candidate[field]["document"]["origin"]
+            errors, _ = scenario.validate_javascript_url(candidate, self.base, baseline)
+            self.assertIn(f"missing {field} observation", errors)
+            candidate = copy.deepcopy(baseline)
+            candidate[field]["document"]["href"] = "different"
+            _, differences = scenario.validate_javascript_url(candidate, self.base, baseline)
+            self.assertTrue(any(item["field"] == field for item in differences))
+
+    def test_progress_sequences_can_differ_but_must_complete(self):
+        stock = self.sample()
+        candidate = copy.deepcopy(stock)
+        candidate["replacement"]["progressTrace"] = [15, 50, 100]
+        self.assertEqual(scenario.validate_javascript_url(candidate, self.base, stock), ([], []))
+        candidate["replacement"]["progressTrace"] = [15, 50]
+        errors, _ = scenario.validate_javascript_url(candidate, self.base, stock)
+        self.assertIn("string-result javascript: URL did not report completed progress", errors)
 
     def test_runner_writes_comparison_result(self):
         result = self.sample()

@@ -25,6 +25,7 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private final AtomicInteger pageStarts = new AtomicInteger(), pageFinishes = new AtomicInteger(), titleCallbacks = new AtomicInteger();
     private final AtomicInteger directLoadOverrides = new AtomicInteger();
+    private final JSONArray replacementProgress = new JSONArray();
     private String provider, base, token, phase = "startup", initialUrl;
     private long deadline;
     private HostActivity activity;
@@ -76,8 +77,9 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
         AtomicReference<Integer> starts = new AtomicReference<>(), finishes = new AtomicReference<>(), titleCount = new AtomicReference<>();
         ui(() -> { url.set(view.getUrl()); original.set(view.getOriginalUrl()); title.set(view.getTitle());
             starts.set(pageStarts.get()); finishes.set(pageFinishes.get()); titleCount.set(titleCallbacks.get()); });
-        return new JSONObject().put("name", name).put("url", url.get()).put("originalUrl", original.get())
-            .put("title", title.get()).put("pageStarts", starts.get()).put("pageFinishes", finishes.get())
+        return new JSONObject().put("name", name).put("url", url.get() == null ? JSONObject.NULL : url.get())
+            .put("originalUrl", original.get() == null ? JSONObject.NULL : original.get())
+            .put("title", title.get() == null ? JSONObject.NULL : title.get()).put("pageStarts", starts.get()).put("pageFinishes", finishes.get())
             .put("titleCallbacks", titleCount.get()).put("document", document);
     }
 
@@ -96,6 +98,8 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = activity.webView;
             CountDownLatch loaded = new CountDownLatch(1);
+            CountDownLatch loadedAfterReplacement = new CountDownLatch(1);
+            String nextUrl = base + "/navigation/a";
             ui(() -> {
                 view.setWebViewClient(new WebViewClient() {
                     @Override public boolean shouldOverrideUrlLoading(WebView actual, String url) {
@@ -112,9 +116,15 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
                         pageFinishes.incrementAndGet(); record("pageFinished", url);
                         if (actual != view) callbackFailure.compareAndSet(null, new AssertionError("Wrong page-finish WebView"));
                         if (initialUrl.equals(url)) loaded.countDown();
+                        if (nextUrl.equals(url)) loadedAfterReplacement.countDown();
                     }
                 });
                 view.setWebChromeClient(new WebChromeClient() {
+                    @Override public void onProgressChanged(WebView actual, int progress) {
+                        if ("stringResultJavascriptUrl".equals(phase)) {
+                            synchronized (replacementProgress) { replacementProgress.put(progress); }
+                        }
+                    }
                     @Override public void onReceivedTitle(WebView actual, String title) {
                         titleCallbacks.incrementAndGet(); record("title", title);
                         if (actual != view) callbackFailure.compareAndSet(null, new AssertionError("Wrong title WebView"));
@@ -156,6 +166,35 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
             require(disabledDoc.isNull("sideEffect"), "javascript: URL executed while JavaScript was disabled");
             require(initialUrl.equals(disabled.optString("url")) && initialUrl.equals(disabledDoc.optString("href")),
                 "Disabled javascript: URL changed document URL");
+            int encodedStarts = pageStarts.get(), encodedFinishes = pageFinishes.get(), encodedTitles = titleCallbacks.get();
+            phase = "encodedJavascriptUrl";
+            ui(() -> view.loadUrl("javascript:window.encoded%56alue%3D%27encoded%20%23%20%25%27%3Bvoid%200"));
+            Thread.sleep(500);
+            JSONObject encodedDoc = evaluateState("({href:location.href,origin:location.origin,value:window.encodedValue||null,marker:document.getElementById('marker')?.textContent||null})");
+            JSONObject encoded = viewState("encoded", encodedDoc);
+            encoded.put("callbackDelta", new JSONObject().put("pageStarts", pageStarts.get() - encodedStarts)
+                .put("pageFinishes", pageFinishes.get() - encodedFinishes).put("titleCallbacks", titleCallbacks.get() - encodedTitles));
+            result.put("encoded", encoded);
+
+            int replacementStarts = pageStarts.get(), replacementFinishes = pageFinishes.get(), replacementTitles = titleCallbacks.get();
+            phase = "stringResultJavascriptUrl";
+            ui(() -> view.loadUrl("javascript:'%3Chtml%3E%3Chead%3E%3Ctitle%3EJS%20replacement%3C/title%3E%3C/head%3E%3Cbody%20id%3D%22replacement%22%3Ereplacement%20body%3C/body%3E%3C/html%3E'"));
+            Thread.sleep(800);
+            JSONObject replacementDoc = evaluateState("({href:location.href,origin:location.origin,body:document.body?.textContent||null,replacement:document.getElementById('replacement')?.textContent||null,oldMarker:document.getElementById('marker')?.textContent||null})");
+            JSONObject replacement = viewState("replacement", replacementDoc);
+            replacement.put("callbackDelta", new JSONObject().put("pageStarts", pageStarts.get() - replacementStarts)
+                .put("pageFinishes", pageFinishes.get() - replacementFinishes).put("titleCallbacks", titleCallbacks.get() - replacementTitles));
+            synchronized (replacementProgress) {
+                replacement.put("progressTrace", new JSONArray(replacementProgress.toString()));
+            }
+            result.put("replacement", replacement);
+
+            phase = "afterReplacement";
+            int nextStarts = pageStarts.get(), nextFinishes = pageFinishes.get();
+            ui(() -> view.loadUrl(nextUrl));
+            require(loadedAfterReplacement.await(remaining(12000), TimeUnit.MILLISECONDS), "Navigation after replacement timed out");
+            result.put("afterReplacement", new JSONObject().put("url", nextUrl)
+                .put("pageStarts", pageStarts.get() - nextStarts).put("pageFinishes", pageFinishes.get() - nextFinishes));
             passed = true;
             result.put("status", "passed");
         } catch (Throwable error) {
@@ -165,7 +204,7 @@ public final class ProviderJavascriptUrlInstrumentation extends Instrumentation 
             try {
                 synchronized (callbacks) { result.put("callbacks", callbacks); }
                 result.put("token", token).put("directLoadOverrides", directLoadOverrides.get())
-                    .put("limitations", "One HTTP document with enabled and disabled JavaScript URL calls.");
+                    .put("limitations", "HTTP document with enabled, disabled, encoded and string-result JavaScript URLs followed by a new HTTP load.");
             } catch (Exception ignored) { }
             output.putString("result", result.toString());
             finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, output);

@@ -276,6 +276,22 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
         require(redirectFinal.equals(redirectItem.optString("url")) && "Navigation B".equals(redirectItem.optString("title")),
             "Redirect history URL/title did not settle: " + redirectItem);
         listChecks.put("redirectMetadata", "passed");
+
+        phase = "list-cross-origin-redirect-chain";
+        String chainStart = base + "/navigation/redirect-chain";
+        String chainFinal = base.replaceFirst("127\\.0\\.0\\.1", "localhost") + "/navigation/c";
+        navigateUrl(chainFinal, () -> view.loadUrl(chainStart));
+        JSONObject chain = waitCurrentHistoryItem(chainFinal, "Navigation C");
+        listObservations.put("redirectChainHistory", chain);
+        JSONArray chainItems = chain.getJSONArray("items");
+        JSONObject chainItem = chainItems.getJSONObject(chain.optInt("currentIndex", -1));
+        require(chain.optInt("size", -1) == 4 && chain.optInt("currentIndex", -1) == 3
+                && chainItems.length() == 4,
+            "Multi-hop redirect created an unexpected number of history entries: " + chain);
+        require(chainFinal.equals(chainItem.optString("url")) && chainStart.equals(chainItem.optString("originalUrl"))
+                && "Navigation C".equals(chainItem.optString("title")),
+            "Cross-origin redirect chain metadata mismatch: " + chainItem);
+        listChecks.put("redirectChain", "passed");
     }
 
     private JSONObject waitCurrentHistoryItem(String expectedUrl, String expectedTitle) throws Exception {

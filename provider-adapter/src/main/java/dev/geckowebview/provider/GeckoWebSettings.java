@@ -14,6 +14,7 @@ public final class GeckoWebSettings extends WebSettings {
     private int textZoom = 100;
     private boolean loadsImages = true;
     private boolean domStorageEnabled;
+    private volatile PluginState pluginState = PluginState.OFF;
     private volatile GeckoResult<Void> pendingApply;
 
     public GeckoWebSettings() { }
@@ -37,6 +38,22 @@ public final class GeckoWebSettings extends WebSettings {
     }
 
     @Override public boolean getJavaScriptEnabled() { return javaScriptEnabled; }
+
+    // These obsolete options retain fixed framework-visible values on Android 13.
+    @Override public String getDatabasePath() { return ""; }
+    @Override public void setDatabasePath(String value) { }
+    @Override public ZoomDensity getDefaultZoom() { return ZoomDensity.MEDIUM; }
+    @Override public void setDefaultZoom(ZoomDensity value) { }
+    @Override public boolean getLightTouchEnabled() { return false; }
+    @Override public void setLightTouchEnabled(boolean value) { }
+    @Override public boolean getSaveFormData() { return false; }
+    @Override public void setSaveFormData(boolean value) { }
+    @Override public boolean getSavePassword() { return false; }
+    @Override public void setSavePassword(boolean value) { }
+
+    // The plugin option remains readable even though legacy plugins are unsupported.
+    @Override public PluginState getPluginState() { return pluginState; }
+    @Override public void setPluginState(PluginState value) { pluginState = value; }
 
     /** Parent-side acknowledgement of the latest full settings snapshot, or null before attach. */
     GeckoResult<Void> pendingApply() { return pendingApply; }
@@ -72,11 +89,9 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public int getCacheMode() { throw unsupported("getCacheMode"); }
     @Override public String getCursiveFontFamily() { throw unsupported("getCursiveFontFamily"); }
     @Override public boolean getDatabaseEnabled() { throw unsupported("getDatabaseEnabled"); }
-    @Override public String getDatabasePath() { throw unsupported("getDatabasePath"); }
     @Override public int getDefaultFixedFontSize() { throw unsupported("getDefaultFixedFontSize"); }
     @Override public int getDefaultFontSize() { throw unsupported("getDefaultFontSize"); }
     @Override public String getDefaultTextEncodingName() { throw unsupported("getDefaultTextEncodingName"); }
-    @Override public ZoomDensity getDefaultZoom() { throw unsupported("getDefaultZoom"); }
     @Override public int getDisabledActionModeMenuItems() { throw unsupported("getDisabledActionModeMenuItems"); }
     @Override public boolean getDisplayZoomControls() { throw unsupported("getDisplayZoomControls"); }
     @Override public boolean getDomStorageEnabled() {
@@ -87,7 +102,6 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public String getFixedFontFamily() { throw unsupported("getFixedFontFamily"); }
     @Override public boolean getJavaScriptCanOpenWindowsAutomatically() { throw unsupported("getJavaScriptCanOpenWindowsAutomatically"); }
     @Override public LayoutAlgorithm getLayoutAlgorithm() { throw unsupported("getLayoutAlgorithm"); }
-    @Override public boolean getLightTouchEnabled() { throw unsupported("getLightTouchEnabled"); }
     @Override public boolean getLoadWithOverviewMode() { throw unsupported("getLoadWithOverviewMode"); }
     @Override public boolean getLoadsImagesAutomatically() { return loadsImages; }
     @Override public boolean getMediaPlaybackRequiresUserGesture() { throw unsupported("getMediaPlaybackRequiresUserGesture"); }
@@ -95,11 +109,8 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public int getMinimumLogicalFontSize() { throw unsupported("getMinimumLogicalFontSize"); }
     @Override public int getMixedContentMode() { throw unsupported("getMixedContentMode"); }
     @Override public boolean getOffscreenPreRaster() { throw unsupported("getOffscreenPreRaster"); }
-    @Override public PluginState getPluginState() { throw unsupported("getPluginState"); }
     @Override public boolean getSafeBrowsingEnabled() { throw unsupported("getSafeBrowsingEnabled"); }
     @Override public String getSansSerifFontFamily() { throw unsupported("getSansSerifFontFamily"); }
-    @Override public boolean getSaveFormData() { throw unsupported("getSaveFormData"); }
-    @Override public boolean getSavePassword() { throw unsupported("getSavePassword"); }
     @Override public String getSerifFontFamily() { throw unsupported("getSerifFontFamily"); }
     @Override public String getStandardFontFamily() { throw unsupported("getStandardFontFamily"); }
     @Override public int getTextZoom() { return textZoom; }
@@ -117,11 +128,9 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setCacheMode(int value) { throw unsupported("setCacheMode"); }
     @Override public void setCursiveFontFamily(String value) { throw unsupported("setCursiveFontFamily"); }
     @Override public void setDatabaseEnabled(boolean value) { throw unsupported("setDatabaseEnabled"); }
-    @Override public void setDatabasePath(String value) { throw unsupported("setDatabasePath"); }
     @Override public void setDefaultFixedFontSize(int value) { throw unsupported("setDefaultFixedFontSize"); }
     @Override public void setDefaultFontSize(int value) { throw unsupported("setDefaultFontSize"); }
     @Override public void setDefaultTextEncodingName(String value) { throw unsupported("setDefaultTextEncodingName"); }
-    @Override public void setDefaultZoom(ZoomDensity value) { throw unsupported("setDefaultZoom"); }
     @Override public void setDisabledActionModeMenuItems(int value) { throw unsupported("setDisabledActionModeMenuItems"); }
     @Override public void setDisplayZoomControls(boolean value) { throw unsupported("setDisplayZoomControls"); }
     @Override public void setDomStorageEnabled(boolean value) {
@@ -136,7 +145,6 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setGeolocationEnabled(boolean value) { throw unsupported("setGeolocationEnabled"); }
     @Override public void setJavaScriptCanOpenWindowsAutomatically(boolean value) { throw unsupported("setJavaScriptCanOpenWindowsAutomatically"); }
     @Override public void setLayoutAlgorithm(LayoutAlgorithm value) { throw unsupported("setLayoutAlgorithm"); }
-    @Override public void setLightTouchEnabled(boolean value) { throw unsupported("setLightTouchEnabled"); }
     @Override public void setLoadWithOverviewMode(boolean value) { throw unsupported("setLoadWithOverviewMode"); }
     @Override public void setLoadsImagesAutomatically(boolean value) { loadsImages = value; updateContentSettings(); }
     @Override public void setMediaPlaybackRequiresUserGesture(boolean value) { throw unsupported("setMediaPlaybackRequiresUserGesture"); }
@@ -145,12 +153,9 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setMixedContentMode(int value) { throw unsupported("setMixedContentMode"); }
     @Override public void setNeedInitialFocus(boolean value) { throw unsupported("setNeedInitialFocus"); }
     @Override public void setOffscreenPreRaster(boolean value) { throw unsupported("setOffscreenPreRaster"); }
-    @Override public void setPluginState(PluginState value) { throw unsupported("setPluginState"); }
     @Override public void setRenderPriority(RenderPriority value) { throw unsupported("setRenderPriority"); }
     @Override public void setSafeBrowsingEnabled(boolean value) { throw unsupported("setSafeBrowsingEnabled"); }
     @Override public void setSansSerifFontFamily(String value) { throw unsupported("setSansSerifFontFamily"); }
-    @Override public void setSaveFormData(boolean value) { throw unsupported("setSaveFormData"); }
-    @Override public void setSavePassword(boolean value) { throw unsupported("setSavePassword"); }
     @Override public void setSerifFontFamily(String value) { throw unsupported("setSerifFontFamily"); }
     @Override public void setStandardFontFamily(String value) { throw unsupported("setStandardFontFamily"); }
     @Override public void setSupportMultipleWindows(boolean value) { throw unsupported("setSupportMultipleWindows"); }

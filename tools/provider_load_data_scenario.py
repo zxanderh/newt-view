@@ -5,7 +5,7 @@ import re
 
 PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = PACKAGE + "/dev.geckowebview.frameworkhost.ProviderLoadDataInstrumentation"
-CASES = {"percent", "fragment", "base64", "dataBase", "dataBaseCharset"}
+CASES = {"percent", "fragment", "multipleHashes", "directEncoding", "base64", "dataBase", "dataBaseCharset"}
 
 
 def comparable_urls(value):
@@ -26,6 +26,9 @@ def comparable_urls(value):
 
 def validate(result, baseline=None):
     errors, differences = [], []
+    target_sdk = result.get("targetSdk")
+    if type(target_sdk) is not int or target_sdk <= 0:
+        errors.append("framework target SDK missing or invalid")
     cases = result.get("cases")
     if not isinstance(cases, dict) or set(cases) != CASES:
         errors.append("loadData case inventory incomplete")
@@ -47,7 +50,7 @@ def validate(result, baseline=None):
             if not any(c.get("kind") == "start" for c in items) or not any(c.get("kind") == "finish" for c in items) or any(c.get("onUi") is not True or "url" not in c for c in items):
                 errors.append(f"callback evidence incomplete: {name}")
     if baseline is not None:
-        for field in ("cases", "callbacks"):
+        for field in ("targetSdk", "cases", "callbacks"):
             if comparable_urls(result.get(field)) != comparable_urls(baseline.get(field)):
                 differences.append({"field": field, "baseline": baseline.get(field), "candidate": result.get(field)})
     return errors, differences

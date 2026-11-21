@@ -89,6 +89,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     // Framework clients should only see subsequent navigations.
     private boolean firstPageStart = true;
     private boolean suppressBootstrapDocument;
+    private boolean javascriptDocumentReplacement;
     // Session history events arrive on the WebView creator Looper.
     private final BundleEventListener historyStateListener = (event, data, callback) -> {
         if (destroyed || data.getInt("clearGeneration") != historyClearGeneration) return;
@@ -386,13 +387,16 @@ public final class GeckoViewBackend implements InvocationHandler {
             @Override public void onPageStart(GeckoSession ignored, String uri) {
                 suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
                 firstPageStart = false;
+                javascriptDocumentReplacement = isJavascriptUrl(uri);
                 if (suppressBootstrapDocument) return;
                 documentWidthCss = documentHeightCss = 0;
                 documentScale = 1;
                 compositorScale = 0;
+                progress = 0;
+                // A JavaScript string result replaces the document without a WebView navigation.
+                if (javascriptDocumentReplacement) return;
                 currentUrl = uri;
                 originalUrl = uri;
-                progress = 0;
                 final WebViewClient client = webViewClient;
                 if (client != null) postCallback(() -> client.onPageStarted(host, uri, null));
             }
@@ -403,7 +407,7 @@ public final class GeckoViewBackend implements InvocationHandler {
                 final WebViewClient client = webViewClient;
                 final WebChromeClient chrome = webChromeClient;
                 final String finishedUrl = currentUrl;
-                if (success && client != null) {
+                if (success && client != null && !javascriptDocumentReplacement) {
                     postCallback(() -> client.onPageFinished(host, finishedUrl));
                 }
                 if (reportCompleteProgress && chrome != null) {
@@ -507,12 +511,15 @@ public final class GeckoViewBackend implements InvocationHandler {
         load(uri, () -> session.loadUri(uri));
     }
 
+    private static boolean isJavascriptUrl(String uri) {
+        return uri != null && uri.regionMatches(true, 0, JAVASCRIPT_URL_PREFIX, 0, JAVASCRIPT_URL_PREFIX.length());
+    }
+
     private void load(String uri, Runnable operation) {
         requireSession();
         if (uri == null) throw new IllegalArgumentException("url must not be null");
-        if (uri.regionMatches(true, 0, JAVASCRIPT_URL_PREFIX, 0, JAVASCRIPT_URL_PREFIX.length())) {
-            // A JavaScript URL acts on the committed document. Gecko reports any
-            // resulting navigation through the ordinary document callbacks.
+        if (isJavascriptUrl(uri)) {
+            // The script runs in the committed document and can replace its contents.
             if (settings.getJavaScriptEnabled()) navigate(uri, operation);
             return;
         }

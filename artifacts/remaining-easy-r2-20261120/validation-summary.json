@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "baseCommit": "4578fb4",
+  "hostTestsPassed": 230,
+  "nativeBuild": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-navigation-ten-patch-20261022150525-x86_64.manifest.json",
+    "aarSha256": "dea515dd77f0cf27f6d89c440a432873e35e3a2eea8fa270631927ee656815e3",
+    "matchingPackagedNativeLibraries": 13,
+    "libxulSha256": "ba952bf3d20a623446016461a43bb4af8db3a23be58d1b4e6222054173800acc"
+  },
+  "apks": {
+    "framework.apk": "d426fa7f19b18cd81b70221b5e2b5a1c067d5ae6caf88f260876a5e48f6baef4",
+    "framework28.apk": "d0d922273d99d9d3b757bef0efff8011702894a0789bac2dc672cddd17ba4b3d",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "5131b404d2ca11d61e34686d440b5a807ebff790615df10dbad535f7aa2dbc6e"
+  },
+  "pairedTrials": {
+    "javascript-url-33": {
+      "path": "artifacts/remaining-easy-r2-20261120/javascript-url-33/provider-trial-result.json",
+      "status": "passed",
+      "frameworkTargetSdk": 33,
+      "frameworkApk": "framework.apk",
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "encodedValue": "encoded # %",
+      "replacement": {
+        "name": "replacement",
+        "url": "http://127.0.0.1:40641/javascript-page",
+        "originalUrl": "http://127.0.0.1:40641/javascript-page",
+        "title": "JS replacement",
+        "pageStarts": 1,
+        "pageFinishes": 1,
+        "titleCallbacks": 4,
+        "document": {
+          "body": "replacement body",
+          "href": "http://127.0.0.1:40641/javascript-page",
+          "oldMarker": null,
+          "origin": "http://127.0.0.1:40641",
+          "replacement": "replacement body"
+        },
+        "callbackDelta": {
+          "pageStarts": 0,
+          "pageFinishes": 0,
+          "titleCallbacks": 1
+        },
+        "progressTrace": [
+          15,
+          55,
+          100
+        ]
+      },
+      "progressDifference": {
+        "baseline": [
+          70,
+          100
+        ],
+        "candidate": [
+          15,
+          55,
+          100
+        ]
+      },
+      "nextNavigation": {
+        "url": "http://127.0.0.1:40641/navigation/a",
+        "pageStarts": 1,
+        "pageFinishes": 1
+      }
+    },
+    "settings-33": {
+      "path": "artifacts/remaining-easy-r2-20261120/settings-33/provider-trial-result.json",
+      "status": "passed",
+      "frameworkTargetSdk": 33,
+      "frameworkApk": "framework.apk",
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "legacySettings": {
+        "saveFormData": [
+          false,
+          false,
+          false
+        ],
+        "savePassword": [
+          false,
+          false,
+          false
+        ],
+        "lightTouch": [
+          false,
+          false,
+          false
+        ],
+        "defaultZoom": [
+          "MEDIUM",
+          "MEDIUM",
+          "MEDIUM"
+        ],
+        "databasePath": [
+          "",
+          "",
+          ""
+        ],
+        "pluginState": [
+          "OFF",
+          "ON",
+          "ON_DEMAND",
+          "OFF"
+        ],
+        "siblingPluginState": [
+          "OFF",
+          "OFF",
+          "OFF",
+          "OFF"
+        ]
+      },
+      "javascriptSwap": {
+        "settings": {
+          "first": false,
+          "second": true
+        },
+        "firstTitle": "before",
+        "secondTitle": "script-ran"
+      }
+    },
+    "load-data-28": {
+      "path": "artifacts/remaining-easy-r2-20261120/load-data-28/provider-trial-result.json",
+      "status": "passed",
+      "frameworkTargetSdk": 28,
+      "frameworkApk": "framework28.apk",
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "mimeWhitespaceDifferences": [
+        "cases",
+        "callbacks"
+      ],
+      "observations": {
+        "fragment": {
+          "text": "before-fragment#literal-fragment",
+          "hash": "#literal-fragment",
+          "characterSet": "windows-1252"
+        },
+        "multipleHashes": {
+          "text": "before-hashes#first#second",
+          "hash": "",
+          "characterSet": "windows-1252"
+        },
+        "directEncoding": {
+          "text": "café",
+          "hash": "",
+          "characterSet": "windows-1252"
+        }
+      }
+    },
+    "load-data-33": {
+      "path": "artifacts/remaining-easy-r2-20261120/load-data-33/provider-trial-result.json",
+      "status": "passed",
+      "frameworkTargetSdk": 33,
+      "frameworkApk": "framework.apk",
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "mimeWhitespaceDifferences": [
+        "cases",
+        "callbacks"
+      ],
+      "observations": {
+        "fragment": {
+          "text": "before-fragment",
+          "hash": "#literal-fragment",
+          "characterSet": "windows-1252"
+        },
+        "multipleHashes": {
+          "text": "before-hashes",
+          "hash": "#first#second",
+          "characterSet": "windows-1252"
+        },
+        "directEncoding": {
+          "text": "café",
+          "hash": "",
+          "characterSet": "windows-1252"
+        }
+      }
+    },
+    "history-list-33": {
+      "path": "artifacts/remaining-easy-r2-20261120/history-list-33/provider-trial-result.json",
+      "status": "passed",
+      "frameworkTargetSdk": 33,
+      "frameworkApk": "framework.apk",
+      "restoration": {
+        "required": true,
+        "verified": true,
+        "package": "com.google.android.webview",
+        "version": "157.0.8103.40"
+      },
+      "watchdogCancellation": {
+        "cancelled": true,
+        "exitCode": 0
+      },
+      "redirectChain": {
+        "sizeBefore": 3,
+        "sizeAfter": 4,
+        "entry": {
+          "url": "http://localhost:41947/navigation/c",
+          "originalUrl": "http://127.0.0.1:41947/navigation/redirect-chain",
+          "title": "Navigation C"
+        }
+      }
+    }
+  },
+  "controls": {
+    "previousJavascriptWrapper": "artifacts/remaining-easy-20261120/javascript-url-33/provider-trial-result.json",
+    "stockProgressCapture": "artifacts/remaining-easy-final-20261120/javascript-url-33/provider-trial-result.json"
+  },
+  "stockProviderAfterAllTrials": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.40",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.40",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "size": 52124066033,
+    "sha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "priorFullArchiveVerification": "waydroid.tar.zst: OK"
+  },
+  "phoneActions": []
+}

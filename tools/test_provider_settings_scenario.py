@@ -21,7 +21,13 @@ class SettingsScenarioTests(unittest.TestCase):
             "resetA": {**changed, "getUserAgentString": "native"}, "zoomAndImagesA": zoom, "zoomAndImagesB": dict(default),
             "defaultNavigatorUserAgent": '"native"', "overrideNavigatorUserAgent": '"ProbeAgent/42"', "resetNavigatorUserAgent": '"native"',
             "javascriptDefaultPage": {"title": "before"}, "javascriptEnabledPage": {"title": "script-ran"},
-            "javascriptSiblingPage": {"title": "before"}, "zoom100ImagesEnabled": geometry(20, 1),
+            "javascriptSiblingPage": {"title": "before"}, "javascriptSwapSettings": {"first": False, "second": True},
+            "javascriptSwapFirstPage": {"title": "before"}, "javascriptSwapSecondPage": {"title": "script-ran"},
+            "legacySettings": {"saveFormData": [False, False, False], "savePassword": [False, False, False],
+                "lightTouch": [False, False, False], "defaultZoom": ["MEDIUM", "MEDIUM", "MEDIUM"],
+                "databasePath": ["", "", ""], "pluginState": ["OFF", "ON", "ON_DEMAND", "OFF"],
+                "siblingPluginState": ["OFF", "OFF", "OFF", "OFF"]},
+            "zoom100ImagesEnabled": geometry(20, 1),
             "zoom200ImagesDisabled": geometry(40, 0), "zoom200ImagesReenabled": geometry(40, 1)}}
 
     def events(self):
@@ -42,16 +48,28 @@ class SettingsScenarioTests(unittest.TestCase):
 
     def test_faults_are_detected(self):
         counts = {"/settings-image-a": 1, "/settings-image-c": 1}
-        for fault in ("ua", "frame", "javascript", "network", "image", "missing"):
+        for fault in ("ua", "frame", "javascript", "swap_first", "swap_second", "swap_settings", "network", "image", "missing"):
             with self.subTest(fault=fault):
                 value = self.sample(); fixture = dict(counts); obs = value["observations"]; events = self.events()
                 if fault == "ua": obs["resetA"]["getUserAgentString"] = "wrong"
                 if fault == "frame": obs["zoom200ImagesDisabled"] = json.dumps({"height": 40, "frameHeight": 20, "imageWidth": 0})
                 if fault == "javascript": obs["javascriptSiblingPage"]["title"] = "script-ran"
+                if fault == "swap_first": obs["javascriptSwapFirstPage"]["title"] = "script-ran"
+                if fault == "swap_second": obs["javascriptSwapSecondPage"]["title"] = "before"
+                if fault == "swap_settings": obs["javascriptSwapSettings"]["second"] = False
                 if fault == "network": events.insert(1, {"path": "/settings-image-b"})
                 if fault == "image": obs["zoom200ImagesDisabled"] = json.dumps({"height": 40, "frameHeight": 40, "imageWidth": 1})
                 if fault == "missing": del obs["zoomAndImagesA"]
                 self.assertTrue(scenario.validate_settings(value, fixture, events=events)[0])
+
+    def test_legacy_transitions_and_sibling_isolation_are_required(self):
+        counts = {"/settings-image-a": 1, "/settings-image-c": 1}
+        for key in ("saveFormData", "savePassword", "lightTouch", "defaultZoom", "databasePath", "pluginState", "siblingPluginState"):
+            with self.subTest(key=key):
+                value = self.sample()
+                value["observations"]["legacySettings"][key][1] = None
+                errors, _ = scenario.validate_settings(value, counts, events=self.events())
+                self.assertIn(f"legacy setting mismatch: {key}", errors)
 
     def test_runner_persists_differences(self):
         stock = self.sample(); stock["fixtureCounts"] = {"/settings-image-a": 1, "/settings-image-c": 1}
