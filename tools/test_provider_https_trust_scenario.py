@@ -48,6 +48,23 @@ class HttpsTrustTests(unittest.TestCase):
         missing = self.sample(); del missing["rejected"]
         self.assertTrue(self.validate(missing)[0])
 
+    def test_https_network_gate_rejects_partial_and_wrong_path_evidence(self):
+        result = self.sample()
+        evidence = [[{"path": "/cookie-probe"}], [], [], [{"path": "/https-trust-redirect"}], []]
+        self.assertEqual(scenario.https_network_trust_errors(result, *evidence), [])
+        for index in range(len(evidence)):
+            with self.subTest(index=index):
+                changed = copy.deepcopy(evidence)
+                changed[index] = ([{"path": "/wrong"}] if not changed[index] else [])
+                self.assertTrue(scenario.https_network_trust_errors(result, *changed))
+        changed = copy.deepcopy(evidence); changed[0].append({"path": "/other"})
+        self.assertTrue(scenario.https_network_trust_errors(result, *changed))
+        changed_result = copy.deepcopy(result); changed_result["platformTlsPolicy"]["ipHostRejected"] = False
+        self.assertTrue(scenario.https_network_trust_errors(changed_result, *evidence))
+        changed_result = copy.deepcopy(result); changed_result["rejected"]["sslPrimary"] = 4
+        self.assertEqual(scenario.https_network_trust_errors(changed_result, *evidence), [])
+        self.assertTrue(self.validate(changed_result, result)[1])
+
     def test_cleartext_scope_checks_allow_block_redirect_and_subresource(self):
         result = {"token": self.token, "targetSdk": 33, "networkSecurityPolicy": {"127.0.0.1": True, "localhost": False},
                   "allowed": self.policy(False), "cleartext": self.policy(True),

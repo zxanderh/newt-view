@@ -728,6 +728,7 @@ public final class GeckoRuntime implements Parcelable {
     if (context.getApplicationInfo().targetSdkVersion >= Build.VERSION_CODES.O) {
       WebViewEmbeddingCapabilities.enableNativeNetworkPolicy();
     }
+    WebViewEmbeddingCapabilities.enableNativeTlsPolicy();
     return create(context, settings, true);
   }
 

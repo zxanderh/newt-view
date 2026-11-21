@@ -28,6 +28,28 @@ def normalize_token(value, token):
     return value
 
 
+def https_network_trust_errors(result, trusted_requests, rejected_requests, cleartext_requests,
+                               redirect_requests, redirect_target_requests):
+    errors = []
+    if not re.fullmatch(r"[0-9a-f]{32}", str(result.get("token", ""))):
+        errors.append("invalid fixture token")
+    policy = result.get("platformTlsPolicy")
+    keys = {"trustedHostAccepted", "configuredAnchorUsed", "ipHostRejected"}
+    if (not isinstance(policy, dict) or set(policy) != keys
+            or any(policy[key] is not True for key in keys)):
+        errors.append("Android host TLS trust oracle mismatch")
+    for name, items, path in (("trusted", trusted_requests, "/cookie-probe"),
+                              ("HTTPS redirect", redirect_requests, "/https-trust-redirect")):
+        if (not isinstance(items, list) or len(items) != 1 or not isinstance(items[0], dict)
+                or items[0].get("path") != path):
+            errors.append(f"{name} request not observed exactly once at expected path")
+    for name, items in (("rejected TLS", rejected_requests), ("direct denied cleartext", cleartext_requests),
+                        ("redirected denied cleartext", redirect_target_requests)):
+        if items != []:
+            errors.append(f"{name} request reached server or evidence missing")
+    return errors
+
+
 def validate(result, trusted_requests, rejected_requests, baseline=None, *, cleartext_requests=None, redirect_requests=None, redirect_target_requests=None):
     errors, differences = [], []
     if not re.fullmatch(r"[0-9a-f]{32}", str(result.get("token", ""))):
@@ -89,14 +111,19 @@ def run_https_trust_scenario(device, extras, out, label, server, baseline=None, 
         redirect = list(server.https_trust_requests.get(token, []))
     errors, differences = validate(result, trusted, rejected, baseline, cleartext_requests=cleartext,
                                    redirect_requests=redirect, redirect_target_requests=redirect_target)
-    result["checks"] = {"httpsTrust": {"passed": not errors and not differences, "errors": errors}}
+    network_errors = https_network_trust_errors(result, trusted, rejected, cleartext, redirect, redirect_target)
+    result["checks"] = {
+        "httpsNetworkTrust": {"passed": not network_errors, "errors": network_errors},
+        "httpsTrust": {"passed": not errors and not differences and not network_errors,
+                       "errors": errors + network_errors},
+    }
     result["differences"] = differences
     result["trustedRequests"] = trusted
     result["rejectedRequests"] = rejected
     result["cleartextRequests"] = cleartext
     result["redirectRequests"] = redirect
     result["redirectTargetRequests"] = redirect_target
-    result["passed"] = bool(result.get("passed")) and not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences and not network_errors
     if not result["passed"]: result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

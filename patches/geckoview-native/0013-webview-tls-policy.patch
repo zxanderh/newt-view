@@ -1,0 +1,558 @@
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/EnterpriseRoots.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/EnterpriseRoots.java
+@@ -4,7 +4,9 @@
+
+ package org.mozilla.gecko;
+
++import android.net.http.X509TrustManagerExtensions;
+ import android.util.Log;
++import java.io.ByteArrayInputStream;
+ import java.io.IOException;
+ import java.security.KeyStore;
+ import java.security.KeyStoreException;
+@@ -12,14 +14,80 @@
+ import java.security.cert.Certificate;
+ import java.security.cert.CertificateEncodingException;
+ import java.security.cert.CertificateException;
++import java.security.cert.CertificateFactory;
++import java.security.cert.X509Certificate;
+ import java.util.ArrayList;
+ import java.util.Enumeration;
++import java.util.List;
++import javax.net.ssl.TrustManager;
++import javax.net.ssl.TrustManagerFactory;
++import javax.net.ssl.X509TrustManager;
+ import org.mozilla.gecko.annotation.WrapForJNI;
+
+ // This class implements the functionality needed to find third-party root
+ // certificates that have been added to the android CA store.
+ public class EnterpriseRoots {
+   private static final String LOGTAG = "EnterpriseRoots";
++  private static volatile boolean sWebViewTlsPolicyEnabled;
++
++  /** Enable the host app's Android TLS trust policy for the WebView provider. */
++  public static void enableWebViewTlsPolicy() {
++    sWebViewTlsPolicyEnabled = true;
++  }
++
++  @WrapForJNI(calledFrom = "any")
++  private static boolean isWebViewTlsPolicyEnabled() {
++    return sWebViewTlsPolicyEnabled;
++  }
++
++  /** Return the platform-validated chain, or null if validation cannot succeed. */
++  @WrapForJNI(calledFrom = "any")
++  private static byte[][] verifyWebViewServerCertificate(byte[][] chain, String hostname) {
++    if (!sWebViewTlsPolicyEnabled || chain == null || chain.length == 0 || hostname == null
++        || hostname.isEmpty()) {
++      return null;
++    }
++    try {
++      CertificateFactory certificates = CertificateFactory.getInstance("X.509");
++      X509Certificate[] input = new X509Certificate[chain.length];
++      for (int i = 0; i < chain.length; i++) {
++        if (chain[i] == null || chain[i].length == 0) {
++          return null;
++        }
++        ByteArrayInputStream bytes = new ByteArrayInputStream(chain[i]);
++        input[i] = (X509Certificate) certificates.generateCertificate(bytes);
++        if (bytes.available() != 0) {
++          return null;
++        }
++      }
++      TrustManagerFactory factory =
++          TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
++      factory.init((KeyStore) null);
++      X509TrustManager manager = null;
++      for (TrustManager candidate : factory.getTrustManagers()) {
++        if (candidate instanceof X509TrustManager) {
++          manager = (X509TrustManager) candidate;
++          break;
++        }
++      }
++      if (manager == null) {
++        return null;
++      }
++      List<X509Certificate> validated =
++          new X509TrustManagerExtensions(manager).checkServerTrusted(input, "RSA", hostname);
++      if (validated == null || validated.isEmpty()) {
++        return null;
++      }
++      byte[][] output = new byte[validated.size()][];
++      for (int i = 0; i < output.length; i++) {
++        output[i] = validated.get(i).getEncoded();
++      }
++      return output;
++    } catch (Exception ignored) {
++      // Treat malformed certificates, policy rejection, and bridge failures alike.
++      return null;
++    }
++  }
+
+   // Gecko calls this function from C++ to find third-party root certificates
+   // it can use as trust anchors for TLS connections.
+--- a/security/certverifier/CertVerifier.cpp
++++ b/security/certverifier/CertVerifier.cpp
+@@ -489,15 +489,40 @@
+     /*optional out*/ CertificateTransparencyInfo* ctInfo,
+     /*optional out*/ bool* isBuiltChainRootBuiltInRoot,
+     /*optional out*/ bool* madeOCSPRequests,
+-    /*optional out*/ IssuerSources* issuerSources) {
++    /*optional out*/ IssuerSources* issuerSources,
++    /*optional in*/ const Input* appTrustAnchor) {
+   MOZ_LOG(gCertVerifierLog, LogLevel::Debug, ("Top of VerifyCert\n"));
+
+   MOZ_ASSERT(usage == VerifyUsage::TLSServer || !(flags & FLAG_MUST_BE_EV));
+   MOZ_ASSERT(usage == VerifyUsage::TLSServer || !keySizeStatus);
+
++  if (appTrustAnchor && usage != VerifyUsage::TLSServer) {
++    return Result::FATAL_ERROR_INVALID_ARGS;
++  }
++  const Input* effectiveAppTrustAnchor = appTrustAnchor;
++  bool appTrustAnchorIsBuiltInRoot = false;
++  if (effectiveAppTrustAnchor) {
++    if (!effectiveAppTrustAnchor->GetLength()) {
++      return Result::FATAL_ERROR_INVALID_ARGS;
++    }
++    BackCert appRoot(*effectiveAppTrustAnchor, EndEntityOrCA::MustBeCA,
++                     nullptr);
++    Result anchorResult = appRoot.Init();
++    if (anchorResult != Success) {
++      return anchorResult;
++    }
++  }
++
+   if (NS_FAILED(BlockUntilLoadableCertsLoaded())) {
+     return Result::FATAL_ERROR_LIBRARY_FAILURE;
+   }
++  if (effectiveAppTrustAnchor) {
++    Result anchorResult = IsCertBuiltInRoot(*effectiveAppTrustAnchor,
++                                            appTrustAnchorIsBuiltInRoot);
++    if (anchorResult != Success) {
++      return anchorResult;
++    }
++  }
+   if (NS_FAILED(CheckForSmartCardChanges())) {
+     return Result::FATAL_ERROR_LIBRARY_FAILURE;
+   }
+@@ -614,7 +639,8 @@
+             mCertShortLifetimeInDays, MIN_RSA_BITS, mCRLiteMode,
+             originAttributes, mThirdPartyRootInputs,
+             mThirdPartyIntermediateInputs, extraCertificates, sctsFromTLSInput,
+-            mCTVerifier, builtChain, pinningTelemetryInfo, hostname);
++            mCTVerifier, builtChain, pinningTelemetryInfo, hostname,
++            effectiveAppTrustAnchor, appTrustAnchorIsBuiltInRoot);
+         rv = BuildCertChainForOneKeyUsage(
+             trustDomain, certDER, time,
+             KeyUsage::digitalSignature,  // (EC)DHE
+@@ -676,7 +702,8 @@
+             mCertShortLifetimeInDays, keySizeOptions[i], mCRLiteMode,
+             originAttributes, mThirdPartyRootInputs,
+             mThirdPartyIntermediateInputs, extraCertificates, sctsFromTLSInput,
+-            mCTVerifier, builtChain, pinningTelemetryInfo, hostname);
++            mCTVerifier, builtChain, pinningTelemetryInfo, hostname,
++            effectiveAppTrustAnchor, appTrustAnchorIsBuiltInRoot);
+         rv = BuildCertChainForOneKeyUsage(
+             trustDomain, certDER, time,
+             KeyUsage::digitalSignature,  //(EC)DHE
+@@ -872,7 +899,8 @@
+     /*optional out*/ CertificateTransparencyInfo* ctInfo,
+     /*optional out*/ bool* isBuiltChainRootBuiltInRoot,
+     /*optional out*/ bool* madeOCSPRequests,
+-    /*optional out*/ IssuerSources* issuerSources) {
++    /*optional out*/ IssuerSources* issuerSources,
++    /*optional in*/ const Input* appTrustAnchor) {
+   // XXX: MOZ_ASSERT(pinarg);
+   MOZ_ASSERT(!hostname.IsEmpty());
+
+@@ -902,7 +930,8 @@
+       PromiseFlatCString(hostname).get(), builtChain, flags, extraCertificates,
+       stapledOCSPResponse, sctsFromTLS, originAttributes, evStatus,
+       ocspStaplingStatus, keySizeStatus, pinningTelemetryInfo, ctInfo,
+-      &isBuiltChainRootBuiltInRootLocal, madeOCSPRequests, issuerSources);
++      &isBuiltChainRootBuiltInRootLocal, madeOCSPRequests, issuerSources,
++      appTrustAnchor);
+   if (rv != Success) {
+     // we don't use the certificate for path building, so this parameter doesn't
+     // matter
+--- a/security/certverifier/CertVerifier.h
++++ b/security/certverifier/CertVerifier.h
+@@ -84,6 +84,7 @@
+   ThirdPartyCertificates,  // a third-party certificate gleaned from the OS
+   NSSCertDB,  // a certificate found in the profile's NSS certificate DB
+   BuiltInRootsModule,  // a root from the built-in roots module
++  AppTrustAnchor,  // an app-approved, per-verification trust anchor
+ };
+
+ using IssuerSources = EnumSet<IssuerSource>;
+@@ -208,7 +209,8 @@
+       /*optional out*/ CertificateTransparencyInfo* ctInfo = nullptr,
+       /*optional out*/ bool* isBuiltChainRootBuiltInRoot = nullptr,
+       /*optional out*/ bool* madeOCSPRequests = nullptr,
+-      /*optional out*/ IssuerSources* = nullptr);
++      /*optional out*/ IssuerSources* = nullptr,
++      /*optional in*/ const mozilla::pkix::Input* appTrustAnchor = nullptr);
+
+   mozilla::pkix::Result VerifySSLServerCert(
+       const nsTArray<uint8_t>& peerCert, mozilla::pkix::Time time, void* pinarg,
+@@ -230,7 +232,8 @@
+       /*optional out*/ CertificateTransparencyInfo* ctInfo = nullptr,
+       /*optional out*/ bool* isBuiltChainRootBuiltInRoot = nullptr,
+       /*optional out*/ bool* madeOCSPRequests = nullptr,
+-      /*optional out*/ IssuerSources* = nullptr);
++      /*optional out*/ IssuerSources* = nullptr,
++      /*optional in*/ const mozilla::pkix::Input* appTrustAnchor = nullptr);
+
+   enum OcspDownloadConfig { ocspOff = 0, ocspOn = 1, ocspEVOnly = 2 };
+   enum OcspStrictConfig { ocspRelaxed = 0, ocspStrict };
+--- a/security/certverifier/NSSCertDBTrustDomain.cpp
++++ b/security/certverifier/NSSCertDBTrustDomain.cpp
+@@ -73,7 +73,9 @@
+     const UniquePtr<mozilla::ct::MultiLogCTVerifier>& ctVerifier,
+     /*out*/ nsTArray<nsTArray<uint8_t>>& builtChain,
+     /*optional*/ PinningTelemetryInfo* pinningTelemetryInfo,
+-    /*optional*/ const char* hostname)
++    /*optional*/ const char* hostname,
++    /*optional*/ const Input* appTrustAnchor,
++    /*optional*/ bool appTrustAnchorIsBuiltInRoot)
+     : mCertDBTrustType(certDBTrustType),
+       mOCSPFetching(ocspFetching),
+       mOCSPCache(ocspCache),
+@@ -89,6 +91,8 @@
+       mThirdPartyRootInputs(thirdPartyRootInputs),
+       mThirdPartyIntermediateInputs(thirdPartyIntermediateInputs),
+       mExtraCertificates(extraCertificates),
++      mAppTrustAnchor(appTrustAnchor),
++      mAppTrustAnchorIsBuiltInRoot(appTrustAnchorIsBuiltInRoot),
+       mEncodedSCTsFromTLS(encodedSCTsFromTLS),
+       mCTVerifier(ctVerifier),
+       mBuiltChain(builtChain),
+@@ -214,6 +218,17 @@
+   nsTArray<IssuerCandidateWithSource> geckoRootCandidates;
+   nsTArray<IssuerCandidateWithSource> geckoIntermediateCandidates;
+
++  // In app-policy mode, this is the only trust anchor that may terminate the
++  // chain. Keep it first so an alternate path cannot select another root.
++  if (mAppTrustAnchor) {
++    BackCert appRoot(*mAppTrustAnchor, EndEntityOrCA::MustBeCA, nullptr);
++    if (appRoot.Init() == Success &&
++        InputsAreEqual(encodedIssuerName, appRoot.GetSubject())) {
++      geckoRootCandidates.AppendElement(IssuerCandidateWithSource{
++          *mAppTrustAnchor, IssuerSource::AppTrustAnchor});
++    }
++  }
++
+   // We might not have this module if e.g. we're on a Linux distribution that
+   // does something unexpected.
+   nsTArray<nsTArray<uint8_t>> builtInRoots;
+@@ -470,20 +485,27 @@
+     }
+   }
+
+-  // This may be a third-party root.
+-  for (const auto& thirdPartyRootInput : mThirdPartyRootInputs) {
+-    if (InputsAreEqual(candidateCertDER, thirdPartyRootInput)) {
+-      trustLevel = TrustLevel::TrustAnchor;
+-      return Success;
++  const bool isAppTrustAnchor =
++      mAppTrustAnchor && InputsAreEqual(candidateCertDER, *mAppTrustAnchor);
++
++  // Without an app-approved anchor, preserve the existing profile/OS trust
++  // behavior. In app-policy mode these roots may still be path candidates, but
++  // they must not terminate the chain.
++  if (!mAppTrustAnchor) {
++    for (const auto& thirdPartyRootInput : mThirdPartyRootInputs) {
++      if (InputsAreEqual(candidateCertDER, thirdPartyRootInput)) {
++        trustLevel = TrustLevel::TrustAnchor;
++        return Success;
++      }
+     }
+-  }
+
+-  // This may be a third-party intermediate.
+-  for (const auto& thirdPartyIntermediateInput :
+-       mThirdPartyIntermediateInputs) {
+-    if (InputsAreEqual(candidateCertDER, thirdPartyIntermediateInput)) {
+-      trustLevel = TrustLevel::InheritsTrust;
+-      return Success;
++    // This may be a third-party intermediate.
++    for (const auto& thirdPartyIntermediateInput :
++         mThirdPartyIntermediateInputs) {
++      if (InputsAreEqual(candidateCertDER, thirdPartyIntermediateInput)) {
++        trustLevel = TrustLevel::InheritsTrust;
++        return Success;
++      }
+     }
+   }
+
+@@ -492,7 +514,7 @@
+   HashTrustParams(endEntityOrCA, policy, candidateCertDER, mCertDBTrustType,
+                   sha512Hash);
+   uint8_t cachedTrust = 0;
+-  if (sha512Hash.isSome() &&
++  if (!mAppTrustAnchor && sha512Hash.isSome() &&
+       trust_cache_get(mTrustCache, sha512Hash.ref().Elements(), &cachedTrust)) {
+     mozilla::glean::cert_trust_cache::hits.AddToNumerator(1);
+     trustLevel = static_cast<TrustLevel>(cachedTrust);
+@@ -554,6 +576,25 @@
+             return;
+           }
+
++          if (mAppTrustAnchor &&
++              (!isAppTrustAnchor || !mAppTrustAnchorIsBuiltInRoot)) {
++            // App-policy verification is constrained to this exact anchor.
++            // Keep NSS's active-distrust result above, but do not inherit any
++            // other NSS or global third-party trust decision. Non-built-in app
++            // anchors have only Web PKI (any-policy) trust; they cannot
++            // establish EV trust. A built-in app anchor falls through to
++            // Gecko's ordinary NSS trust policy below.
++            if (isAppTrustAnchor && !mAppTrustAnchorIsBuiltInRoot &&
++                endEntityOrCA == EndEntityOrCA::MustBeCA &&
++                policy.IsAnyPolicy()) {
++              trustLevel = TrustLevel::TrustAnchor;
++            } else {
++              trustLevel = TrustLevel::InheritsTrust;
++            }
++            result = Success;
++            return;
++          }
++
+           // For TRUST, we use the CERTDB_TRUSTED_CA bit.
+           if (flags & CERTDB_TRUSTED_CA) {
+             if (policy.IsAnyPolicy()) {
+@@ -571,7 +612,17 @@
+             }
+           }
+         }
+-        trustLevel = TrustLevel::InheritsTrust;
++        if (mAppTrustAnchor && isAppTrustAnchor &&
++            !mAppTrustAnchorIsBuiltInRoot &&
++            endEntityOrCA == EndEntityOrCA::MustBeCA &&
++            policy.IsAnyPolicy()) {
++          // Android may trust an app-configured anchor that has no NSS trust
++          // record. The Java verdict is scoped to this handshake; this remains
++          // only an any-policy path-building anchor.
++          trustLevel = TrustLevel::TrustAnchor;
++        } else {
++          trustLevel = TrustLevel::InheritsTrust;
++        }
+         result = Success;
+       });
+   nsCOMPtr<nsIEventTarget> socketThread(
+@@ -583,7 +634,7 @@
+   if (NS_FAILED(rv)) {
+     return Result::FATAL_ERROR_LIBRARY_FAILURE;
+   }
+-  if (result == Success && sha512Hash.isSome()) {
++  if (!mAppTrustAnchor && result == Success && sha512Hash.isSome()) {
+     uint8_t trust = static_cast<uint8_t>(trustLevel);
+     trust_cache_insert(mTrustCache, sha512Hash.ref().Elements(), trust);
+   }
+@@ -1390,10 +1441,12 @@
+       // Check if this root is also a third-party root. If so, distrust after
+       // doesn't apply to it.
+       bool isThirdPartyRoot = false;
+-      for (const auto& thirdPartyRoot : mThirdPartyRootInputs) {
+-        if (InputsAreEqual(rootInput, thirdPartyRoot)) {
+-          isThirdPartyRoot = true;
+-          break;
++      if (!mAppTrustAnchor) {
++        for (const auto& thirdPartyRoot : mThirdPartyRootInputs) {
++          if (InputsAreEqual(rootInput, thirdPartyRoot)) {
++            isThirdPartyRoot = true;
++            break;
++          }
+         }
+       }
+       if (!isThirdPartyRoot) {
+--- a/security/certverifier/NSSCertDBTrustDomain.h
++++ b/security/certverifier/NSSCertDBTrustDomain.h
+@@ -142,7 +142,9 @@
+       const UniquePtr<mozilla::ct::MultiLogCTVerifier>& ctVerifier,
+       /*out*/ nsTArray<nsTArray<uint8_t>>& builtChain,
+       /*optional*/ PinningTelemetryInfo* pinningTelemetryInfo = nullptr,
+-      /*optional*/ const char* hostname = nullptr);
++      /*optional*/ const char* hostname = nullptr,
++      /*optional*/ const mozilla::pkix::Input* appTrustAnchor = nullptr,
++      /*optional*/ bool appTrustAnchorIsBuiltInRoot = false);
+
+   virtual Result FindIssuer(mozilla::pkix::Input encodedIssuerName,
+                             IssuerChecker& checker,
+@@ -293,6 +295,8 @@
+   const nsTArray<mozilla::pkix::Input>&
+       mThirdPartyIntermediateInputs;                              // non-owning
+   const Maybe<nsTArray<nsTArray<uint8_t>>>& mExtraCertificates;   // non-owning
++  const mozilla::pkix::Input* mAppTrustAnchor;                    // non-owning
++  const bool mAppTrustAnchorIsBuiltInRoot;
+   const mozilla::pkix::Input& mEncodedSCTsFromTLS;                // non-owning
+   const UniquePtr<mozilla::ct::MultiLogCTVerifier>& mCTVerifier;  // non-owning
+   nsTArray<nsTArray<uint8_t>>& mBuiltChain;                       // non-owning
+--- a/security/manager/ssl/CommonSocketControl.cpp
++++ b/security/manager/ssl/CommonSocketControl.cpp
+@@ -198,6 +198,13 @@
+     return NS_OK;
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  // This provider can apply host-specific Android trust rules. The existing
++  // connection was verified for a different host, so it cannot establish
++  // trust for this one without a new handshake and host-specific validation.
++  return NS_OK;
++#endif
++
+   // Before checking the server certificate we need to make sure the
+   // handshake has completed.
+   if (!mHandshakeCompleted || !HasServerCert()) {
+--- a/security/manager/ssl/SSLServerCertVerification.cpp
++++ b/security/manager/ssl/SSLServerCertVerification.cpp
+@@ -91,6 +91,11 @@
+
+ #include "SSLServerCertVerification.h"
+
++#ifdef MOZ_WIDGET_ANDROID
++#  include "mozilla/java/EnterpriseRootsWrappers.h"
++#  include "mozilla/jni/Utils.h"
++#endif
++
+ #include "CertVerifier.h"
+ #include "CryptoTask.h"
+ #include "ExtendedValidation.h"
+@@ -608,6 +613,44 @@
+   }
+ }
+
++#ifdef MOZ_WIDGET_ANDROID
++// This runs on the certificate-verification worker in the consuming app's
++// process. Neither the Java UI nor the socket transport thread waits on Java.
++static Maybe<nsTArray<nsTArray<uint8_t>>> CheckAndroidAppTrust(
++    const nsTArray<nsTArray<uint8_t>>& aPeerChain, const nsACString& aHostname) {
++  if (!jni::IsAvailable() || aPeerChain.IsEmpty() || aHostname.IsEmpty()) {
++    return Nothing();
++  }
++  auto peer = jni::ObjectArray::New<jni::ByteArray>(aPeerChain.Length());
++  for (size_t i = 0; i < aPeerChain.Length(); ++i) {
++    const auto& der = aPeerChain[i];
++    peer->SetElement(i, jni::ByteArray::New(
++                            reinterpret_cast<const int8_t*>(der.Elements()),
++                            der.Length()));
++  }
++  jni::ObjectArray::LocalRef validated =
++      java::EnterpriseRoots::VerifyWebViewServerCertificate(
++          peer, NS_ConvertASCIItoUTF16(aHostname));
++  if (!validated || !validated->Length()) {
++    return Nothing();
++  }
++  nsTArray<nsTArray<uint8_t>> chain;
++  for (size_t i = 0; i < validated->Length(); ++i) {
++    jni::ByteArray::LocalRef der = validated->GetElement(i);
++    if (!der || !der->Length()) {
++      return Nothing();
++    }
++    const auto bytes = der->GetElements();
++    chain.EmplaceBack(reinterpret_cast<const uint8_t*>(bytes.Elements()),
++                      bytes.Length());
++  }
++  if (chain[0] != aPeerChain[0]) {
++    return Nothing();
++  }
++  return Some(std::move(chain));
++}
++#endif
++
+ // Note: Takes ownership of |peerCertChain| if SECSuccess is not returned.
+ Result AuthCertificate(
+     CertVerifier& certVerifier, void* aPinArg,
+@@ -622,15 +665,30 @@
+     /*out*/ EVStatus& evStatus,
+     /*out*/ CertificateTransparencyInfo& certificateTransparencyInfo,
+     /*out*/ bool& aIsBuiltCertChainRootBuiltInRoot,
+-    /*out*/ bool& aMadeOCSPRequests) {
++    /*out*/ bool& aMadeOCSPRequests,
++    const Maybe<nsTArray<nsTArray<uint8_t>>>& aAppValidatedChain) {
+   CertVerifier::OCSPStaplingStatus ocspStaplingStatus =
+       CertVerifier::OCSP_STAPLING_NEVER_CHECKED;
+   KeySizeStatus keySizeStatus = KeySizeStatus::NeverChecked;
+   PinningTelemetryInfo pinningTelemetryInfo;
+
+   nsTArray<nsTArray<uint8_t>> peerCertsBytes;
+-  // Don't include the end-entity certificate.
+-  if (!peerCertChain.IsEmpty()) {
++  Input appTrustAnchor;
++  if (aAppValidatedChain) {
++    const auto& chain = *aAppValidatedChain;
++    const auto& anchor = chain.LastElement();
++    Result result = appTrustAnchor.Init(anchor.Elements(), anchor.Length());
++    if (result != Success) {
++      return result;
++    }
++    // The Android manager may have found an intermediate outside the peer
++    // chain. Only its terminal certificate is eligible as a trust anchor.
++    if (chain.Length() > 2) {
++      std::transform(chain.cbegin() + 1, chain.cend() - 1,
++                     MakeBackInserter(peerCertsBytes),
++                     [](const auto& der) { return der.Clone(); });
++    }
++  } else if (!peerCertChain.IsEmpty()) {
+     std::transform(
+         peerCertChain.cbegin() + 1, peerCertChain.cend(),
+         MakeBackInserter(peerCertsBytes),
+@@ -644,7 +702,8 @@
+       sctsFromTLSExtension, dcInfo, aOriginAttributes, &evStatus,
+       &ocspStaplingStatus, &keySizeStatus, &pinningTelemetryInfo,
+       &certificateTransparencyInfo, &aIsBuiltCertChainRootBuiltInRoot,
+-      &aMadeOCSPRequests, &issuerSources);
++      &aMadeOCSPRequests, &issuerSources,
++      aAppValidatedChain ? &appTrustAnchor : nullptr);
+
+   CollectCertTelemetry(rv, evStatus, ocspStaplingStatus, keySizeStatus,
+                        pinningTelemetryInfo, builtCertChain,
+@@ -795,12 +854,24 @@
+   bool madeOCSPRequests = false;
+   nsTArray<nsTArray<uint8_t>> builtChainBytesArray;
+   nsTArray<uint8_t> certBytes(mPeerCertChain.ElementAt(0).Clone());
+-  Result result = AuthCertificate(
+-      *certVerifier, mPinArg, certBytes, mPeerCertChain, mHostName,
+-      mOriginAttributes, mStapledOCSPResponse, mSCTsFromTLSExtension, mDCInfo,
+-      mProviderFlags, mTime, mCertVerifierFlags, builtChainBytesArray, evStatus,
+-      certificateTransparencyInfo, isCertChainRootBuiltInRoot,
+-      madeOCSPRequests);
++  bool requireAppTrust = false;
++  Maybe<nsTArray<nsTArray<uint8_t>>> appValidatedChain;
++#ifdef MOZ_WIDGET_ANDROID
++  requireAppTrust = !jni::IsAvailable() ||
++                    java::EnterpriseRoots::IsWebViewTlsPolicyEnabled();
++  if (requireAppTrust) {
++    appValidatedChain = CheckAndroidAppTrust(mPeerCertChain, mHostName);
++  }
++#endif
++  Result result = Result::ERROR_ADDITIONAL_POLICY_CONSTRAINT_FAILED;
++  if (!requireAppTrust || appValidatedChain) {
++    result = AuthCertificate(
++        *certVerifier, mPinArg, certBytes, mPeerCertChain, mHostName,
++        mOriginAttributes, mStapledOCSPResponse, mSCTsFromTLSExtension, mDCInfo,
++        mProviderFlags, mTime, mCertVerifierFlags, builtChainBytesArray,
++        evStatus, certificateTransparencyInfo, isCertChainRootBuiltInRoot,
++        madeOCSPRequests, appValidatedChain);
++  }
+
+   TimeDuration elapsed = TimeStamp::Now() - jobStartTime;
+   if (result == Success) {
+@@ -829,10 +900,14 @@
+   PRErrorCode error = MapResultToPRErrorCode(result);
+   nsITransportSecurityInfo::OverridableErrorCategory overridableErrorCategory =
+       nsITransportSecurityInfo::OverridableErrorCategory::ERROR_UNSET;
+-  nsCOMPtr<nsIX509Cert> cert(new nsNSSCertificate(std::move(certBytes)));
+-  PRErrorCode finalError = AuthCertificateParseResults(
+-      mAddrForLogging, mHostName, mPort, mOriginAttributes, cert, mTime, error,
+-      overridableErrorCategory);
++  PRErrorCode finalError = error;
++  // A WebView handshake must pass both the Android and Gecko verifiers.
++  if (!requireAppTrust) {
++    nsCOMPtr<nsIX509Cert> cert(new nsNSSCertificate(std::move(certBytes)));
++    finalError = AuthCertificateParseResults(
++        mAddrForLogging, mHostName, mPort, mOriginAttributes, cert, mTime, error,
++        overridableErrorCategory);
++  }
+
+   // NB: finalError may be 0 here, in which the connection will continue.
+   nsresult rv = mResultTask->Dispatch(
