@@ -34,7 +34,8 @@ def compare(result, baseline):
     return differences
 
 
-def run_cookie_policy_scenario(device, extras, out, label, fixture_server, https_server, baseline=None, *, global_only=False):
+def run_cookie_policy_scenario(device, extras, out, label, fixture_server, https_server, baseline=None, *,
+                               global_only=False, top_server=None, topology="cross-site"):
     if global_only: extras = {**extras, "globalOnly": "true"}
     result = device.run_instrumentation(stock.PACKAGE, stock.COMPONENT, extras, out, label, timeout=90)
     token = result.get("token")
@@ -45,7 +46,12 @@ def run_cookie_policy_scenario(device, extras, out, label, fixture_server, https
     if https_server is not None:
         with https_server.cookie_policy_lock:
             policy_events.extend(https_server.cookie_policy_events.get(token, []))
-    errors = stock.validate(result, events, policy_events, global_only=global_only)
+    if top_server is not None and top_server is not fixture_server:
+        with top_server.cookie_policy_lock:
+            policy_events.extend(top_server.cookie_policy_events.get(token, []))
+    errors = stock.validate(result, events, policy_events, global_only=global_only,
+                            top_host="127.0.0.1:" if topology == "cross-site" else "localhost:",
+                            same_site=topology == "port-change")
     result["fixtureEvents"] = events
     differences = compare(result, baseline) if baseline is not None else []
     result["instrumentationChecks"] = result.get("checks")

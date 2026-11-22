@@ -5,8 +5,10 @@ import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.http.SslError;
+import android.net.http.SslCertificate;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.os.Looper;
 import android.security.NetworkSecurityPolicy;
 import android.webkit.SslErrorHandler;
 import android.webkit.WebResourceError;
@@ -18,6 +20,7 @@ import android.util.Base64;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.security.KeyStore;
+import java.security.MessageDigest;
 import java.security.cert.CertificateException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -37,7 +40,7 @@ import org.json.JSONTokener;
 /** Tests the host APK's localhost trust anchor with an IP outside that domain configuration. */
 public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
     private String expectedProvider, base, httpBase, tlsFixtureLeaf;
-    private boolean cleartextOnly;
+    private boolean cleartextOnly, sslCallbackProbe;
     private HostActivity activity;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
@@ -46,6 +49,7 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         httpBase = args.getString("baseUrl");
         tlsFixtureLeaf = args.getString("tlsFixtureLeaf");
         cleartextOnly = Boolean.parseBoolean(args.getString("cleartextOnly", "false"));
+        sslCallbackProbe = Boolean.parseBoolean(args.getString("sslCallbackProbe", "false"));
         start();
     }
     private static void require(boolean condition, String message) {
@@ -110,6 +114,50 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         synchronized (events) {
             return new JSONObject().put("completed", completed).put("events", new JSONArray(events.toString()));
         }
+    }
+    // Separate views, cancellation first: a proceed decision may be cached by
+    // the provider for later requests to the same host/certificate.
+    private JSONObject loadSslDecision(String url, boolean proceed) throws Exception {
+        CountDownLatch finished = new CountDownLatch(1);
+        JSONArray events = new JSONArray();
+        AtomicReference<WebView> target = new AtomicReference<>();
+        AtomicReference<String> certificateSha256 = new AtomicReference<>();
+        runOnMainSync(() -> {
+            WebView view = new WebView(activity); target.set(view);
+            view.setWebViewClient(new WebViewClient() {
+                private void record(WebView v, String kind, String address, int code) {
+                    try { synchronized (events) { events.put(new JSONObject().put("kind", kind)
+                        .put("url", address == null ? JSONObject.NULL : address).put("code", code)
+                        .put("owner", v == view).put("onUi", Looper.myLooper() == Looper.getMainLooper())); } }
+                    catch (Exception e) { throw new RuntimeException(e); }
+                }
+                @Override public void onPageStarted(WebView v, String u, Bitmap icon) { record(v, "start", u, 0); }
+                @Override public void onPageFinished(WebView v, String u) { record(v, "finish", u, 0); if (url.equals(u)) finished.countDown(); }
+                @Override public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                    record(v, "sslError", error.getUrl(), error.getPrimaryError());
+                    try {
+                        Bundle state = SslCertificate.saveState(error.getCertificate());
+                        byte[] encoded = state == null ? null : state.getByteArray("x509-certificate");
+                        if (encoded != null) {
+                            byte[] digest = MessageDigest.getInstance("SHA-256").digest(encoded);
+                            StringBuilder hex = new StringBuilder();
+                            for (byte b : digest) hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 0xff));
+                            certificateSha256.set(hex.toString());
+                        }
+                    } catch (Exception ignored) { }
+                    if (proceed) handler.proceed(); else handler.cancel();
+                }
+                @Override public void onReceivedError(WebView v, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame()) record(v, "error", request.getUrl().toString(), error.getErrorCode());
+                }
+            });
+            view.loadUrl(url);
+        });
+        boolean completed = finished.await(15, TimeUnit.SECONDS);
+        runOnMainSync(() -> { WebView view = target.get(); if (view != null) { view.stopLoading(); view.destroy(); } });
+        synchronized (events) { return new JSONObject().put("completed", completed)
+            .put("certificateSha256", certificateSha256.get() == null ? JSONObject.NULL : certificateSha256.get())
+            .put("events", new JSONArray(events.toString())); }
     }
     private JSONObject platformTlsPolicy() throws Exception {
         require(tlsFixtureLeaf != null && !tlsFixtureLeaf.isEmpty(), "TLS fixture leaf missing");
@@ -186,6 +234,11 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
                 result.put("cleartext", loadPolicy(cleartextBase + "/cookie-probe?token=" + token + "cleartext"));
                 String port = httpBase.substring(httpBase.lastIndexOf(':') + 1);
                 result.put("redirect", loadPolicy(base + "/https-trust-redirect?token=" + token + "&port=" + port));
+                if (sslCallbackProbe) {
+                    String wrongHost = base.replace("localhost", "127.0.0.1");
+                    result.put("sslCancel", loadSslDecision(wrongHost + "/cookie-probe?token=" + token + "sslcancel", false));
+                    result.put("sslProceed", loadSslDecision(wrongHost + "/cookie-probe?token=" + token + "sslproceed", true));
+                }
             }
             passed = true;
         } catch (Throwable error) {

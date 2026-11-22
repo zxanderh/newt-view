@@ -16,7 +16,7 @@ COMPONENT = PACKAGE + "/dev.geckowebview.frameworkhost.ProviderCookiePolicyInstr
 CALLBACKS = {"valid", "idempotent", "invalidDomain", "deleteMissing", "deleteExisting", "httpOnlySet", "thirdPartySeed", "disabledManagerSet"}
 
 
-def validate(result, events, policy_events=None, *, global_only=False, top_host="127.0.0.1:"):
+def validate(result, events, policy_events=None, *, global_only=False, top_host="127.0.0.1:", same_site=False):
     errors = []
     token = result.get("token")
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
@@ -62,13 +62,54 @@ def validate(result, events, policy_events=None, *, global_only=False, top_host=
             value = observations.get(key)
             if not isinstance(value, dict) or value.get("done") is not True or value.get("view") != label or value.get("token") != token or not isinstance(value.get("origin"), str) or not value["origin"].startswith("https://localhost:") or value.get("error") is not None or any(not isinstance(value.get(field), str) for field in ("before", "after", "network")):
                 errors.append(f"third-party frame observation missing: {key}")
-        for key, step in (("thirdPartyBlockedLive", "blockedLive"), ("thirdPartyReenabledLive", "reenabledLive")):
+        for key, step, label in (("thirdPartyBlockedLive", "blockedLive", "allow"),
+                                 ("thirdPartyReenabledLive", "reenabledLive", "allow"),
+                                 ("thirdPartyConcurrentAllowed", "reenabledLive", "allow"),
+                                 ("thirdPartyBlockedToAllowed", "reenabledLive", "block"),
+                                 ("thirdPartySecondReblocked", "blockedLive", "block")):
             value = observations.get(key)
-            if (not isinstance(value, dict) or value.get("done") is not True or value.get("view") != "allow"
+            if (not isinstance(value, dict) or value.get("done") is not True or value.get("view") != label
                     or value.get("token") != token or value.get("step") != step or value.get("error") is not None
                     or not isinstance(value.get("origin"), str) or not value["origin"].startswith("https://localhost:")
                     or any(not isinstance(value.get(field), str) for field in ("before", "after", "network"))):
                 errors.append(f"live third-party observation missing: {key}")
+        for key in ("thirdPartyTransitionFirstSetting", "thirdPartyTransitionSecondSetting"):
+            if observations.get(key) is not True:
+                errors.append(f"third-party transition setting mismatch: {key}")
+        transitioned = observations.get("thirdPartyBlockedToAllowed")
+        if isinstance(transitioned, dict) and isinstance(name, str):
+            seed = name + "_third_seed=seed"
+            if seed not in str(transitioned.get("network", "")):
+                errors.append("second-view live allow shared-jar positive control missing")
+        def cookie_has(key, field, marker):
+            row = observations.get(key)
+            return isinstance(row, dict) and marker in str(row.get(field, ""))
+        if isinstance(name, str):
+            seed = name + "_third_seed=seed"
+            allow_set = name + "_set_allow=written"
+            allow_blocked = name + "_js_allow_blockedLive=written"
+            if (not cookie_has("thirdPartyAllowed", "before", allow_set)
+                    or not cookie_has("thirdPartyBlockedLive", "before", seed)
+                    or not cookie_has("thirdPartyBlockedLive", "after", allow_blocked)
+                    or not cookie_has("thirdPartyReenabledLive", "network", allow_blocked)
+                    or not cookie_has("thirdPartyConcurrentAllowed", "network", seed)):
+                errors.append("initially allowed document cookie continuity mismatch")
+            for key in ("thirdPartyBlocked", "thirdPartyBlockedToAllowed", "thirdPartySecondReblocked"):
+                row = observations.get(key)
+                if not isinstance(row, dict):
+                    continue
+                if same_site:
+                    if seed not in row.get("before", "") or seed not in row.get("network", ""):
+                        errors.append(f"same-site second view cookie missing: {key}")
+                elif row.get("before") != "" or row.get("after") != "":
+                    errors.append(f"initially blocked document cookie visibility mismatch: {key}")
+            if not same_site:
+                for key in ("thirdPartyBlockedLive", "thirdPartyBlocked", "thirdPartySecondReblocked"):
+                    row = observations.get(key)
+                    if isinstance(row, dict) and row.get("network") != "":
+                        errors.append(f"blocked third-party network cookie present: {key}")
+                if cookie_has("thirdPartyBlocked", "before", name + "_set_block=written"):
+                    errors.append("blocked third-party response cookie accepted")
         allowed = observations.get("thirdPartyAllowed")
         if isinstance(allowed, dict) and isinstance(name, str):
             expected_seed = f"{name}_third_seed=seed"
@@ -89,13 +130,25 @@ def validate(result, events, policy_events=None, *, global_only=False, top_host=
                     or not isinstance(value.get("origin"), str) or not value["origin"].startswith("https://localhost:")
                     or any(not isinstance(value.get(field), str) for field in ("before", "after", "network"))):
                 errors.append(f"CHIPS observation missing: {key}")
-        chips = observations.get("chipsAllowed")
-        if isinstance(chips, dict) and isinstance(name, str):
-            server, js = name + "_chips_allow=server", name + "_chips_js_allow_initial=written"
-            if (server not in str(chips.get("before", "")) or server not in str(chips.get("after", ""))
-                    or server not in str(chips.get("network", "")) or js not in str(chips.get("after", ""))
-                    or js not in str(chips.get("network", ""))):
-                errors.append("CHIPS allowed-view positive control missing")
+        for key, step in (("chipsBlockedToAllowed", "reenabledLive"), ("chipsSecondReblocked", "blockedLive")):
+            value = observations.get(key)
+            if (not isinstance(value, dict) or value.get("done") is not True or value.get("view") != "block"
+                    or value.get("token") != token or value.get("step") != step or value.get("error") is not None
+                    or not isinstance(value.get("origin"), str) or not value["origin"].startswith("https://localhost:")
+                    or any(not isinstance(value.get(field), str) for field in ("before", "after", "network"))):
+                errors.append(f"live CHIPS observation missing: {key}")
+        if isinstance(name, str):
+            for key, view, step in (("chipsAllowed", "allow", "initial"),
+                                    ("chipsBlocked", "block", "initial"),
+                                    ("chipsBlockedToAllowed", "block", "reenabledLive"),
+                                    ("chipsSecondReblocked", "block", "blockedLive")):
+                js = f"{name}_chips_js_{view}_{step}=written"
+                if not all(cookie_has(key, field, js) for field in ("after", "network")):
+                    errors.append(f"CHIPS script cookie missing: {key}")
+                if step == "initial":
+                    server_cookie = f"{name}_chips_{view}=server"
+                    if not all(cookie_has(key, field, server_cookie) for field in ("before", "after", "network")):
+                        errors.append(f"CHIPS response cookie missing: {key}")
         if not isinstance(policy_events, list):
             errors.append("third-party fixture evidence missing")
         else:
@@ -103,14 +156,15 @@ def validate(result, events, policy_events=None, *, global_only=False, top_host=
                 for path in ("/cookie-policy-top", "/cookie-policy-frame", "/cookie-policy-echo"):
                     matches = [e for e in policy_events if isinstance(e, dict) and e.get("view") == label and e.get("path") == path]
                     prefix = top_host if path.endswith("-top") else "localhost:"
-                    expected_count = 3 if label == "allow" and path == "/cookie-policy-echo" else 1
+                    expected_count = (4 if label == "allow" else 3) if path == "/cookie-policy-echo" else 1
                     if len(matches) != expected_count or any(not match.get("host", "").startswith(prefix) for match in matches):
                         errors.append(f"third-party fixture evidence mismatch: {label} {path}")
             for label in ("allow", "block"):
                 for path in ("/cookie-chips-top", "/cookie-chips-frame", "/cookie-chips-echo"):
                     matches = [e for e in policy_events if isinstance(e, dict) and e.get("view") == label and e.get("path") == path]
                     prefix = top_host if path.endswith("-top") else "localhost:"
-                    if len(matches) != 1 or any(not e.get("host", "").startswith(prefix) for e in matches):
+                    expected_count = 3 if label == "block" and path == "/cookie-chips-echo" else 1
+                    if len(matches) != expected_count or any(not e.get("host", "").startswith(prefix) for e in matches):
                         errors.append(f"CHIPS fixture evidence mismatch: {label} {path}")
     callbacks = result.get("callbacks")
     expected_callbacks = CALLBACKS - ({"thirdPartySeed"} if global_only else set())
@@ -137,7 +191,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial")
     parser.add_argument("--framework-apk", required=True, type=pathlib.Path)
-    parser.add_argument("--third-party-topology", choices=("cross-site", "scheme-change", "port-change"), default="cross-site")
+    parser.add_argument("--third-party-topology", choices=cookie_policy_tls_fixture.THIRD_PARTY_TOPOLOGIES, default="cross-site")
     parser.add_argument("--output", type=pathlib.Path)
     args = parser.parse_args()
     out = args.output or trial.ROOT / "artifacts" / ("cookie-policy-stock-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
@@ -158,15 +212,8 @@ def main():
         with contextlib.ExitStack() as fixtures:
             base, server = fixtures.enter_context(waydroid.fixtures(device))
             https_base, https_server = fixtures.enter_context(cookie_policy_tls_fixture.fixtures(device))
-            top_base, top_server, top_host = base, server, "127.0.0.1:"
-            if args.third_party_topology == "scheme-change":
-                top_base, top_host = base.replace("127.0.0.1", "localhost"), "localhost:"
-            elif args.third_party_topology == "port-change":
-                top_base, top_server = fixtures.enter_context(cookie_policy_tls_fixture.fixtures(device))
-                top_host = "localhost:"
-                top_server.cookie_policy_top_tls = True
-            top_server.cookie_policy_top_host = top_host
-            top_server.cookie_policy_https_port = https_server.server_port
+            top_base, top_server = cookie_policy_tls_fixture.configure_topology(
+                fixtures, device, base, server, https_server, args.third_party_topology)
             report["thirdPartyTopBase"] = top_base
             result = device.run_instrumentation(PACKAGE, COMPONENT,
                 {"expectedProvider": before["package"], "baseUrl": base, "httpsBaseUrl": https_base, "thirdPartyTopBase": top_base}, out, "stock", 90)
@@ -176,7 +223,8 @@ def main():
             for fixture in (top_server, https_server):
                 with fixture.cookie_policy_lock:
                     policy_events.extend(fixture.cookie_policy_events.get(result.get("token"), []))
-        errors = validate(result, events, policy_events, top_host=top_host)
+        errors = validate(result, events, policy_events, top_host=top_server.cookie_policy_top_host,
+                          same_site=args.third_party_topology == "port-change")
         report.update(result=result, fixtureEvents=events, thirdPartyFixtureEvents=policy_events, validationErrors=errors)
         if not result.get("passed") or errors:
             raise RuntimeError("Cookie policy baseline observations incomplete")

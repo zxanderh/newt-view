@@ -12,6 +12,18 @@ MATERIAL = pathlib.Path(__file__).resolve().parent / "fixtures/cookie-policy-tls
 CERTIFICATE = MATERIAL / "TEST_ONLY_server.pem"
 PRIVATE_KEY = MATERIAL / "TEST_ONLY_server.key"
 CA_CERTIFICATE = MATERIAL / "TEST_ONLY_ca.pem"
+THIRD_PARTY_TOPOLOGIES = ("cross-site", "scheme-change", "port-change")
+
+
+def configure_topology(stack, device, base, server, https_server, topology):
+    if topology == "scheme-change":
+        base = base.replace("127.0.0.1", "localhost")
+    elif topology == "port-change":
+        base, server = stack.enter_context(fixtures(device))
+        server.cookie_policy_top_tls = True
+    server.cookie_policy_top_host = "127.0.0.1:" if topology == "cross-site" else "localhost:"
+    server.cookie_policy_https_port = https_server.server_port
+    return base, server
 
 
 def new_server():

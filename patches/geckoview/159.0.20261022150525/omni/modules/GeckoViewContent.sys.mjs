@@ -182,7 +182,8 @@ export class GeckoViewContent extends GeckoViewModule {
       return;
     }
     const previous = this._webViewEvaluationQueue || Promise.resolve();
-    const evaluation = previous.then(() =>
+    const cookiePolicyReady = this.moduleManager.webViewCookiePolicyReady;
+    const evaluation = previous.then(() => cookiePolicyReady).then(() =>
       actor.sendQuery("GeckoView:EvaluateWebViewJavascript", {
         script: aData.script,
       })

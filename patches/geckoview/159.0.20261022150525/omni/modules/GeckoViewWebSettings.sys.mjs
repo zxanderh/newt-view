@@ -5,10 +5,18 @@ import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 export class GeckoViewWebSettings extends GeckoViewModule {
   onInit() {
     this.key = `GeckoViewWebSettings/browser/${this.browser.browsingContext.browserId}`;
-    this.registerListener(["GeckoView:WebSettings:Update", "GeckoView:WebSettings:Inspect"]);
+    this.registerListener(["GeckoView:WebSettings:Update", "GeckoView:WebSettings:Inspect",
+      "GeckoView:WebSettings:ThirdPartyCookies"]);
   }
   async onEvent(event, data, callback) {
     try {
+      if (event === "GeckoView:WebSettings:ThirdPartyCookies") {
+        const update = this.applyThirdPartyCookiePolicy(data.accept);
+        this.moduleManager.webViewCookiePolicyReady = update;
+        await update;
+        callback?.onSuccess();
+        return;
+      }
       if (event === "GeckoView:WebSettings:Inspect") {
         const top = this.browser.browsingContext.top;
         const frames = [];
@@ -61,6 +69,36 @@ export class GeckoViewWebSettings extends GeckoViewModule {
       callback?.onSuccess();
     } catch (error) { callback?.onError(String(error)); }
   }
+
+  async applyThirdPartyCookiePolicy(accept) {
+    const top = this.browser.browsingContext.top;
+    if (typeof accept !== "boolean" || !("webViewThirdPartyCookiePolicy" in top)) {
+      throw new Error("Native per-view cookie policy is unavailable");
+    }
+    const policy = accept ? 2 : 1;
+    top.webViewThirdPartyCookiePolicy = policy;
+
+    // Wait for existing documents before app-dispatched script or navigation.
+    // New documents inherit the synced policy as their contexts are attached.
+    const confirmations = [];
+    function visit(context) {
+      const global = context.currentWindowGlobal;
+      if (global && !global.isClosed && !global.isInProcess) {
+        const actor = global.getActor("GeckoViewWebSettings");
+        confirmations.push(actor.sendQuery("ThirdPartyCookiePolicy").catch(error => {
+          if (!global.isClosed && context.currentWindowGlobal === global) throw error;
+        }));
+      }
+      for (const child of context.children) visit(child);
+    }
+    visit(top);
+    const observed = await Promise.all(confirmations);
+    if (top.webViewThirdPartyCookiePolicy === policy &&
+        observed.some(value => value !== undefined && value !== policy)) {
+      throw new Error("Renderer did not receive per-view cookie policy");
+    }
+  }
+
   onDestroy() {
     Services.ppmm.sharedData.delete(this.key);
     Services.ppmm.sharedData.flush();

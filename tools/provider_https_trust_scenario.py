@@ -1,4 +1,6 @@
 """Compare the host's TLS trust and per-domain cleartext policy with stock."""
+import base64
+import hashlib
 import json
 import pathlib
 import re
@@ -98,12 +100,55 @@ def validate(result, trusted_requests, rejected_requests, baseline=None, *, clea
     return errors, differences
 
 
+def validate_ssl_decisions(result, requests, expected_leaf_sha256, baseline=None):
+    """Validate collection, then compare to stock without assuming proceed is permitted."""
+    errors, differences = [], []
+    token = result.get("token")
+    for name in ("sslCancel", "sslProceed"):
+        obs = result.get(name)
+        events = obs.get("events") if isinstance(obs, dict) else None
+        if (not isinstance(obs, dict) or type(obs.get("completed")) is not bool
+                or not isinstance(events, list) or not events
+                or any(not isinstance(e, dict) or e.get("owner") is not True or e.get("onUi") is not True
+                       or e.get("kind") not in ("start", "finish", "sslError", "error")
+                       or not isinstance(e.get("url"), str) or type(e.get("code")) is not int for e in events)):
+            errors.append(f"{name} callback collection incomplete")
+            continue
+        ssl_events = [e for e in events if e["kind"] == "sslError"]
+        suffix = "sslcancel" if name == "sslCancel" else "sslproceed"
+        if (not isinstance(token, str) or len(ssl_events) != 1
+                or not ssl_events[0]["url"].startswith("https://127.0.0.1:")
+                or not ssl_events[0]["url"].endswith(token + suffix)):
+            errors.append(f"{name} SSL callback identity missing")
+        if obs.get("certificateSha256") != expected_leaf_sha256:
+            errors.append(f"{name} callback certificate differs from fixture leaf")
+        evidence = requests.get(name)
+        if not isinstance(evidence, list) or any(not isinstance(row, dict) or row.get("path") != "/cookie-probe" for row in evidence):
+            errors.append(f"{name} invalid fixture evidence")
+        if baseline is not None:
+            expected = normalize_token(baseline.get(name), baseline.get("token"))
+            actual = normalize_token(obs, result.get("token"))
+            if actual != expected:
+                differences.append({"field": name, "baseline": expected, "candidate": actual})
+            old = baseline.get("sslDecisionRequests", {}).get(name)
+            old_paths = [row.get("path") for row in old] if isinstance(old, list) else None
+            new_paths = [row.get("path") for row in evidence] if isinstance(evidence, list) else None
+            if new_paths != old_paths:
+                differences.append({"field": name + "Requests", "baseline": old_paths, "candidate": new_paths})
+    if requests.get("sslCancel") != []:
+        errors.append("cancelled SSL request reached server")
+    return errors, differences
+
+
 def run_https_trust_scenario(device, extras, out, label, server, baseline=None, *, http_server):
-    result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, timeout=80)
+    callback_probe = extras.get("sslCallbackProbe") == "true"
+    result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, timeout=125 if callback_probe else 80)
     token = result.get("token") or ""
     with server.cookie_probe_lock:
         trusted = list(server.cookie_probe_requests.get(token + "trusted", []))
         rejected = list(server.cookie_probe_requests.get(token + "rejected", []))
+        ssl_requests = {name: list(server.cookie_probe_requests.get(token + suffix, []))
+                        for name, suffix in (("sslCancel", "sslcancel"), ("sslProceed", "sslproceed"))} if callback_probe else None
     with http_server.cookie_probe_lock:
         cleartext = list(http_server.cookie_probe_requests.get(token + "cleartext", []))
         redirect_target = list(http_server.cookie_probe_requests.get(token + "redirect", []))
@@ -112,6 +157,16 @@ def run_https_trust_scenario(device, extras, out, label, server, baseline=None, 
     errors, differences = validate(result, trusted, rejected, baseline, cleartext_requests=cleartext,
                                    redirect_requests=redirect, redirect_target_requests=redirect_target)
     network_errors = https_network_trust_errors(result, trusted, rejected, cleartext, redirect, redirect_target)
+    if callback_probe:
+        try:
+            leaf_sha256 = hashlib.sha256(base64.b64decode(extras["tlsFixtureLeaf"], validate=True)).hexdigest()
+            callback_errors, callback_differences = validate_ssl_decisions(result, ssl_requests, leaf_sha256, baseline)
+        except (KeyError, ValueError, TypeError):
+            callback_errors, callback_differences = ["missing or invalid fixture leaf"], []
+        errors.extend(callback_errors)
+        differences.extend(callback_differences)
+        result["sslDecisionRequests"] = ssl_requests
+        result["sslCallbackProbe"] = True
     result["checks"] = {
         "httpsNetworkTrust": {"passed": not network_errors, "errors": network_errors},
         "httpsTrust": {"passed": not errors and not differences and not network_errors,

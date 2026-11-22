@@ -3,6 +3,7 @@ package dev.geckowebview.provider;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.os.Bundle;
 import android.util.Log;
 import java.io.File;
 import java.util.Objects;
@@ -106,6 +107,14 @@ public final class GeckoRuntimeHost {
             settingsBuilder.arguments(profile == null
                 ? new String[] {"-purgecaches"}
                 : new String[] {"-purgecaches", "-profile", profile.getAbsolutePath()});
+            // Only the provider-owned app-private profile tree may opt into the
+            // native local-lock fast path. Unpatched engines ignore this value.
+            String privateRoot = host.getApplicationInfo().dataDir;
+            if (privateRoot != null && privateRoot.startsWith("/")) {
+                Bundle environment = new Bundle();
+                environment.putString("env0", "MOZ_WEBVIEW_PRIVATE_PROFILE_ROOT=" + privateRoot);
+                settingsBuilder.extras(environment);
+            }
             GeckoRuntimeSettings settings = settingsBuilder.build();
             // Once creation is entered Gecko may have started even if create throws.
             runtimeCreationAttempted = true;

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.net.Uri;
@@ -29,11 +30,15 @@ import android.webkit.WebResourceRequest;
 import android.webkit.ValueCallback;
 import android.content.Intent;
 import android.content.res.Configuration;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Collections;
 import org.mozilla.gecko.util.ThreadUtils;
@@ -52,11 +57,18 @@ import org.mozilla.geckoview.WebViewEmbeddingCapabilities;
 public final class GeckoViewBackend implements InvocationHandler {
     private static final String JAVASCRIPT_URL_PREFIX = "javascript:";
     private static final String SCROLL_METRICS_EVENT = "GeckoView:WebViewScrollMetrics";
+    // CookieManager receives the framework View. Track its backend by view identity.
+    private static final List<WeakReference<GeckoViewBackend>> cookiePolicyViews = new ArrayList<>();
     private final WebView host;
     private final WebView.PrivateAccess privateAccess;
     private final WebViewDelegate webViewDelegate;
     private final Handler callbackHandler;
     private final GeckoWebSettings settings = new GeckoWebSettings();
+    private final Object cookiePolicyLock = new Object();
+    // CookieManager may be called from a thread other than the view creator.
+    private boolean acceptsThirdPartyCookies;
+    private GeckoResult<Void> pendingCookiePolicy;
+    private Throwable cookiePolicyFailure;
 
     private GeckoRuntime runtime;
     private GeckoSession session;
@@ -299,8 +311,73 @@ public final class GeckoViewBackend implements InvocationHandler {
         resourceInterceptor = new WebResourceInterceptor(host, session, () -> webViewClient);
         enableInterceptionIfNeeded();
         geckoView.setSession(session);
+        if (WebViewEmbeddingCapabilities.hasNativeThirdPartyCookiePolicy()) {
+            setThirdPartyCookies(host.getContext().getApplicationInfo().targetSdkVersion
+                < Build.VERSION_CODES.LOLLIPOP);
+            synchronized (cookiePolicyViews) {
+                cookiePolicyViews.removeIf(reference -> reference.get() == null);
+                cookiePolicyViews.add(new WeakReference<>(this));
+            }
+        }
         host.addView(geckoView, new AbsoluteLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 0, 0));
+    }
+
+    static GeckoViewBackend forCookiePolicy(WebView view) {
+        Objects.requireNonNull(view);
+        if (!WebViewEmbeddingCapabilities.hasNativeThirdPartyCookiePolicy()) {
+            throw new UnsupportedOperationException("Gecko per-view cookie policy is unavailable");
+        }
+        synchronized (cookiePolicyViews) {
+            Iterator<WeakReference<GeckoViewBackend>> views = cookiePolicyViews.iterator();
+            while (views.hasNext()) {
+                GeckoViewBackend backend = views.next().get();
+                if (backend == null) views.remove();
+                else if (backend.host == view) return backend;
+            }
+        }
+        throw new IllegalStateException("WebView has no active Gecko cookie policy");
+    }
+
+    void setThirdPartyCookies(boolean accept) {
+        synchronized (cookiePolicyLock) {
+            requireSession();
+            GeckoBundle data = new GeckoBundle();
+            data.putBoolean("accept", accept);
+            GeckoResult<Void> update = session.getWebViewEventDispatcher().queryVoid(
+                "GeckoView:WebSettings:ThirdPartyCookies", data);
+            acceptsThirdPartyCookies = accept;
+            pendingCookiePolicy = update;
+            cookiePolicyFailure = null;
+            update.withHandler(callbackHandler).then(value -> {
+                synchronized (cookiePolicyLock) {
+                    if (pendingCookiePolicy == update) pendingCookiePolicy = null;
+                }
+                return null;
+            }, error -> {
+                synchronized (cookiePolicyLock) {
+                    if (pendingCookiePolicy == update) cookiePolicyFailure = error;
+                }
+                android.util.Log.w("GeckoProvider", "Per-view cookie policy update failed", error);
+                return null;
+            });
+        }
+    }
+
+    boolean getThirdPartyCookies() {
+        synchronized (cookiePolicyLock) {
+            requireSession();
+            if (cookiePolicyFailure != null) {
+                throw new IllegalStateException("Gecko per-view cookie policy update failed", cookiePolicyFailure);
+            }
+            return acceptsThirdPartyCookies;
+        }
+    }
+
+    private GeckoResult<Void> pendingCookiePolicy() {
+        synchronized (cookiePolicyLock) {
+            return pendingCookiePolicy;
+        }
     }
 
     private void enableInterceptionIfNeeded() {
@@ -534,8 +611,10 @@ public final class GeckoViewBackend implements InvocationHandler {
         requireSession();
         final long generation = ++navigationGeneration;
         final GeckoResult<Void> storageBarrier = GeckoWebStorage.pendingClear();
+        final GeckoResult<Void> cookieBarrier = pendingCookiePolicy();
         awaitNavigationBarrier(settings.pendingApply(), uri, generation, "Settings update failed", () ->
-            awaitNavigationBarrier(storageBarrier, uri, generation, "Storage deletion failed", operation));
+            awaitNavigationBarrier(cookieBarrier, uri, generation, "Cookie policy update failed", () ->
+                awaitNavigationBarrier(storageBarrier, uri, generation, "Storage deletion failed", operation)));
     }
 
     private void awaitNavigationBarrier(GeckoResult<Void> barrier, String uri,
@@ -633,7 +712,15 @@ public final class GeckoViewBackend implements InvocationHandler {
         historyIndex = -1;
         historySize = 0;
         historySnapshot = HistorySnapshot.empty();
-        destroyed = true;
+        synchronized (cookiePolicyLock) {
+            destroyed = true;
+        }
+        synchronized (cookiePolicyViews) {
+            cookiePolicyViews.removeIf(reference -> {
+                GeckoViewBackend backend = reference.get();
+                return backend == null || backend == this;
+            });
+        }
         navigationGeneration++;
         if (resourceInterceptor != null) resourceInterceptor.close();
         if (javaInterfaces != null) javaInterfaces.close();

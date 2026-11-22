@@ -48,6 +48,30 @@ class HttpsTrustTests(unittest.TestCase):
         missing = self.sample(); del missing["rejected"]
         self.assertTrue(self.validate(missing)[0])
 
+    def test_ssl_decision_collection_compares_stock_without_assuming_proceed(self):
+        result = self.sample()
+        digest = "a" * 64
+        def sample(name):
+            url = "https://127.0.0.1:123/cookie-probe?token=" + self.token + name
+            return {"completed": True, "certificateSha256": digest,
+                    "events": [{"kind": "sslError", "url": url, "code": 3, "owner": True, "onUi": True},
+                               {"kind": "finish", "url": url, "code": 0, "owner": True, "onUi": True}]}
+        result["sslCancel"] = sample("sslcancel")
+        result["sslProceed"] = sample("sslproceed")
+        for proceed in ([], [{"path": "/cookie-probe", "cookie": ""}]):
+            with self.subTest(proceed=proceed):
+                requests = {"sslCancel": [], "sslProceed": proceed}
+                result["sslDecisionRequests"] = copy.deepcopy(requests)
+                self.assertEqual(scenario.validate_ssl_decisions(result, requests, digest, result), ([], []))
+                candidate = copy.deepcopy(result); candidate["sslProceed"]["events"][0]["owner"] = False
+                self.assertTrue(scenario.validate_ssl_decisions(candidate, requests, digest, result)[0])
+                bad = {"sslCancel": [{"path": "/cookie-probe"}], "sslProceed": proceed}
+                self.assertTrue(scenario.validate_ssl_decisions(result, bad, digest)[0])
+                candidate = copy.deepcopy(result); candidate["sslProceed"]["certificateSha256"] = "wrong"
+                self.assertTrue(scenario.validate_ssl_decisions(candidate, requests, digest)[0])
+                changed = {"sslCancel": [], "sslProceed": [] if proceed else [{"path": "/cookie-probe"}]}
+                self.assertTrue(scenario.validate_ssl_decisions(result, changed, digest, result)[1])
+
     def test_https_network_gate_rejects_partial_and_wrong_path_evidence(self):
         result = self.sample()
         evidence = [[{"path": "/cookie-probe"}], [], [], [{"path": "/https-trust-redirect"}], []]

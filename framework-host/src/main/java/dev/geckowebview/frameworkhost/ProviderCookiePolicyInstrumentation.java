@@ -176,6 +176,27 @@ public final class ProviderCookiePolicyInstrumentation extends Instrumentation {
         JSONObject blocked = thirdParty(secondView, "block", "/cookie-policy-top", "thirdPartyResult");
         observations.put("thirdPartyBlocked", blocked);
         require(blocked.isNull("error"), "Blocked view frame/echo unavailable: " + blocked);
+        phase = "third-party-concurrent-allow";
+        evaluate(view, "window.cookiePolicyProbe('reenabledLive');true");
+        JSONObject concurrentAllowed = poll(view, "window.thirdPartyResult||{done:false}");
+        require("reenabledLive".equals(concurrentAllowed.optString("step")) && concurrentAllowed.isNull("error"), "Concurrent allowed frame probe failed");
+        observations.put("thirdPartyConcurrentAllowed", concurrentAllowed);
+        phase = "third-party-blocked-to-allowed";
+        ui(() -> manager.setAcceptThirdPartyCookies(secondView, true));
+        AtomicReference<Boolean> firstAfter = new AtomicReference<>(), secondAfter = new AtomicReference<>();
+        ui(() -> { firstAfter.set(manager.acceptThirdPartyCookies(view)); secondAfter.set(manager.acceptThirdPartyCookies(secondView)); });
+        observations.put("thirdPartyTransitionFirstSetting", firstAfter.get()).put("thirdPartyTransitionSecondSetting", secondAfter.get());
+        evaluate(secondView, "window.cookiePolicyProbe('reenabledLive');true");
+        JSONObject transitioned = poll(secondView, "window.thirdPartyResult||{done:false}");
+        require("reenabledLive".equals(transitioned.optString("step")) && transitioned.isNull("error")
+            && transitioned.optString("network").contains(thirdSeed + "=seed"), "Second-view live allow shared-jar probe failed: " + transitioned);
+        observations.put("thirdPartyBlockedToAllowed", transitioned);
+        phase = "third-party-second-live-block";
+        ui(() -> manager.setAcceptThirdPartyCookies(secondView, false));
+        evaluate(secondView, "window.cookiePolicyProbe('blockedLive');true");
+        JSONObject reblocked = poll(secondView, "window.thirdPartyResult||{done:false}");
+        require("blockedLive".equals(reblocked.optString("step")) && reblocked.isNull("error"), "Second-view live block probe failed");
+        observations.put("thirdPartySecondReblocked", reblocked);
         checks.put("thirdPartyPolicyRecorded", "passed");
         phase = "chips-allow";
         JSONObject chipsAllowed = thirdParty(view, "allow", "/cookie-chips-top", "chipsResult");
@@ -190,6 +211,18 @@ public final class ProviderCookiePolicyInstrumentation extends Instrumentation {
         JSONObject chipsBlocked = thirdParty(secondView, "block", "/cookie-chips-top", "chipsResult");
         observations.put("chipsBlocked", chipsBlocked);
         require(chipsBlocked.isNull("error"), "CHIPS blocked-view probe failed: " + chipsBlocked);
+        phase = "chips-blocked-to-allowed";
+        ui(() -> manager.setAcceptThirdPartyCookies(secondView, true));
+        evaluate(secondView, "window.cookiePolicyProbe('reenabledLive');true");
+        JSONObject chipsTransitioned = poll(secondView, "window.chipsResult||{done:false}");
+        require("reenabledLive".equals(chipsTransitioned.optString("step")) && chipsTransitioned.isNull("error"), "CHIPS live allow probe failed");
+        observations.put("chipsBlockedToAllowed", chipsTransitioned);
+        phase = "chips-second-live-block";
+        ui(() -> manager.setAcceptThirdPartyCookies(secondView, false));
+        evaluate(secondView, "window.cookiePolicyProbe('blockedLive');true");
+        JSONObject chipsReblocked = poll(secondView, "window.chipsResult||{done:false}");
+        require("blockedLive".equals(chipsReblocked.optString("step")) && chipsReblocked.isNull("error"), "CHIPS live block probe failed");
+        observations.put("chipsSecondReblocked", chipsReblocked);
         checks.put("chipsPolicyRecorded", "passed");
     }
     @Override public void onStart() {
@@ -261,7 +294,7 @@ public final class ProviderCookiePolicyInstrumentation extends Instrumentation {
                             manager.setCookie(base + "/", cookieName + suffix + "=; Max-Age=0; Path=/");
                         String localhost = httpsBase;
                         if (localhost != null) for (String suffix : new String[] {"_third_seed", "_js_allow", "_js_block", "_set_allow", "_set_block",
-                                "_js_allow_initial", "_js_allow_blockedLive", "_js_allow_reenabledLive", "_js_block_initial"})
+                                "_js_allow_initial", "_js_allow_blockedLive", "_js_allow_reenabledLive", "_js_block_initial", "_js_block_blockedLive", "_js_block_reenabledLive"})
                             manager.setCookie(localhost + "/", cookieName + suffix + "=; Max-Age=0; Path=/; SameSite=None; Secure");
                         manager.flush();
                         if (originalAccept != null) manager.setAcceptCookie(originalAccept);

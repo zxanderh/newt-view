@@ -13,6 +13,9 @@ export class GeckoViewWebSettingsChild extends JSWindowActorChild {
   }
   receiveMessage({name, data}) {
     if (name === "Update") this.applySettings(data, "update");
+    if (name === "ThirdPartyCookiePolicy") {
+      return this.browsingContext.top.webViewThirdPartyCookiePolicy;
+    }
     if (name === "Inspect") {
       const key = `GeckoViewWebSettings/browser/${this.browsingContext.browserId}`;
       const published = Services.cpmm.sharedData.get(key) ?? null;

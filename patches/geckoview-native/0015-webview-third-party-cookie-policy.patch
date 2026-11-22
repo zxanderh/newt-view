@@ -1,0 +1,850 @@
+diff --git a/docshell/base/BrowsingContext.h b/docshell/base/BrowsingContext.h
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -324,6 +324,9 @@
+   FIELD(WebViewLocalStorageEnabled, bool,                                     \
+         {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                      \
+          .mDefault = [] { return true; }})                                     \
++  /* WebView third-party cookies: Gecko default (0), block (1), allow (2). */   \
++  FIELD(WebViewThirdPartyCookiePolicy, int32_t,                                 \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
+   /* The count of request that are used to prevent the browsing context tree   \
+    * from being suspended, which would ONLY be modified on the top level       \
+    * context in the chrome process because that's a non-atomic counter */      \
+@@ -729,6 +732,9 @@
+ 
+   bool InRDMPane() const { return GetInRDMPane(); }
+   bool WebViewLocalStorageEnabled() const { return GetWebViewLocalStorageEnabled(); }
++  int32_t WebViewThirdPartyCookiePolicy() const {
++    return GetWebViewThirdPartyCookiePolicy();
++  }
+ 
+   bool WatchedByDevTools();
+   void SetWatchedByDevTools(bool aWatchedByDevTools, ErrorResult& aRv);
+diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -334,6 +334,7 @@
+   // 1781936).
+   txn.SetAllowJavascript(GetAllowJavascript());
+   txn.SetWebViewLocalStorageEnabled(GetWebViewLocalStorageEnabled());
++  txn.SetWebViewThirdPartyCookiePolicy(GetWebViewThirdPartyCookiePolicy());
+   txn.SetForceEnableTrackingProtection(GetForceEnableTrackingProtection());
+   txn.SetUserAgentOverride(GetUserAgentOverride());
+   txn.SetSuspendMediaWhenInactive(GetSuspendMediaWhenInactive());
+diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -1562,6 +1562,7 @@
+       mSkipLoadEventAfterClose(false),
+       mDisableCookieAccess(false),
+       mWebViewAcceptCookies(CookieCommons::WebViewAcceptsCookies()),
++      mWebViewThirdPartyCookiePolicy(0),
+       mDisableDocWrite(false),
+       mTooDeepWriteRecursion(false),
+       mPendingMaybeEditingStateChanged(false),
+@@ -3104,6 +3105,15 @@
+   }
+ 
+   mChannel = aChannel;
++  // Snapshot the WebView-specific DOM policy when this document starts its
++  // load. HTTP channel policy remains live; an existing Document keeps this
++  // value across later WebView setting changes, matching WebView semantics.
++  nsCOMPtr<nsIURI> webViewPolicyURI;
++  if (NS_SUCCEEDED(aChannel->GetURI(getter_AddRefs(webViewPolicyURI)))) {
++    mWebViewThirdPartyCookiePolicy =
++        CookieCommons::WebViewThirdPartyCookiePolicy(aChannel,
++                                                     webViewPolicyURI);
++  }
+   RecomputeResistFingerprinting();
+   MaybeRecomputePartitionKey();
+ }
+@@ -7156,6 +7166,25 @@
+     }
+   }
+ 
++  const int32_t webViewThirdPartyPolicy = mWebViewThirdPartyCookiePolicy;
++  const bool allowUnpartitionedWebViewCookies =
++      webViewThirdPartyPolicy == 2 &&
++      CookieJarSettings()->GetCookieBehavior() ==
++          nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
++      NodePrincipal()->OriginAttributesRef().mPartitionKey.IsEmpty();
++  if (allowUnpartitionedWebViewCookies) {
++    // In WebView's explicit allow mode, ordinary third-party cookies use the
++    // unpartitioned principal. Keep the explicit CHIPS principal alongside it.
++    cookiePrincipal = NodePrincipal();
++    if (StaticPrefs::network_cookie_CHIPS_enabled()) {
++      nsCOMPtr<nsIPrincipal> partitionedPrincipal = PartitionedPrincipal();
++      if (partitionedPrincipal &&
++          !partitionedPrincipal->OriginAttributesRef().mPartitionKey.IsEmpty()) {
++        cookiePartitionedPrincipal = std::move(partitionedPrincipal);
++      }
++    }
++  }
++
+   nsTArray<nsCOMPtr<nsIPrincipal>> principals;
+ 
+   MOZ_ASSERT(cookiePrincipal);
+@@ -7218,6 +7247,12 @@
+ 
+     // iterate the cookies!
+     for (Cookie* cookie : cookies) {
++      if (CookieCommons::ShouldBlockWebViewThirdPartyCookie(
++              webViewThirdPartyPolicy == 1 || webViewThirdPartyPolicy == 2,
++              cookie->RawIsPartitioned() && cookie->IsPartitioned(),
++              webViewThirdPartyPolicy)) {
++        continue;
++      }
+       // check the host, since the base domain lookup is conservative.
+       if (!CookieCommons::DomainMatches(cookie, hostFromURI)) {
+         continue;
+@@ -7231,9 +7266,11 @@
+ 
+       nsCOMPtr<nsIURI> cookieURI = cookiePrincipal->GetURI();
+ 
+-      if (thirdParty &&
++      if ((thirdParty || webViewThirdPartyPolicy != 0) &&
+           !CookieCommons::ShouldIncludeCrossSiteCookie(
+-              cookie, cookieURI, CookieJarSettings()->GetPartitionForeign(),
++              cookie, cookieURI,
++              CookieJarSettings()->GetPartitionForeign() &&
++                  !(allowUnpartitionedWebViewCookies && !cookie->RawIsPartitioned()),
+               IsInPrivateBrowsing(), UsingStorageAccess(), on3pcbException)) {
+         continue;
+       }
+@@ -7381,13 +7418,27 @@
+                                              nullptr, &thirdParty);
+   }
+ 
++  const int32_t webViewThirdPartyPolicy = mWebViewThirdPartyCookiePolicy;
++  const bool allowUnpartitionedWebViewCookies =
++      webViewThirdPartyPolicy == 2 &&
++      CookieJarSettings()->GetCookieBehavior() ==
++          nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
++      NodePrincipal()->OriginAttributesRef().mPartitionKey.IsEmpty();
++  if (CookieCommons::ShouldBlockWebViewThirdPartyCookie(
++          webViewThirdPartyPolicy == 1 || webViewThirdPartyPolicy == 2,
++          cookie->RawIsPartitioned(), webViewThirdPartyPolicy)) {
++    return;
++  }
++
+   nsCOMPtr<nsILoadInfo> loadInfo =
+       GetChannel() ? GetChannel()->LoadInfo() : nullptr;
+   bool on3pcbException = loadInfo && loadInfo->GetIsOn3PCBExceptionList();
+ 
+-  if (thirdParty &&
++  if ((thirdParty || webViewThirdPartyPolicy != 0) &&
+       !CookieCommons::ShouldIncludeCrossSiteCookie(
+-          cookie, documentURI, CookieJarSettings()->GetPartitionForeign(),
++          cookie, documentURI,
++          CookieJarSettings()->GetPartitionForeign() &&
++              !(allowUnpartitionedWebViewCookies && !cookie->RawIsPartitioned()),
+           IsInPrivateBrowsing(), UsingStorageAccess(), on3pcbException)) {
+     return;
+   }
+diff --git a/dom/base/Document.h b/dom/base/Document.h
+--- a/dom/base/Document.h
++++ b/dom/base/Document.h
+@@ -1212,6 +1212,9 @@
+   void DisableCookieAccess() { mDisableCookieAccess = true; }
+ 
+   bool CookieAccessDisabled() const { return mDisableCookieAccess; }
++  int32_t WebViewThirdPartyCookiePolicy() const {
++    return mWebViewThirdPartyCookiePolicy;
++  }
+ 
+   void SetLinkHandlingEnabled(bool aValue) { mLinksEnabled = aValue; }
+   bool LinkHandlingEnabled() { return mLinksEnabled; }
+@@ -5354,6 +5357,9 @@
+   // Snapshot of WebView's global cookie acceptance setting for this document.
+   bool mWebViewAcceptCookies : 1;
+ 
++  // Snapshot of the owning WebView's third-party cookie setting for this doc.
++  int32_t mWebViewThirdPartyCookiePolicy;
++
+   // When false, the document.write() API is disabled.
+   bool mDisableDocWrite : 1;
+ 
+diff --git a/dom/chrome-webidl/BrowsingContext.webidl b/dom/chrome-webidl/BrowsingContext.webidl
+--- a/dom/chrome-webidl/BrowsingContext.webidl
++++ b/dom/chrome-webidl/BrowsingContext.webidl
+@@ -296,6 +296,9 @@
+   /** WebView localStorage getter exposure, set on the top context by chrome. */
+   [SetterThrows] attribute boolean webViewLocalStorageEnabled;
+ 
++  /** Per-view third-party cookie policy, set on the top context by chrome. */
++  [SetterThrows] attribute long webViewThirdPartyCookiePolicy;
++
+   /**
+    * Determines whether we're forcing a desktop-mode viewport. Only settable in
+    * the top browsing context from the parent process.
+diff --git a/dom/ipc/WindowGlobalParent.cpp b/dom/ipc/WindowGlobalParent.cpp
+--- a/dom/ipc/WindowGlobalParent.cpp
++++ b/dom/ipc/WindowGlobalParent.cpp
+@@ -259,6 +259,12 @@
+     NS_NewURI(getter_AddRefs(mDocumentURI), "about:blank");
+   }
+ 
++  mWebViewThirdPartyCookiePolicy = mDocumentChannel
++      ? net::CookieCommons::WebViewThirdPartyCookiePolicy(mDocumentChannel,
++                                                           mDocumentURI)
++      : net::CookieCommons::WebViewThirdPartyCookiePolicy(BrowsingContext(),
++                                                           mDocumentURI);
++
+   // NOTE: `cp` may be nullptr, but that's OK, we need to tell every other
+   // process in our group in that case.
+   IPCInitializer ipcinit = GetIPCInitializer();
+@@ -2159,6 +2165,20 @@
+     return IPC_FAIL(this, "aHost must not be null");
+   }
+ 
++  if (mWebViewThirdPartyCookiePolicy == 1) {
++    if (!DocumentPartitionedPrincipal() ||
++        aOriginAttributes.mPartitionKey.IsEmpty() ||
++        DocumentPartitionedPrincipal()->OriginAttributesRef() !=
++            aOriginAttributes) {
++      return IPC_OK();
++    }
++    for (const CookieStruct& cookie : aCookies) {
++      if (!cookie.isPartitioned()) {
++        return IPC_OK();
++      }
++    }
++  }
++
+   // Authorize the write if the process has already loaded this cookie key, or
+   // could legitimately load this principal. The latter covers documents with no
+   // channel registration (e.g. file://), which never populate the key set.
+diff --git a/dom/ipc/WindowGlobalParent.h b/dom/ipc/WindowGlobalParent.h
+--- a/dom/ipc/WindowGlobalParent.h
++++ b/dom/ipc/WindowGlobalParent.h
+@@ -130,6 +130,12 @@
+   // lifetime of the WindowGlobal object, even to reflect changes in
+   // |document.domain|.
+   nsIPrincipal* DocumentPrincipal() { return mDocumentPrincipal; }
++
++  // Per-document snapshot; unlike BrowsingContext's live policy this value
++  // remains fixed for writes from this WindowGlobal after a settings change.
++  int32_t WebViewThirdPartyCookiePolicy() const {
++    return mWebViewThirdPartyCookiePolicy;
++  }
+ 
+   nsIPrincipal* DocumentPartitionedPrincipal() {
+     return mDocumentPartitionedPrincipal;
+@@ -531,6 +537,7 @@
+   nsCOMPtr<nsIPrincipal> mDocContentBlockingAllowListPrincipal;
+ 
+   nsCOMPtr<nsIURI> mDocumentURI;
++  int32_t mWebViewThirdPartyCookiePolicy = 0;
+   Maybe<nsString> mDocumentTitle;
+ 
+   RefPtr<WindowGlobalParent> mStaticCloneOf;
+diff --git a/netwerk/cookie/CookieCommons.cpp b/netwerk/cookie/CookieCommons.cpp
+--- a/netwerk/cookie/CookieCommons.cpp
++++ b/netwerk/cookie/CookieCommons.cpp
+@@ -10,10 +10,12 @@
+ #include "CookieService.h"
+ #include "ThirdPartyUtil.h"
+ #include "mozIThirdPartyUtil.h"
++#include "mozilla/Components.h"
+ #include "mozilla/ContentBlockingNotifier.h"
+ #include "mozilla/Preferences.h"
+ #include "mozilla/StaticPrefs_network.h"
+ #include "mozilla/StorageAccess.h"
++#include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/CanonicalBrowsingContext.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/WindowGlobalParent.h"
+@@ -27,6 +29,7 @@
+ #include "nsIEffectiveTLDService.h"
+ #include "nsIGlobalObject.h"
+ #include "nsIHttpChannel.h"
++#include "nsILoadInfo.h"
+ #include "nsIRedirectHistoryEntry.h"
+ #include "nsIWebProgressListener.h"
+ #include "nsNetUtil.h"
+@@ -47,6 +50,162 @@
+ #else
+   return true;
+ #endif
++}
++
++int32_t CookieCommons::WebViewThirdPartyCookiePolicy(
++    dom::BrowsingContext* aBrowsingContext, bool aIsThirdParty) {
++  // 0 means no WebView-specific override. Preserve Gecko's normal behavior
++  // when the context is first party or cannot be attributed.
++  if (!aBrowsingContext || !aIsThirdParty) {
++    return 0;
++  }
++  dom::BrowsingContext* top = aBrowsingContext->Top();
++  return top ? top->GetWebViewThirdPartyCookiePolicy() : 0;
++}
++
++int32_t CookieCommons::WebViewThirdPartyCookiePolicy(
++    dom::BrowsingContext* aBrowsingContext, nsIURI* aDocumentURI) {
++  if (!aBrowsingContext || !aDocumentURI || aBrowsingContext->IsTop()) {
++    return 0;
++  }
++  dom::BrowsingContext* top = aBrowsingContext->Top();
++  if (!top || top->GetWebViewThirdPartyCookiePolicy() == 0) {
++    return 0;
++  }
++  nsCOMPtr<nsIEffectiveTLDService> eTLDService =
++      mozilla::components::EffectiveTLD::Service();
++  if (!eTLDService) {
++    return 0;
++  }
++  nsCOMPtr<nsIURI> effectiveURI = aDocumentURI;
++  if (NS_IsAboutBlank(effectiveURI) || NS_IsAboutSrcdoc(effectiveURI)) {
++    for (dom::BrowsingContext* ancestor = aBrowsingContext->GetParent();
++         ancestor; ancestor = ancestor->GetParent()) {
++      auto* canonical = dom::CanonicalBrowsingContext::Cast(ancestor);
++      dom::WindowGlobalParent* ancestorWindow =
++          canonical ? canonical->GetCurrentWindowGlobal() : nullptr;
++      nsIPrincipal* principal =
++          ancestorWindow ? ancestorWindow->DocumentPrincipal() : nullptr;
++      if (principal && principal->GetIsContentPrincipal() &&
++          NS_SUCCEEDED(principal->GetURI(getter_AddRefs(effectiveURI))) &&
++          effectiveURI) {
++        break;
++      }
++    }
++  }
++  nsAutoCString documentSite;
++  if (NS_FAILED(eTLDService->GetSite(effectiveURI, documentSite))) {
++    return 0;
++  }
++  for (dom::BrowsingContext* ancestor = aBrowsingContext->GetParent(); ancestor;
++       ancestor = ancestor->GetParent()) {
++    auto* canonical = dom::CanonicalBrowsingContext::Cast(ancestor);
++    dom::WindowGlobalParent* ancestorWindow =
++        canonical ? canonical->GetCurrentWindowGlobal() : nullptr;
++    nsIPrincipal* ancestorPrincipal =
++        ancestorWindow ? ancestorWindow->DocumentPrincipal() : nullptr;
++    nsCOMPtr<nsIURI> ancestorURI;
++    if (!ancestorPrincipal ||
++        NS_FAILED(ancestorPrincipal->GetURI(getter_AddRefs(ancestorURI))) ||
++        !ancestorURI) {
++      return 0;
++    }
++    nsAutoCString ancestorSite;
++    if (NS_FAILED(eTLDService->GetSite(ancestorURI, ancestorSite))) {
++      return 0;
++    }
++    if (!documentSite.Equals(ancestorSite)) {
++      return top->GetWebViewThirdPartyCookiePolicy();
++    }
++  }
++  return 0;
++}
++
++int32_t CookieCommons::WebViewThirdPartyCookiePolicy(nsIChannel* aChannel,
++                                                     nsIURI* aURI) {
++  if (!aChannel || !aURI) {
++    return 0;
++  }
++  nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
++  if (!loadInfo) {
++    return 0;
++  }
++  const auto policyType = loadInfo->GetExternalContentPolicyType();
++  nsCOMPtr<dom::BrowsingContext> browsingContext;
++  if (policyType == ExtContentPolicy::TYPE_SUBDOCUMENT) {
++    (void)loadInfo->GetTargetBrowsingContext(getter_AddRefs(browsingContext));
++  } else {
++    (void)loadInfo->GetBrowsingContext(getter_AddRefs(browsingContext));
++  }
++  if (!browsingContext ||
++      browsingContext->Top()->GetWebViewThirdPartyCookiePolicy() == 0) {
++    return 0;
++  }
++  // A top-level document navigation has no embedding WebView context. Other
++  // loads in that top-level document still use its policy for cross-site
++  // subresources.
++  if (policyType == ExtContentPolicy::TYPE_DOCUMENT &&
++      browsingContext->IsTop()) {
++    return 0;
++  }
++
++  nsCOMPtr<nsIURI> effectiveURI = aURI;
++  if (NS_IsAboutBlank(effectiveURI) || NS_IsAboutSrcdoc(effectiveURI)) {
++    nsCOMPtr<nsIPrincipal> principalToInherit =
++        loadInfo->FindPrincipalToInherit(aChannel);
++    if (!principalToInherit ||
++        NS_FAILED(principalToInherit->GetURI(getter_AddRefs(effectiveURI))) ||
++        !effectiveURI) {
++      return 0;
++    }
++  }
++
++  nsCOMPtr<nsIEffectiveTLDService> eTLDService =
++      mozilla::components::EffectiveTLD::Service();
++  if (!eTLDService) {
++    return 0;
++  }
++
++  nsAutoCString effectiveSite;
++  if (NS_FAILED(eTLDService->GetSite(effectiveURI, effectiveSite))) {
++    return 0;
++  }
++
++  auto isSchemefulSiteMismatch = [&](nsIPrincipal* aPrincipal) {
++    if (!aPrincipal || !aPrincipal->GetIsContentPrincipal()) {
++      return false;
++    }
++    nsCOMPtr<nsIURI> principalURI;
++    if (NS_FAILED(aPrincipal->GetURI(getter_AddRefs(principalURI))) ||
++        !principalURI) {
++      return false;
++    }
++    nsAutoCString principalSite;
++    return NS_SUCCEEDED(eTLDService->GetSite(principalURI, principalSite)) &&
++           !effectiveSite.Equals(principalSite);
++  };
++
++  bool isThirdParty = false;
++  // For subresource channels the request must be same-site with its loading
++  // principal as well as every trusted ancestor. This preserves nested
++  // cross-site taint without applying SameSite redirect-chain rules.
++  if (policyType != ExtContentPolicy::TYPE_DOCUMENT) {
++    isThirdParty = isSchemefulSiteMismatch(loadInfo->GetLoadingPrincipal());
++  }
++  if (!isThirdParty) {
++    for (const auto& ancestor : loadInfo->AncestorPrincipals()) {
++      if (isSchemefulSiteMismatch(ancestor)) {
++        isThirdParty = true;
++        break;
++      }
++    }
++  }
++  return WebViewThirdPartyCookiePolicy(browsingContext, isThirdParty);
++}
++
++bool CookieCommons::ShouldBlockWebViewThirdPartyCookie(
++    bool aIsThirdParty, bool aIsExplicitPartitioned, int32_t aPolicy) {
++  return aIsThirdParty && !aIsExplicitPartitioned && aPolicy == 1;
+ }
+ 
+ // static
+@@ -363,11 +522,14 @@
+     }
+   }
+ 
++  const bool allowUnpartitioned =
++      aDocument->WebViewThirdPartyCookiePolicy() == 2 &&
++      aDocument->NodePrincipal()->OriginAttributesRef().mPartitionKey.IsEmpty();
+   bool mustBePartitioned =
+       isForeignAndNotAddon &&
+       aDocument->CookieJarSettings()->GetCookieBehavior() ==
+           nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
+-      !aDocument->UsingStorageAccess();
++      !aDocument->UsingStorageAccess() && !allowUnpartitioned;
+ 
+   // If we are here, we have been already accepted by the anti-tracking.
+   // We just need to check if we have to be in session-only mode.
+@@ -408,9 +570,16 @@
+   // necessary.
+   bool needPartitioned = StaticPrefs::network_cookie_CHIPS_enabled() &&
+                          aCookieParser.CookieData().isPartitioned();
+-  nsCOMPtr<nsIPrincipal> cookiePrincipal =
+-      needPartitioned ? aDocument->PartitionedPrincipal()
+-                      : aDocument->EffectiveCookiePrincipal();
++  nsCOMPtr<nsIPrincipal> cookiePrincipal;
++  if (needPartitioned) {
++    cookiePrincipal = aDocument->PartitionedPrincipal();
++  } else if (allowUnpartitioned &&
++             aDocument->CookieJarSettings()->GetCookieBehavior() ==
++                 nsICookieService::BEHAVIOR_PARTITION_FOREIGN) {
++    cookiePrincipal = aDocument->NodePrincipal();
++  } else {
++    cookiePrincipal = aDocument->EffectiveCookiePrincipal();
++  }
+   MOZ_ASSERT(cookiePrincipal);
+ 
+   nsCOMPtr<nsICookieService> service =
+diff --git a/netwerk/cookie/CookieCommons.h b/netwerk/cookie/CookieCommons.h
+--- a/netwerk/cookie/CookieCommons.h
++++ b/netwerk/cookie/CookieCommons.h
+@@ -22,6 +22,7 @@
+ namespace mozilla {
+ 
+ namespace dom {
++class BrowsingContext;
+ class Document;
+ }
+ 
+@@ -64,6 +65,18 @@
+  public:
+   static bool WebViewAcceptsCookies();
+ 
++  // Per-WebView third-party policy: 0 means preserve Gecko behavior, 1 blocks
++  // ordinary third-party cookies, and 2 allows them.
++  static int32_t WebViewThirdPartyCookiePolicy(
++      dom::BrowsingContext* aBrowsingContext, bool aIsThirdParty);
++  static int32_t WebViewThirdPartyCookiePolicy(
++      dom::BrowsingContext* aBrowsingContext, nsIURI* aDocumentURI);
++  static int32_t WebViewThirdPartyCookiePolicy(nsIChannel* aChannel,
++                                               nsIURI* aURI);
++  static bool ShouldBlockWebViewThirdPartyCookie(bool aIsThirdParty,
++                                                 bool aIsExplicitPartitioned,
++                                                 int32_t aPolicy);
++
+   static bool DomainMatches(Cookie* aCookie, const nsACString& aHost);
+ 
+   static bool PathMatches(Cookie* aCookie, const nsACString& aPath);
+diff --git a/netwerk/cookie/CookieService.cpp b/netwerk/cookie/CookieService.cpp
+--- a/netwerk/cookie/CookieService.cpp
++++ b/netwerk/cookie/CookieService.cpp
+@@ -387,10 +387,30 @@
+   bool isSameSiteForeign = CookieCommons::IsSameSiteForeign(
+       aChannel, aHostURI, &hadCrossSiteRedirects);
+ 
++  const int32_t webViewPolicy =
++      CookieCommons::WebViewThirdPartyCookiePolicy(aChannel, aHostURI);
++  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
++      CookieCommons::GetCookieJarSettings(aChannel);
++  // Allowing third-party cookies changes cookie jar selection only.  Do not
++  // alter the document's storage-access grant or its shared jar settings.
++  OriginAttributes regularOriginAttributes;
++  const bool allowUnpartitioned =
++      webViewPolicy == 2 &&
++      cookieJarSettings->GetCookieBehavior() ==
++          nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
++      StoragePrincipalHelper::GetOriginAttributes(
++          aChannel, regularOriginAttributes,
++          StoragePrincipalHelper::eRegularPrincipal) &&
++      regularOriginAttributes.mPartitionKey.IsEmpty();
++  const bool hasCookieAccess =
++      allowUnpartitioned ||
++      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++
+   OriginAttributes storageOriginAttributes;
+   StoragePrincipalHelper::GetOriginAttributes(
+       aChannel, storageOriginAttributes,
+-      StoragePrincipalHelper::eStorageAccessPrincipal);
++      allowUnpartitioned ? StoragePrincipalHelper::eRegularPrincipal
++                         : StoragePrincipalHelper::eStorageAccessPrincipal);
+ 
+   nsTArray<OriginAttributes> originAttributesList;
+   originAttributesList.AppendElement(storageOriginAttributes);
+@@ -399,13 +419,10 @@
+   // (and therefore the partitioned OriginAttributes), the unpartitioned cookie
+   // jar is only available in first-party or third-party with storageAccess
+   // contexts.
+-  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
+-      CookieCommons::GetCookieJarSettings(aChannel);
+   bool isCHIPS = StaticPrefs::network_cookie_CHIPS_enabled() &&
+                  !cookieJarSettings->GetBlockingAllContexts();
+   bool isUnpartitioned =
+-      !result.contains(ThirdPartyAnalysis::IsForeign) ||
+-      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++      !result.contains(ThirdPartyAnalysis::IsForeign) || hasCookieAccess;
+   if (isCHIPS && isUnpartitioned) {
+     // Assert that the storage originAttributes is empty. In other words,
+     // it's unpartitioned.
+@@ -429,10 +446,16 @@
+       aHostURI, aChannel, result.contains(ThirdPartyAnalysis::IsForeign),
+       result.contains(ThirdPartyAnalysis::IsThirdPartyTrackingResource),
+       result.contains(ThirdPartyAnalysis::IsThirdPartySocialTrackingResource),
+-      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted),
+-      rejectedReason, isSafeTopLevelNav, isSameSiteForeign,
+-      hadCrossSiteRedirects, true, false, originAttributesList,
+-      foundCookieList);
++      hasCookieAccess, rejectedReason, isSafeTopLevelNav, isSameSiteForeign,
++      hadCrossSiteRedirects, true, false, originAttributesList, foundCookieList);
++
++  if (webViewPolicy == 1) {
++    // Behavior 5 also stores ordinary cookies in a partitioned jar. Only
++    // explicit Partitioned cookies survive the WebView third-party block.
++    foundCookieList.RemoveElementsBy([](const RefPtr<Cookie>& cookie) {
++      return !cookie->RawIsPartitioned() || !cookie->IsPartitioned();
++    });
++  }
+ 
+   CookieCommons::ComposeCookieString(foundCookieList, aCookieString);
+ 
+@@ -475,10 +498,28 @@
+   ThirdPartyAnalysisResult result = mThirdPartyUtil->AnalyzeChannel(
+       aChannel, false, aHostURI, nullptr, &rejectedReason);
+ 
++  const int32_t webViewPolicy =
++      CookieCommons::WebViewThirdPartyCookiePolicy(aChannel, aHostURI);
++  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
++      CookieCommons::GetCookieJarSettings(aChannel);
++  OriginAttributes regularOriginAttributes;
++  const bool allowUnpartitioned =
++      webViewPolicy == 2 &&
++      cookieJarSettings->GetCookieBehavior() ==
++          nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
++      StoragePrincipalHelper::GetOriginAttributes(
++          aChannel, regularOriginAttributes,
++          StoragePrincipalHelper::eRegularPrincipal) &&
++      regularOriginAttributes.mPartitionKey.IsEmpty();
++  const bool hasCookieAccess =
++      allowUnpartitioned ||
++      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++
+   OriginAttributes storagePrincipalOriginAttributes;
+   StoragePrincipalHelper::GetOriginAttributes(
+       aChannel, storagePrincipalOriginAttributes,
+-      StoragePrincipalHelper::eStorageAccessPrincipal);
++      allowUnpartitioned ? StoragePrincipalHelper::eRegularPrincipal
++                         : StoragePrincipalHelper::eStorageAccessPrincipal);
+ 
+   // get the base domain for the host URI.
+   // e.g. for "www.bbc.co.uk", this would be "bbc.co.uk".
+@@ -495,9 +536,6 @@
+     return NS_OK;
+   }
+ 
+-  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
+-      CookieCommons::GetCookieJarSettings(aChannel);
+-
+   nsAutoCString hostFromURI;
+   nsContentUtils::GetHostOrIPv6WithBrackets(aHostURI, hostFromURI);
+ 
+@@ -519,9 +557,8 @@
+       result.contains(ThirdPartyAnalysis::IsForeign),
+       result.contains(ThirdPartyAnalysis::IsThirdPartyTrackingResource),
+       result.contains(ThirdPartyAnalysis::IsThirdPartySocialTrackingResource),
+-      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted),
+-      aCookieHeader, hasExistingCookies, storagePrincipalOriginAttributes,
+-      &rejectedReason);
++      hasCookieAccess, aCookieHeader, hasExistingCookies,
++      storagePrincipalOriginAttributes, &rejectedReason);
+ 
+   MOZ_ASSERT_IF(
+       rejectedReason &&
+@@ -585,7 +622,7 @@
+       isForeignAndNotAddon &&
+       cookieJarSettings->GetCookieBehavior() ==
+           nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
+-      !result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++      !hasCookieAccess;
+ 
+   nsCString cookieHeader(aCookieHeader);
+ 
+@@ -624,6 +661,12 @@
+     return NS_OK;
+   }
+ 
++  if (webViewPolicy == 1 &&
++      !(isCHIPS && cookieParser.CookieData().isPartitioned())) {
++    cookieParser.RejectCookie(CookieParser::RejectedStoragePolicy);
++    return NS_OK;
++  }
++
+   // check permissions from site permission list.
+   if (!CookieCommons::CheckCookiePermission(aChannel,
+                                             cookieParser.CookieData())) {
+diff --git a/netwerk/cookie/CookieServiceChild.cpp b/netwerk/cookie/CookieServiceChild.cpp
+--- a/netwerk/cookie/CookieServiceChild.cpp
++++ b/netwerk/cookie/CookieServiceChild.cpp
+@@ -497,6 +497,9 @@
+     // If there is no WindowGlobalChild fall back to PCookieService SetCookies.
+     if (NS_WARN_IF(!windowGlobalChild)) {
+       SendSetCookies(aBaseDomain, aOriginAttributes, aDocumentURI, aThirdParty,
++                     aDocument->GetBrowsingContext()
++                         ? aDocument->GetBrowsingContext()->Id()
++                         : 0,
+                      cookiesToSend);
+       return;
+     }
+diff --git a/netwerk/cookie/CookieServiceParent.cpp b/netwerk/cookie/CookieServiceParent.cpp
+--- a/netwerk/cookie/CookieServiceParent.cpp
++++ b/netwerk/cookie/CookieServiceParent.cpp
+@@ -10,7 +10,9 @@
+ #include "mozilla/BasePrincipal.h"
+ #include "mozilla/StaticPrefs_network.h"
+ #include "mozilla/StoragePrincipalHelper.h"
++#include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/ContentParent.h"
++#include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/ipc/URIUtils.h"
+ #include "mozilla/net/CookieService.h"
+ #include "mozilla/net/CookieServiceParent.h"
+@@ -160,24 +162,40 @@
+   StoragePrincipalHelper::PrepareEffectiveStoragePrincipalOriginAttributes(
+       aChannel, storageOriginAttributes);
+ 
++  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
++      CookieCommons::GetCookieJarSettings(aChannel);
++  const auto policyType = loadInfo->GetExternalContentPolicyType();
++  OriginAttributes regularOriginAttributes;
++  const bool allowUnpartitioned =
++      (policyType == ExtContentPolicy::TYPE_DOCUMENT ||
++       policyType == ExtContentPolicy::TYPE_SUBDOCUMENT) &&
++      CookieCommons::WebViewThirdPartyCookiePolicy(aChannel, uri) == 2 &&
++      cookieJarSettings->GetCookieBehavior() ==
++          nsICookieService::BEHAVIOR_PARTITION_FOREIGN &&
++      StoragePrincipalHelper::GetOriginAttributes(
++          aChannel, regularOriginAttributes,
++          StoragePrincipalHelper::eRegularPrincipal) &&
++      regularOriginAttributes.mPartitionKey.IsEmpty();
++  const bool hasCookieAccess =
++      allowUnpartitioned ||
++      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++
+   nsTArray<OriginAttributes> originAttributesList;
+-  originAttributesList.AppendElement(storageOriginAttributes);
++  originAttributesList.AppendElement(allowUnpartitioned ? regularOriginAttributes
++                                                       : storageOriginAttributes);
+ 
+   // CHIPS - If CHIPS is enabled the partitioned cookie jar is always available
+   // (and therefore the partitioned OriginAttributes), the unpartitioned cookie
+   // jar is only available in first-party or third-party with storageAccess
+   // contexts.
+-  nsCOMPtr<nsICookieJarSettings> cookieJarSettings =
+-      CookieCommons::GetCookieJarSettings(aChannel);
+   bool isCHIPS = StaticPrefs::network_cookie_CHIPS_enabled() &&
+                  !cookieJarSettings->GetBlockingAllContexts();
+   bool isUnpartitioned =
+-      !result.contains(ThirdPartyAnalysis::IsForeign) ||
+-      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted);
++      !result.contains(ThirdPartyAnalysis::IsForeign) || hasCookieAccess;
+   if (isCHIPS && isUnpartitioned) {
+     // Assert that the storage originAttributes is empty. In other words,
+     // it's unpartitioned.
+-    MOZ_ASSERT(storageOriginAttributes.mPartitionKey.IsEmpty());
++    MOZ_ASSERT(originAttributesList[0].mPartitionKey.IsEmpty());
+     // Add the partitioned principal to principals
+     OriginAttributes partitionedOriginAttributes;
+     StoragePrincipalHelper::GetOriginAttributes(
+@@ -202,7 +220,7 @@
+       uri, aChannel, result.contains(ThirdPartyAnalysis::IsForeign),
+       result.contains(ThirdPartyAnalysis::IsThirdPartyTrackingResource),
+       result.contains(ThirdPartyAnalysis::IsThirdPartySocialTrackingResource),
+-      result.contains(ThirdPartyAnalysis::IsStorageAccessPermissionGranted),
++      hasCookieAccess,
+       rejectedReason, isSafeTopLevelNav, isSameSiteForeign,
+       hadCrossSiteRedirects, false, true, originAttributesList,
+       foundCookieList);
+@@ -281,6 +299,9 @@
+ 
+   auto* contentParent = static_cast<dom::ContentParent*>(Manager()->Manager());
+   if (!contentParent) {
++    return IPC_FAIL(this, "Missing content parent in SetCookies request");
++  }
++  if (!contentParent) {
+     return IPC_FAIL(this, "Missing ContentParent in GetCookieList");
+   }
+ 
+@@ -327,7 +348,8 @@
+ 
+ IPCResult CookieServiceParent::RecvSetCookies(
+     const nsCString& aBaseDomain, const OriginAttributes& aOriginAttributes,
+-    nsIURI* aHost, bool aIsThirdParty, const nsTArray<CookieStruct>& aCookies) {
++    nsIURI* aHost, bool aIsThirdParty, uint64_t aBrowsingContextId,
++    const nsTArray<CookieStruct>& aCookies) {
+   if (!aHost) {
+     return IPC_FAIL(this, "aHost must not be null");
+   }
+@@ -336,15 +358,59 @@
+   // could legitimately load this principal. The latter covers documents with no
+   // channel registration (e.g. file://), which never populate the key set.
+   auto* contentParent = static_cast<dom::ContentParent*>(Manager()->Manager());
++  if (!contentParent) {
++    return IPC_FAIL(this, "Missing ContentParent in SetCookies request");
++  }
+   nsCOMPtr<nsIPrincipal> principal =
+       BasePrincipal::CreateContentPrincipal(aHost, aOriginAttributes);
++  RefPtr<dom::BrowsingContext> browsingContext =
++      dom::BrowsingContext::Get(aBrowsingContextId);
++  if (!browsingContext) {
++    return IPC_OK();
++  }
++  if (!browsingContext->Canonical()->IsOwnedByProcess(contentParent->ChildID())) {
++    return IPC_FAIL(this, "Invalid browsing context in SetCookies request");
++  }
+   if (!ContentProcessHasCookie(aBaseDomain, aOriginAttributes) &&
+-      !(contentParent && contentParent->ValidatePrincipal(principal))) {
++      !contentParent->ValidatePrincipal(principal)) {
+     return IPC_FAIL(this, "Invalid set-cookie request from content process");
+   }
+ 
++  dom::WindowGlobalParent* currentWindowGlobal =
++      browsingContext->Canonical()->GetCurrentWindowGlobal();
++  int32_t webViewPolicy = 0;
++  bool currentWindowGlobalMatches = false;
++  if (currentWindowGlobal &&
++      currentWindowGlobal->GetContentParent() == contentParent) {
++    nsIPrincipal* documentPrincipal =
++        currentWindowGlobal->DocumentPrincipal();
++    nsIPrincipal* partitionedPrincipal =
++        currentWindowGlobal->DocumentPartitionedPrincipal();
++    currentWindowGlobalMatches =
++        (documentPrincipal && documentPrincipal->Equals(principal)) ||
++        (partitionedPrincipal && partitionedPrincipal->Equals(principal));
++    if (currentWindowGlobalMatches) {
++      webViewPolicy = currentWindowGlobal->WebViewThirdPartyCookiePolicy();
++    }
++  }
++  if (!currentWindowGlobalMatches &&
++      browsingContext->Top()->GetWebViewThirdPartyCookiePolicy() != 0) {
++    // There is no trusted WindowGlobal snapshot for this WebView write.
++    return IPC_OK();
++  }
++  if (webViewPolicy == 1) {
++    if (aOriginAttributes.mPartitionKey.IsEmpty()) {
++      return IPC_OK();
++    }
++    for (const CookieStruct& cookie : aCookies) {
++      if (!cookie.isPartitioned()) {
++        return IPC_OK();
++      }
++    }
++  }
++
+   return SetCookies(aBaseDomain, aOriginAttributes, aHost, aIsThirdParty,
+-                    aCookies);
++                    aCookies, browsingContext);
+ }
+ 
+ IPCResult CookieServiceParent::SetCookies(
+diff --git a/netwerk/cookie/CookieServiceParent.h b/netwerk/cookie/CookieServiceParent.h
+--- a/netwerk/cookie/CookieServiceParent.h
++++ b/netwerk/cookie/CookieServiceParent.h
+@@ -99,6 +99,7 @@
+   mozilla::ipc::IPCResult RecvSetCookies(
+       const nsCString& aBaseDomain, const OriginAttributes& aOriginAttributes,
+       nsIURI* aHost, bool aIsThirdParty,
++      uint64_t aBrowsingContextId,
+       const nsTArray<CookieStruct>& aCookies);
+ 
+   mozilla::ipc::IPCResult RecvGetCookieList(
+diff --git a/netwerk/cookie/PCookieService.ipdl b/netwerk/cookie/PCookieService.ipdl
+--- a/netwerk/cookie/PCookieService.ipdl
++++ b/netwerk/cookie/PCookieService.ipdl
+@@ -35,6 +35,7 @@
+                                         OriginAttributes attrs,
+                                         nullable nsIURI host,
+                                         bool isThirdParty,
++                                        uint64_t browsingContextId,
+                                         CookieStruct[] cookies);
+ 
+   async GetCookieList(nullable nsIURI host,
+diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -4962,11 +4962,16 @@
+       cs->GetCookieStringFromHttp(mURI, this, cookie);
+     }
+ 
+-    if (cookie.IsEmpty()) {
+-      cookie = mUserSetCookieHeader;
+-    } else if (!mUserSetCookieHeader.IsEmpty()) {
+-      cookie.AppendLiteral("; ");
+-      cookie.Append(mUserSetCookieHeader);
++    // Caller-supplied Cookie headers have no partition provenance. Do not
++    // append them when this WebView blocks third-party ordinary cookies.
++    if (!mUserSetCookieHeader.IsEmpty() &&
++        CookieCommons::WebViewThirdPartyCookiePolicy(this, mURI) != 1) {
++      if (cookie.IsEmpty()) {
++        cookie = mUserSetCookieHeader;
++      } else {
++        cookie.AppendLiteral("; ");
++        cookie.Append(mUserSetCookieHeader);
++      }
+     }
+   } else {
+     cookie = mUserSetCookieHeader;

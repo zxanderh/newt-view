@@ -1,0 +1,75 @@
+diff --git a/toolkit/profile/nsProfileLock.cpp b/toolkit/profile/nsProfileLock.cpp
+--- a/toolkit/profile/nsProfileLock.cpp
++++ b/toolkit/profile/nsProfileLock.cpp
+@@ -26,8 +26,10 @@
+ #  include <unistd.h>
+ #  include <fcntl.h>
+ #  include <errno.h>
++#  include <limits.h>
+ #  include <signal.h>
+ #  include <stdlib.h>
++#  include <string.h>
+ #  include "prnetdb.h"
+ #  include "prsystem.h"
+ #  include "prenv.h"
+@@ -292,6 +294,32 @@
+   return true;
+ }
+ 
++#  if defined(MOZ_WIDGET_ANDROID) && !defined(MOZ_PROXY_BYPASS_PROTECTION)
++// The WebView provider opts in with its app-private data root. Resolve both
++// paths to avoid trusting a profile symlink that escapes that root.
++static bool IsWebViewPrivateProfile(nsIFile* aLockFile) {
++  const char* root = PR_GetEnv("MOZ_WEBVIEW_PRIVATE_PROFILE_ROOT");
++  if (!root || root[0] != '/') return false;
++  nsCOMPtr<nsIFile> parent;
++  if (NS_FAILED(aLockFile->GetParent(getter_AddRefs(parent))) || !parent) {
++    return false;
++  }
++  nsAutoCString path;
++  if (NS_FAILED(parent->GetNativePath(path))) return false;
++  // Use caller-owned buffers. Bionic's allocator and the Gecko allocator used
++  // by this translation unit can differ in the embedding process.
++  char canonicalRoot[PATH_MAX];
++  char canonicalProfile[PATH_MAX];
++  if (!realpath(root, canonicalRoot) || !realpath(path.get(), canonicalProfile)) {
++    return false;
++  }
++  size_t rootLength = strlen(canonicalRoot);
++  return rootLength > 1 &&
++         strncmp(canonicalRoot, canonicalProfile, rootLength) == 0 &&
++         canonicalProfile[rootLength] == '/';
++}
++#  endif
++
+ nsresult nsProfileLock::LockWithSymlink(nsIFile* aLockFile,
+                                         bool aHaveFcntlLock) {
+   nsresult rv;
+@@ -319,13 +347,20 @@
+   //   2. The file system does not support fcntl() locking.
+   //   3. The browser is run from two different computers at the same time.
+ #  ifndef MOZ_PROXY_BYPASS_PROTECTION
+-  char hostname[256];
+-  PRStatus status = PR_GetSystemInfo(PR_SI_HOSTNAME, hostname, sizeof hostname);
+-  if (status == PR_SUCCESS) {
+-    char netdbbuf[PR_NETDB_BUF_SIZE];
+-    PRHostEnt hostent;
+-    status = PR_GetHostByName(hostname, netdbbuf, sizeof netdbbuf, &hostent);
+-    if (status == PR_SUCCESS) memcpy(&inaddr, hostent.h_addr, sizeof inaddr);
++#    if defined(MOZ_WIDGET_ANDROID)
++  const bool skipLookup = aHaveFcntlLock && IsWebViewPrivateProfile(aLockFile);
++#    else
++  const bool skipLookup = false;
++#    endif
++  if (!skipLookup) {
++    char hostname[256];
++    PRStatus status = PR_GetSystemInfo(PR_SI_HOSTNAME, hostname, sizeof hostname);
++    if (status == PR_SUCCESS) {
++      char netdbbuf[PR_NETDB_BUF_SIZE];
++      PRHostEnt hostent;
++      status = PR_GetHostByName(hostname, netdbbuf, sizeof netdbbuf, &hostent);
++      if (status == PR_SUCCESS) memcpy(&inaddr, hostent.h_addr, sizeof inaddr);
++    }
+   }
+ #  endif
+ 

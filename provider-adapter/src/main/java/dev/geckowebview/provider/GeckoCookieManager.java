@@ -98,6 +98,10 @@ final class GeckoCookieManager extends CookieManager {
             throw new UnsupportedOperationException("Gecko cookie acceptance policy is not integrated");
         }
     }
-    @Override public void setAcceptThirdPartyCookies(WebView view, boolean accept) { throw new UnsupportedOperationException("Per-view third-party cookie policy is not integrated"); }
-    @Override public boolean acceptThirdPartyCookies(WebView view) { throw new UnsupportedOperationException("Per-view third-party cookie policy is not integrated"); }
+    @Override public void setAcceptThirdPartyCookies(WebView view, boolean accept) {
+        GeckoViewBackend.forCookiePolicy(view).setThirdPartyCookies(accept);
+    }
+    @Override public boolean acceptThirdPartyCookies(WebView view) {
+        return GeckoViewBackend.forCookiePolicy(view).getThirdPartyCookies();
+    }
 }

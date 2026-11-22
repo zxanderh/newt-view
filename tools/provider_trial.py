@@ -1111,9 +1111,18 @@ def execute(args, *, device_factory=Device):
                         fixture_server.cookie_policy_https_port = https_server.server_port
                         https_server.https_trust_http_port = fixture_server.server_port
                         extras["httpsBaseUrl"] = https_base
+                        if scenario == "cookie-policy":
+                            topology = getattr(args, "cookie_third_party_topology", "cross-site")
+                            top_base, top_server = cookie_policy_tls_fixture.configure_topology(
+                                fixture_stack, device, base_url, fixture_server, https_server, topology)
+                            extras["thirdPartyTopBase"] = top_base
+                            report["cookieThirdPartyTopology"] = topology
+                            report["cookieThirdPartyTopOrigin"] = top_base
                         if scenario == "https-trust":
                             fixture_leaf = ssl.PEM_cert_to_DER_cert(cookie_policy_tls_fixture.CERTIFICATE.read_text())
                             extras["tlsFixtureLeaf"] = base64.b64encode(fixture_leaf).decode("ascii")
+                            if getattr(args, "ssl_callback_probe", False):
+                                extras["sslCallbackProbe"] = "true"
                     activity_label = "profiles" if scenario in ("profiles", "profile-locks") else scenario
                     if scenario in ACTIVITY_SCENARIOS:
                         baseline_result = run_activity_scenario(device, out, "baseline-" + activity_label, fixture_server,
@@ -1152,7 +1161,8 @@ def execute(args, *, device_factory=Device):
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cleartext-policy", fixture_server)
                     elif scenario == "cookie-policy":
                         baseline_result = run_cookie_policy_scenario(device,
-                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-policy", fixture_server, https_server)
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-policy",
+                            fixture_server, https_server, top_server=top_server, topology=topology)
                     elif scenario == "cookie-global-policy":
                         baseline_result = run_cookie_global_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cookie-global-policy", fixture_server)
@@ -1251,7 +1261,8 @@ def execute(args, *, device_factory=Device):
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "cookie-policy":
                     navigation_result = run_cookie_policy_scenario(device,
-                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, https_server, baseline_result)
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation",
+                        fixture_server, https_server, baseline_result, top_server=top_server, topology=topology)
                 elif scenario == "cookie-global-policy":
                     navigation_result = run_cookie_global_policy_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
@@ -1375,6 +1386,10 @@ def build_parser():
     parser.add_argument("--scenario", choices=("data", *INSTRUMENTATION_SCENARIOS, *ACTIVITY_SCENARIOS), default="data",
                         help="Navigation scenario; HTTP/lifecycle and profiles first run the original provider as baseline")
     parser.add_argument("--thread-mode", choices=("background", "main"), default="background")
+    parser.add_argument("--cookie-third-party-topology", choices=cookie_policy_tls_fixture.THIRD_PARTY_TOPOLOGIES,
+                        default="cross-site", help="Top document origin for --scenario cookie-policy")
+    parser.add_argument("--ssl-callback-probe", action="store_true",
+                        help="Record app cancel and proceed decisions for --scenario https-trust")
     parser.add_argument("--mixed-thread-probe", action="store_true",
                         help="Also observe a second view on the main Looper after background-first initialization")
     parser.add_argument("--candidate-apk", type=pathlib.Path)

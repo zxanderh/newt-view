@@ -1,0 +1,381 @@
+{
+  "apksSha256": {
+    "framework.apk": "f158f62f3612781a57336fc617102d758a560c76365f2a9b973aa386c07f7287",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940"
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "archiveMtimeNs": 1793465594682307610,
+    "archiveRehashed": false,
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "status": "verified"
+  },
+  "correctedApkGuardedPasses": 10,
+  "date": "2026-11-22",
+  "deferred": [
+    {
+      "reason": "Need dedicated stock fixtures and trusted attribution before expanding policy.",
+      "work": "Nested frames, workers, page-owned races and renderer replacement"
+    },
+    {
+      "reason": "Retry must be scoped to the failed navigation and preserve hard policy decisions.",
+      "work": "TLS app callbacks and retry"
+    }
+  ],
+  "guardedTrials": [
+    {
+      "candidatePassed": true,
+      "candidatePhase": "remove-all",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "cookie-core/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-core",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": "global-reenabled",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "cookie-global-policy/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-global-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": "chips-second-live-block",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "cookie-policy-cross-site/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "topology": "cross-site",
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": false,
+      "candidatePhase": null,
+      "candidateSha256": "9ca45d92162e93ee87dda6f8cb3bc5e4580dc267490a39b75d2dd2acb1afc355",
+      "cookieDifferences": [
+        "acceptDisabled",
+        "acceptEnabled",
+        "acceptReenabled",
+        "chipsAllowed",
+        "chipsBlocked",
+        "chipsBlockedToAllowed",
+        "chipsSecondReblocked",
+        "deleteExisting",
+        "deleteMissing",
+        "disabled",
+        "disabledManagerNative",
+        "disabledManagerSet",
+        "disabledNewDocument",
+        "enabled",
+        "httpOnlySet",
+        "idempotent",
+        "invalidDomain",
+        "managerBeforeView",
+        "nativeBeforeView",
+        "originalAccept",
+        "reenabled",
+        "responseDisabled",
+        "responseEnabled",
+        "responseReenabled",
+        "targetSdk",
+        "thirdPartyAllowSetting",
+        "thirdPartyAllowed",
+        "thirdPartyBlockSetting",
+        "thirdPartyBlocked",
+        "thirdPartyBlockedLive",
+        "thirdPartyBlockedToAllowed",
+        "thirdPartyConcurrentAllowed",
+        "thirdPartyDefaultFirst",
+        "thirdPartyDefaultSecond",
+        "thirdPartyReenabledLive",
+        "thirdPartySecondReblocked",
+        "thirdPartySeed",
+        "thirdPartySeedNative",
+        "thirdPartyTransitionFirstSetting",
+        "thirdPartyTransitionSecondSetting",
+        "valid",
+        "navigationRequestCookies"
+      ],
+      "report": "cookie-policy-cross-site-r1/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-policy",
+      "status": "failed",
+      "stockPassed": true,
+      "topology": "cross-site",
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": "chips-second-live-block",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "cookie-policy-port-change/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "topology": "port-change",
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": "chips-second-live-block",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "cookie-policy-scheme-change/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "topology": "scheme-change",
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "data/provider-trial-result.json",
+      "restored": true,
+      "scenario": "data",
+      "status": "passed",
+      "stockPassed": null,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "dom-storage/provider-trial-result.json",
+      "restored": true,
+      "scenario": "dom-storage",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": "destroy",
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "javascript-lifecycle/provider-trial-result.json",
+      "restored": true,
+      "scenario": "javascript-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": false,
+      "candidatePhase": "third-party-seed",
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "cookieDifferences": [
+        "chipsAllowed",
+        "chipsBlocked",
+        "chipsBlockedToAllowed",
+        "chipsSecondReblocked",
+        "targetSdk",
+        "thirdPartyAllowSetting",
+        "thirdPartyAllowed",
+        "thirdPartyBlockSetting",
+        "thirdPartyBlocked",
+        "thirdPartyBlockedLive",
+        "thirdPartyBlockedToAllowed",
+        "thirdPartyConcurrentAllowed",
+        "thirdPartyDefaultFirst",
+        "thirdPartyDefaultSecond",
+        "thirdPartyReenabledLive",
+        "thirdPartySecondReblocked",
+        "thirdPartyTransitionFirstSetting",
+        "thirdPartyTransitionSecondSetting"
+      ],
+      "report": "prior-build-control/provider-trial-result.json",
+      "restored": true,
+      "scenario": "cookie-policy",
+      "status": "failed",
+      "stockPassed": true,
+      "topology": "cross-site",
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": null,
+      "candidatePhase": null,
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "report": "prior-build-ssl-control/provider-trial-result.json",
+      "restored": true,
+      "scenario": "https-trust",
+      "status": "failed",
+      "stockPassed": false,
+      "stockSslRequests": {
+        "sslCancel": 0,
+        "sslProceed": 1
+      },
+      "watchdogCancelled": null
+    },
+    {
+      "candidatePassed": false,
+      "candidatePhase": null,
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "candidateSslRequests": {
+        "sslCancel": 0,
+        "sslProceed": 0
+      },
+      "report": "prior-build-ssl-restricted/provider-trial-result.json",
+      "restored": true,
+      "scenario": "https-trust",
+      "status": "failed",
+      "stockPassed": true,
+      "stockSslRequests": {
+        "sslCancel": 0,
+        "sslProceed": 1
+      },
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "report": "prior-build-startup/provider-trial-result.json",
+      "restored": true,
+      "scenario": "data",
+      "status": "passed",
+      "stockPassed": null,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "report": "prior-build-startup-socket/provider-trial-result.json",
+      "restored": true,
+      "scenario": "data",
+      "status": "passed",
+      "stockPassed": null,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "81f3d94f01ba42654999cc9da5ae65a408da781b68ae8aa1dbbdf54bddad9c0a",
+      "report": "prior-build-startup-stack/provider-trial-result.json",
+      "restored": true,
+      "scenario": "data",
+      "status": "passed",
+      "stockPassed": null,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "profile-locks/provider-trial-result.json",
+      "restored": true,
+      "scenario": "profile-locks",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidatePassed": true,
+      "candidatePhase": null,
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "report": "redirect-matrix/provider-trial-result.json",
+      "restored": true,
+      "scenario": "redirect-matrix",
+      "status": "passed",
+      "stockPassed": true,
+      "watchdogCancelled": true
+    }
+  ],
+  "hostUnitTests": {
+    "count": 245,
+    "passed": true
+  },
+  "nativeAar": ".tools/gecko-native/artifacts/geckoview-cookie-per-view-fifteen-patch-r2-20261022150525-x86_64.aar",
+  "nativeAarSha256": "628569d24517b9dc66dff8b144eaa691ba79772180e1093d12aefb1b7f007455",
+  "nativeLibrariesMatchAar": 13,
+  "nativeManifest": ".tools/gecko-native/artifacts/geckoview-cookie-per-view-fifteen-patch-r2-20261022150525-x86_64.manifest.json",
+  "nativeManifestSha256": "23904ca655d970f29b4a9f6a331cf7359513ab7deb50a751f8e3b505214ce1d0",
+  "nativePatchCount": 15,
+  "phoneWork": "untouched",
+  "providerRestore": {
+    "adbReverses": [],
+    "dirty": false,
+    "package": "com.google.android.webview",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.50",
+    "relrosFinished": 2,
+    "relrosStarted": 2,
+    "version": "157.0.8103.50"
+  },
+  "startup": {
+    "cookie-core/provider-navigation-logcat.txt": {
+      "jniReadyMs": 49,
+      "profileReadyMs": 110
+    },
+    "cookie-policy-cross-site/provider-navigation-logcat.txt": {
+      "jniReadyMs": 71,
+      "profileReadyMs": 129
+    },
+    "cookie-policy-port-change/provider-navigation-logcat.txt": {
+      "jniReadyMs": 58,
+      "profileReadyMs": 114
+    },
+    "cookie-policy-scheme-change/provider-navigation-logcat.txt": {
+      "jniReadyMs": 66,
+      "profileReadyMs": 135
+    },
+    "data/provider-navigation-logcat.txt": {
+      "jniReadyMs": 43,
+      "profileReadyMs": 105
+    },
+    "prior-build-startup-socket/provider-navigation-logcat.txt": {
+      "jniReadyMs": 10071,
+      "profileReadyMs": 10116
+    },
+    "prior-build-startup-stack/provider-navigation-logcat.txt": {
+      "jniReadyMs": 10078,
+      "profileReadyMs": 10129
+    },
+    "prior-build-startup/provider-navigation-logcat.txt": {
+      "jniReadyMs": 10086,
+      "profileReadyMs": 10231
+    }
+  },
+  "startupPriorCause": {
+    "androidService": "/dev/socket/dnsproxyd",
+    "geckoStack": "nsProfileLock::LockWithSymlink -> PR_GetHostByName",
+    "socketReport": "prior-build-gecko-unix-socket.jsonl",
+    "symbolizedStack": "prior-build-startup-symbols.txt"
+  },
+  "stockCookieTrials": [
+    {
+      "error": null,
+      "report": "stock-creation-cross-site/cookie-policy-result.json",
+      "status": "passed",
+      "topology": "cross-site"
+    },
+    {
+      "error": null,
+      "report": "stock-creation-port-change/cookie-policy-result.json",
+      "status": "passed",
+      "topology": "port-change"
+    },
+    {
+      "error": null,
+      "report": "stock-creation-scheme-change/cookie-policy-result.json",
+      "status": "passed",
+      "topology": "scheme-change"
+    }
+  ],
+  "stockFrameworkApkSha256": "c0437460bae8b713b1fe34bc3f25c38758663abb0d34b22e497c00814f8dc364"
+}
