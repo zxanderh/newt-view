@@ -1447,6 +1447,7 @@ public class GeckoSession {
   }
 
   private PromptDelegate mPromptDelegate;
+  private boolean mWebViewHttpAuthPromptsOnly;
 
   private final Listener mListener = new Listener();
 
@@ -1758,7 +1759,12 @@ public class GeckoSession {
       if ("GeckoView:PinOnScreen".equals(event)) {
         GeckoSession.this.setShouldPinOnScreen(message.getBoolean("pinned"));
       } else if ("GeckoView:Prompt".equals(event)) {
-        mPromptController.handleEvent(GeckoSession.this, message.getBundle("prompt"), callback);
+        final GeckoBundle prompt = message.getBundle("prompt");
+        if (mWebViewHttpAuthPromptsOnly && !"auth".equals(prompt.getString("type"))) {
+          callback.sendSuccess(null);
+        } else {
+          mPromptController.handleEvent(GeckoSession.this, prompt, callback);
+        }
       } else if ("GeckoView:Prompt:Dismiss".equals(event)) {
         mPromptController.dismissPrompt(message.getString("id"));
       } else if ("GeckoView:Prompt:Update".equals(event)) {
@@ -3721,6 +3727,14 @@ public class GeckoSession {
   @AnyThread
   public void setPromptDelegate(final @Nullable PromptDelegate delegate) {
     mPromptDelegate = delegate;
+    mWebViewHttpAuthPromptsOnly = false;
+  }
+
+  /** Installs the Android WebView adapter delegate for HTTP authentication prompts. */
+  @UiThread
+  public void setWebViewHttpAuthPromptDelegate(final @NonNull PromptDelegate delegate) {
+    setPromptDelegate(delegate);
+    mWebViewHttpAuthPromptsOnly = true;
   }
 
   /**
@@ -5827,12 +5841,20 @@ public class GeckoSession {
         /** A string containing the initial password. */
         public @Nullable final String password;
 
+        /** The HTTP Basic challenge host supplied by Gecko's network channel. */
+        public @Nullable final String webViewHttpAuthHost;
+
+        /** The raw HTTP Basic challenge realm. */
+        public @Nullable final String webViewHttpAuthRealm;
+
         /* package */ AuthOptions(final GeckoBundle options) {
           flags = options.getInt("flags");
           uri = options.getString("uri");
           level = options.getInt("level");
           username = options.getString("username");
           password = options.getString("password");
+          webViewHttpAuthHost = options.getString("webViewHttpAuthHost");
+          webViewHttpAuthRealm = options.getString("webViewHttpAuthRealm");
         }
 
         /** Empty constructor for tests */
@@ -5842,6 +5864,8 @@ public class GeckoSession {
           level = Level.NONE;
           username = "";
           password = "";
+          webViewHttpAuthHost = null;
+          webViewHttpAuthRealm = null;
         }
       }
 

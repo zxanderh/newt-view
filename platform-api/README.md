@@ -4,6 +4,8 @@
 
 The JAR includes the WebView provider/delegate interfaces, their required nested types, hidden nested types observed in the captured DEX (`WebView.PrivateAccess`, `WebViewDelegate.OnTraceEnabledChangeListener`, and `WebViewFactory.StartupTimestamps`), and hidden referenced SDK types missing from the public SDK JAR. It also contains the API 33 public SDK `WebView.class` with an `InnerClasses` entry for the hidden `PrivateAccess` member. The `WebView` class is present only so javac can resolve that nested binary type; this artifact must be used as `compileOnly` and must never be packaged into an APK.
 
+The overlay also exposes the captured `SslErrorHandler` and `HttpAuthHandler` constructors for the provider's callback implementations.
+
 The overlay also supplies `WebResourceError` from the same checksum-verified framework DEX. Its constructor is public in this framework and hidden by the public SDK stub. The generated class preserves the public constructor and abstract getters so the provider can implement real platform error objects. The provenance JSON records these additional declarations under `additional_error_abi`; the compile probe subclasses it, and the APK verifier rejects packaged `android.webkit` classes. This does not change the device framework.
 
 The overlay supplies `SslErrorHandler` from that DEX as well. Its captured public constructor is marked `SystemApi`, it extends `android.os.Handler`, and it exposes public `cancel()` and `proceed()` methods. The compile probe subclasses it so the provider can implement `WebViewClient.onReceivedSslError`; the stub remains compile-only and must never be packaged.

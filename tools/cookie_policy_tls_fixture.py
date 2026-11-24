@@ -10,6 +10,7 @@ import waydroid
 
 MATERIAL = pathlib.Path(__file__).resolve().parent / "fixtures/cookie-policy-tls"
 CERTIFICATE = MATERIAL / "TEST_ONLY_server.pem"
+LOCALHOST_ONLY_CERTIFICATE = MATERIAL / "TEST_ONLY_localhost_only.pem"
 PRIVATE_KEY = MATERIAL / "TEST_ONLY_server.key"
 CA_CERTIFICATE = MATERIAL / "TEST_ONLY_ca.pem"
 THIRD_PARTY_TOPOLOGIES = ("cross-site", "scheme-change", "port-change")
@@ -26,13 +27,13 @@ def configure_topology(stack, device, base, server, https_server, topology):
     return base, server
 
 
-def new_server():
+def new_server(certificate=CERTIFICATE):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), waydroid.Fixtures)
     try:
         waydroid.Fixtures.initialize_state(server)
         server.cookie_policy_tls = True
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(CERTIFICATE, PRIVATE_KEY)
+        context.load_cert_chain(certificate, PRIVATE_KEY)
         server.socket = context.wrap_socket(server.socket, server_side=True)
         return server
     except BaseException:
@@ -41,8 +42,8 @@ def new_server():
 
 
 @contextlib.contextmanager
-def fixtures(device):
-    server = new_server()
+def fixtures(device, certificate=CERTIFICATE):
+    server = new_server(certificate)
     port = server.server_port
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()

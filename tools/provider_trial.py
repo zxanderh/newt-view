@@ -40,6 +40,8 @@ from provider_cookie_core_scenario import run_cookie_core_scenario
 from provider_cookie_policy_scenario import run_cookie_global_policy_scenario, run_cookie_policy_scenario
 from provider_https_trust_scenario import run_cleartext_policy_scenario, run_https_trust_scenario
 from provider_https_pin_scenario import run_https_pin_scenario
+from provider_https_hostname_scenario import run_https_hostname_scenario
+from provider_http_auth_scenario import run_http_auth_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
@@ -48,9 +50,9 @@ from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_
 
 ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifecycle", "storage", "storage-origins")
 INSTRUMENTATION_SCENARIOS = (
-    "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
+    "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
-    "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics",
 )
 
@@ -1107,8 +1109,10 @@ def execute(args, *, device_factory=Device):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
-                    if scenario in ("cookie-policy", "https-trust", "https-pin-mismatch"):
-                        https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
+                    if scenario in ("cookie-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch"):
+                        certificate = (cookie_policy_tls_fixture.LOCALHOST_ONLY_CERTIFICATE
+                                       if scenario == "https-hostname-mismatch" else cookie_policy_tls_fixture.CERTIFICATE)
+                        https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device, certificate))
                         fixture_server.cookie_policy_https_port = https_server.server_port
                         https_server.https_trust_http_port = fixture_server.server_port
                         extras["httpsBaseUrl"] = https_base
@@ -1119,8 +1123,8 @@ def execute(args, *, device_factory=Device):
                             extras["thirdPartyTopBase"] = top_base
                             report["cookieThirdPartyTopology"] = topology
                             report["cookieThirdPartyTopOrigin"] = top_base
-                        if scenario in ("https-trust", "https-pin-mismatch"):
-                            fixture_leaf = ssl.PEM_cert_to_DER_cert(cookie_policy_tls_fixture.CERTIFICATE.read_text())
+                        if scenario != "cookie-policy":
+                            fixture_leaf = ssl.PEM_cert_to_DER_cert(certificate.read_text())
                             extras["tlsFixtureLeaf"] = base64.b64encode(fixture_leaf).decode("ascii")
                             if getattr(args, "ssl_callback_probe", False):
                                 extras["sslCallbackProbe"] = "true"
@@ -1163,6 +1167,14 @@ def execute(args, *, device_factory=Device):
                         baseline_result = run_https_pin_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-https-pin-mismatch", https_server)
+                    elif scenario == "https-hostname-mismatch":
+                        baseline_result = run_https_hostname_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-https-hostname-mismatch", https_server)
+                    elif scenario == "http-auth":
+                        baseline_result = run_http_auth_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-http-auth", fixture_server)
                     elif scenario == "cleartext-policy":
                         baseline_result = run_cleartext_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cleartext-policy", fixture_server)
@@ -1267,6 +1279,14 @@ def execute(args, *, device_factory=Device):
                     navigation_result = run_https_pin_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out,
                         "provider-navigation", https_server, baseline_result)
+                elif scenario == "https-hostname-mismatch":
+                    navigation_result = run_https_hostname_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out,
+                        "provider-navigation", https_server, baseline_result)
+                elif scenario == "http-auth":
+                    navigation_result = run_http_auth_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out,
+                        "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "cleartext-policy":
                     navigation_result = run_cleartext_policy_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)

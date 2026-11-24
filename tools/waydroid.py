@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run repeatable, provider-aware checks on Waydroid; never changes provider selection."""
 import argparse
+import base64
 import contextlib
 import datetime
 import hashlib
@@ -194,6 +195,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         server.navigation_gates = {}
         server.navigation_disconnects = {}
         server.navigation_gate_events = []
+        server.http_auth_lock = threading.Lock()
+        server.http_auth_requests = {}
 
     @staticmethod
     def gate_evidence(server):
@@ -217,6 +220,42 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
         if provider_post_scenario.handle(self, parsed, "GET"):
+            return
+        auth_match = re.fullmatch(r"/http-auth-(accept|cancel|retry|replace)/([a-f0-9]{32})/resource", path)
+        if auth_match:
+            case, token = auth_match.groups()
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if params:
+                self._send(400, b"Invalid HTTP auth fixture arguments")
+                return
+            authorization = self.headers.get("Authorization", "")
+            credential_class = "none"
+            accepted = False
+            if authorization.startswith("Basic "):
+                try:
+                    decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
+                    if decoded == "auth-user:auth-pass":
+                        credential_class, accepted = "correct", True
+                    else:
+                        credential_class = "other"
+                except (ValueError, UnicodeDecodeError):
+                    credential_class = "malformed"
+            with self.server.http_auth_lock:
+                self.server.http_auth_requests.setdefault(token, []).append({
+                    "case": case, "credentialClass": credential_class, "accepted": accepted,
+                    "path": path, "time": time.monotonic()})
+            if accepted and case != "cancel":
+                body = ("<!doctype html><title>HTTP auth " + case + " accepted</title>"
+                        "<p>Authenticated fixture response</p>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
+                return
+            realm = "fixture-" + case
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="' + realm + '"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
             return
         if path in ("/image-lifecycle", "/image-lifecycle-image", "/image-lifecycle-phase"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

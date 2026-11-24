@@ -41,7 +41,7 @@ import org.json.JSONTokener;
 /** Tests the host APK's localhost trust anchor with an IP outside that domain configuration. */
 public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
     private String expectedProvider, base, httpBase, tlsFixtureLeaf;
-    private boolean cleartextOnly, sslCallbackProbe, pinMismatchProbe, lateSslDecisionProbe;
+    private boolean cleartextOnly, sslCallbackProbe, pinMismatchProbe, lateSslDecisionProbe, hostnameMismatchProbe;
     private HostActivity activity;
     private JSONArray ipTrustFailure, pinTrustFailure;
     @Override public void onCreate(Bundle args) {
@@ -54,6 +54,7 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         sslCallbackProbe = Boolean.parseBoolean(args.getString("sslCallbackProbe", "false"));
         lateSslDecisionProbe = Boolean.parseBoolean(args.getString("lateSslDecisionProbe", "false"));
         pinMismatchProbe = Boolean.parseBoolean(args.getString("pinMismatchProbe", "false"));
+        hostnameMismatchProbe = Boolean.parseBoolean(args.getString("hostnameMismatchProbe", "false"));
         start();
     }
     private static void require(boolean condition, String message) {
@@ -289,6 +290,35 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         return new JSONObject().put("controlAccepted", controlAccepted).put("pinUnmatched", pinUnmatched)
             .put("appRejected", appRejected);
     }
+    private JSONObject hostnameMismatchOracle() throws Exception {
+        require(tlsFixtureLeaf != null && !tlsFixtureLeaf.isEmpty(), "TLS fixture leaf missing");
+        CertificateFactory factory = CertificateFactory.getInstance("X.509");
+        X509Certificate leaf = (X509Certificate) factory.generateCertificate(
+            new ByteArrayInputStream(Base64.decode(tlsFixtureLeaf, Base64.DEFAULT)));
+        X509Certificate ca;
+        try (InputStream input = getTargetContext().getResources().openRawResource(R.raw.cookie_policy_test_ca)) {
+            ca = (X509Certificate) factory.generateCertificate(input);
+        }
+        boolean dnsLocalhost = false, ipAbsent = true;
+        java.util.Collection<List<?>> sans = leaf.getSubjectAlternativeNames();
+        if (sans != null) for (List<?> name : sans) {
+            if (name.size() >= 2 && Integer.valueOf(2).equals(name.get(0)) && "localhost".equals(name.get(1))) dnsLocalhost = true;
+            if (name.size() >= 2 && Integer.valueOf(7).equals(name.get(0)) && "127.0.0.1".equals(name.get(1))) ipAbsent = false;
+        }
+        TrustManagerFactory managers = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        managers.init((KeyStore) null);
+        X509TrustManager manager = null;
+        for (TrustManager item : managers.getTrustManagers()) if (item instanceof X509TrustManager) { manager = (X509TrustManager) item; break; }
+        require(manager != null, "X509 trust manager unavailable");
+        X509TrustManagerExtensions extensions = new X509TrustManagerExtensions(manager);
+        boolean localhostTrusted = false, ipTrusted = false;
+        try { List<X509Certificate> chain = extensions.checkServerTrusted(new X509Certificate[] {leaf}, "RSA", "localhost");
+            localhostTrusted = !chain.isEmpty() && ca.equals(chain.get(chain.size() - 1)); } catch (CertificateException ignored) { }
+        try { List<X509Certificate> chain = extensions.checkServerTrusted(new X509Certificate[] {leaf}, "RSA", "127.0.0.1");
+            ipTrusted = !chain.isEmpty() && ca.equals(chain.get(chain.size() - 1)); } catch (CertificateException ignored) { }
+        return new JSONObject().put("localhostDnsSan", dnsLocalhost).put("ipSanAbsent", ipAbsent)
+            .put("localhostCaTrusted", localhostTrusted).put("ipCaTrusted", ipTrusted);
+    }
     private Object workerResult() throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 10000;
         Object last = JSONObject.NULL;
@@ -314,7 +344,13 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
             require(httpBase != null && httpBase.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid HTTP fixture");
             if (!cleartextOnly) require(base != null && base.matches("https://localhost:[0-9]{1,5}"), "Invalid TLS fixture");
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            if (pinMismatchProbe) {
+            if (hostnameMismatchProbe) {
+                result.put("hostnameOracle", hostnameMismatchOracle());
+                result.put("hostnameTrusted", loadSslDecision(base + "/cookie-probe?token=" + token + "hostnametrusted", false));
+                String wrongHost = base.replace("localhost", "127.0.0.1");
+                result.put("hostnameCancel", loadSslDecision(wrongHost + "/cookie-probe?token=" + token + "hostnamecancel", false));
+                result.put("hostnameProceed", loadSslDecision(wrongHost + "/cookie-probe?token=" + token + "hostnameproceed", true));
+            } else if (pinMismatchProbe) {
                 result.put("pinOracle", platformPinMismatch());
                 result.put("pinTrustFailure", pinTrustFailure == null ? JSONObject.NULL : pinTrustFailure);
                 result.put("pinProceed", loadSslDecision(base + "/cookie-probe?token=" + token + "pin", true));

@@ -1,0 +1,228 @@
+{
+  "apksSha256": {
+    "framework-auth-final.apk": "0dae7e5050330bb9659fab32b25c45d506463853fe82fcf3b88bcdabed1b3188",
+    "framework-auth-replace.apk": "a3e0333372098d9b335b02e17386f31ccbae4d9a150bab0a9254ff6c3b4c2686",
+    "framework-hostname.apk": "c9ec0a8cd39437b2f5179910c58cac2557461fc43d005ddc6f10e3814b3b1a1d",
+    "framework.apk": "70fc006b59c96dcfad242c2327513f61d45b48e99c4aec2a9077dd5223fa9486",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider.apk": "369ee1417c3b56260326135339c1ade3c8ac31ce603f3887e1bfdf0b457f887e"
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "archiveMtimeNs": 1793465594682307610,
+    "archiveRehashed": false,
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "status": "verified"
+  },
+  "currentCandidateGuardedPasses": 9,
+  "deferred": [
+    "TLS proceed requires a dedicated connection and a one-shot failed-navigation and leaf match. The hostname marker provides positive classification.",
+    "Additional TLS categories require positive evidence and policy failure tests. Android app pinning and distrust remain enforced.",
+    "Profile-backed WebViewDatabase and legacy credential APIs, other auth schemes, client certificates, proxy auth and cross-origin auth comparisons remain separate."
+  ],
+  "diagnosticControls": {
+    "http-auth": {
+      "evidence": "http-auth/provider-trial-result.json",
+      "finding": "The fixture called unimplemented WebViewDatabase before sending a request.",
+      "providerRestored": true
+    },
+    "http-auth-wrapper": {
+      "evidence": "http-auth-wrapper/provider-trial-result.json",
+      "finding": "Stock reused credentials across shared paths and the result envelope was not parsed.",
+      "providerRestored": true
+    },
+    "http-auth-wrapper-retry": {
+      "evidence": "http-auth-wrapper-retry/provider-trial-result.json",
+      "finding": "Stock observations passed. The controller required a checks field to select the candidate.",
+      "providerRestored": true
+    },
+    "prior-hostname": {
+      "evidence": "prior-hostname/provider-trial-result.json",
+      "finding": "The sixteen-patch provider lacks the typed hostname callback.",
+      "providerRestored": true
+    }
+  },
+  "finalVerification": "2026-11-23",
+  "hostUnitTests": {
+    "count": 254,
+    "passed": true
+  },
+  "hostnameMismatch": {
+    "cancelPrimaryError": 2,
+    "cancelTraceMatches": true,
+    "certificateSha256": "9c62f7ef95df350e093db1565d526f6b182b6230aa87345b8378eb8c96eefb96",
+    "requestCountsStockThenGecko": {
+      "hostnameCancel": [
+        0,
+        0
+      ],
+      "hostnameProceed": [
+        1,
+        0
+      ],
+      "hostnameTrusted": [
+        1,
+        1
+      ]
+    }
+  },
+  "httpAuth": {
+    "lateProceedReachedChallenge": false,
+    "observationsMatchStock": true,
+    "requestClassifications": {
+      "accept": [
+        "none",
+        "correct"
+      ],
+      "cancel": [
+        "none"
+      ],
+      "replace": [
+        "none"
+      ],
+      "retry": [
+        "none",
+        "other",
+        "correct"
+      ]
+    }
+  },
+  "nativeAarSha256": "6586596f5b28f4ced64aa4e6044316056f5fe8d169ad5d8a3361e26b4fb82f3f",
+  "nativeLibrariesMatch": 13,
+  "nativeManifest": ".tools/gecko-native/artifacts/geckoview-verified-hostname-seventeen-patch-20261022150525-x86_64.manifest.json",
+  "nativeManifestSha256": "a1215c031ce79e1a4747cfe672cd17db1a364a36f0c47816cfd09c97955a337f",
+  "nativePatchCount": 17,
+  "phoneWork": "untouched",
+  "pinNetworkEnforcement": {
+    "requestCountsStockThenGecko": [
+      1,
+      0
+    ]
+  },
+  "providerRestore": {
+    "adbReverses": [],
+    "dirty": false,
+    "package": "com.google.android.webview",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.50",
+    "relrosFinished": 2,
+    "relrosStarted": 2,
+    "version": "157.0.8103.50"
+  },
+  "strictProceedDifferences": [
+    "https-hostname-mismatch",
+    "https-pin-mismatch"
+  ],
+  "trials": {
+    "cleartext-policy": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "cleartext-policy/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "cleartext-policy",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "cookie-policy": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "cookie-policy/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "http-auth-final": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "http-auth-final/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "http-auth",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "http-auth-replace": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "http-auth-replace/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "http-auth",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "http-lifecycle": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "http-lifecycle/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "http-lifecycle",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "https-hostname-mismatch": {
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "differentFields": [
+        "hostnameProceed",
+        "hostnameProceedRequests"
+      ],
+      "evidence": "https-hostname-mismatch/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "https-hostname-mismatch",
+      "status": "failed",
+      "watchdogCancelled": true
+    },
+    "https-pin-mismatch": {
+      "baselinePassed": true,
+      "candidatePassed": false,
+      "differentFields": [
+        "pinProceed",
+        "pinRequests"
+      ],
+      "evidence": "https-pin-mismatch/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "https-pin-mismatch",
+      "status": "failed",
+      "watchdogCancelled": true
+    },
+    "https-trust": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "https-trust/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "https-trust",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "javascript": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "javascript/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "javascript",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "redirect-matrix": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "redirect-matrix/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "redirect-matrix",
+      "status": "passed",
+      "watchdogCancelled": true
+    },
+    "settings": {
+      "baselinePassed": true,
+      "candidatePassed": true,
+      "evidence": "settings/provider-trial-result.json",
+      "providerRestored": true,
+      "scenario": "settings",
+      "status": "passed",
+      "watchdogCancelled": true
+    }
+  }
+}

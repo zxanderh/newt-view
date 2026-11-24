@@ -7,6 +7,10 @@ if (providers.gradleProperty('frameworkHostPinMismatch').map { it.toBoolean() }.
     networkSecurityConfig = '@xml/host_network_pin_mismatch'
 }
 
+if (providers.gradleProperty('frameworkHostHostnameMismatch').map { it.toBoolean() }.getOrElse(false)) {
+    networkSecurityConfig = '@xml/host_network_hostname_mismatch'
+}
+
 android {
     namespace 'dev.geckowebview.frameworkhost'
     compileSdk 36

@@ -1,0 +1,172 @@
+--- a/security/certverifier/CertVerifier.cpp
++++ b/security/certverifier/CertVerifier.cpp
+@@ -864,7 +864,11 @@
+ 
+ static Result CheckCertHostnameHelper(Input peerCertInput,
+                                       const nsACString& hostname,
+-                                      bool rootIsBuiltIn) {
++                                      bool rootIsBuiltIn,
++                                      bool* aRawHostnameMismatch = nullptr) {
++  if (aRawHostnameMismatch) {
++    *aRawHostnameMismatch = false;
++  }
+   Input hostnameInput;
+   Result rv = hostnameInput.Init(
+       BitwiseCast<const uint8_t*, const char*>(hostname.BeginReading()),
+@@ -875,6 +879,15 @@
+ 
+   SkipInvalidSANsForNonBuiltInRootsPolicy nameMatchingPolicy(rootIsBuiltIn);
+   rv = CheckCertHostname(peerCertInput, hostnameInput, nameMatchingPolicy);
++  if (aRawHostnameMismatch && rv == Result::ERROR_BAD_CERT_DOMAIN) {
++    // The regular policy can skip malformed SANs for non-built-in roots.
++    // Do not publish the narrower marker unless strict parsing also observes
++    // a plain mismatch. This second check does not alter Gecko's decision.
++    StrictNameMatchingPolicy strictPolicy;
++    *aRawHostnameMismatch =
++        CheckCertHostname(peerCertInput, hostnameInput, strictPolicy) ==
++        Result::ERROR_BAD_CERT_DOMAIN;
++  }
+   // Treat malformed name information as a domain mismatch.
+   if (rv == Result::ERROR_BAD_DER) {
+     return Result::ERROR_BAD_CERT_DOMAIN;
+@@ -900,7 +913,11 @@
+     /*optional out*/ bool* isBuiltChainRootBuiltInRoot,
+     /*optional out*/ bool* madeOCSPRequests,
+     /*optional out*/ IssuerSources* issuerSources,
+-    /*optional in*/ const Input* appTrustAnchor) {
++    /*optional in*/ const Input* appTrustAnchor,
++    /*optional out*/ bool* verifiedHostnameMismatch) {
++  if (verifiedHostnameMismatch) {
++    *verifiedHostnameMismatch = false;
++  }
+   // XXX: MOZ_ASSERT(pinarg);
+   MOZ_ASSERT(!hostname.IsEmpty());
+ 
+@@ -1014,8 +1031,13 @@
+     }
+   }
+ 
++  // Only this final check follows successful certificate path validation,
++  // delegated-credential validation and TLS feature checks. Do not treat the
++  // earlier hostname check on a time failure, or malformed SAN DER, as this
++  // narrowly classified error.
+   rv = CheckCertHostnameHelper(peerCertInput, hostname,
+-                               isBuiltChainRootBuiltInRootLocal);
++                               isBuiltChainRootBuiltInRootLocal,
++                               verifiedHostnameMismatch);
+   if ((rv == Success || rv == Result::ERROR_BAD_CERT_DOMAIN) &&
+       isBuiltChainRootBuiltInRoot) {
+     *isBuiltChainRootBuiltInRoot = isBuiltChainRootBuiltInRootLocal;
+--- a/security/certverifier/CertVerifier.h
++++ b/security/certverifier/CertVerifier.h
+@@ -233,7 +233,8 @@
+       /*optional out*/ bool* isBuiltChainRootBuiltInRoot = nullptr,
+       /*optional out*/ bool* madeOCSPRequests = nullptr,
+       /*optional out*/ IssuerSources* = nullptr,
+-      /*optional in*/ const mozilla::pkix::Input* appTrustAnchor = nullptr);
++      /*optional in*/ const mozilla::pkix::Input* appTrustAnchor = nullptr,
++      /*optional out*/ bool* verifiedHostnameMismatch = nullptr);
+ 
+   enum OcspDownloadConfig { ocspOff = 0, ocspOn = 1, ocspEVOnly = 2 };
+   enum OcspStrictConfig { ocspRelaxed = 0, ocspStrict };
+--- a/security/manager/ssl/SSLServerCertVerification.cpp
++++ b/security/manager/ssl/SSLServerCertVerification.cpp
+@@ -666,7 +666,8 @@
+     /*out*/ CertificateTransparencyInfo& certificateTransparencyInfo,
+     /*out*/ bool& aIsBuiltCertChainRootBuiltInRoot,
+     /*out*/ bool& aMadeOCSPRequests,
+-    const Maybe<nsTArray<nsTArray<uint8_t>>>& aAppValidatedChain) {
++    const Maybe<nsTArray<nsTArray<uint8_t>>>& aAppValidatedChain,
++    /*out*/ bool& aVerifiedHostnameMismatch) {
+   CertVerifier::OCSPStaplingStatus ocspStaplingStatus =
+       CertVerifier::OCSP_STAPLING_NEVER_CHECKED;
+   KeySizeStatus keySizeStatus = KeySizeStatus::NeverChecked;
+@@ -703,7 +704,8 @@
+       &ocspStaplingStatus, &keySizeStatus, &pinningTelemetryInfo,
+       &certificateTransparencyInfo, &aIsBuiltCertChainRootBuiltInRoot,
+       &aMadeOCSPRequests, &issuerSources,
+-      aAppValidatedChain ? &appTrustAnchor : nullptr);
++      aAppValidatedChain ? &appTrustAnchor : nullptr,
++      &aVerifiedHostnameMismatch);
+ 
+   CollectCertTelemetry(rv, evStatus, ocspStaplingStatus, keySizeStatus,
+                        pinningTelemetryInfo, builtCertChain,
+@@ -852,6 +854,7 @@
+   CertificateTransparencyInfo certificateTransparencyInfo;
+   bool isCertChainRootBuiltInRoot = false;
+   bool madeOCSPRequests = false;
++  bool verifiedHostnameMismatch = false;
+   nsTArray<nsTArray<uint8_t>> builtChainBytesArray;
+   nsTArray<uint8_t> certBytes(mPeerCertChain.ElementAt(0).Clone());
+   bool requireAppTrust = false;
+@@ -870,7 +873,7 @@
+         mOriginAttributes, mStapledOCSPResponse, mSCTsFromTLSExtension, mDCInfo,
+         mProviderFlags, mTime, mCertVerifierFlags, builtChainBytesArray,
+         evStatus, certificateTransparencyInfo, isCertChainRootBuiltInRoot,
+-        madeOCSPRequests, appValidatedChain);
++        madeOCSPRequests, appValidatedChain, verifiedHostnameMismatch);
+   }
+ 
+   TimeDuration elapsed = TimeStamp::Now() - jobStartTime;
+@@ -901,6 +904,20 @@
+   nsITransportSecurityInfo::OverridableErrorCategory overridableErrorCategory =
+       nsITransportSecurityInfo::OverridableErrorCategory::ERROR_UNSET;
+   PRErrorCode finalError = error;
++#ifdef MOZ_WIDGET_ANDROID
++  if (requireAppTrust && appValidatedChain && verifiedHostnameMismatch &&
++      result == Result::ERROR_BAD_CERT_DOMAIN) {
++    bool hostAllowsOverride = false;
++    // This is evidence only: the handshake remains failed. A missing HSTS or
++    // pinning decision must never advertise the narrower error.
++    if (NS_SUCCEEDED(OverrideAllowedForHost(mAddrForLogging, mHostName,
++                                            mOriginAttributes,
++                                            hostAllowsOverride)) &&
++        hostAllowsOverride) {
++      finalError = mozilla::pkix::MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH;
++    }
++  }
++#endif
+   // A WebView handshake must pass both the Android and Gecko verifiers.
+   if (!requireAppTrust) {
+     nsCOMPtr<nsIX509Cert> cert(new nsNSSCertificate(std::move(certBytes)));
+--- a/security/manager/ssl/NSSErrorsService.cpp
++++ b/security/manager/ssl/NSSErrorsService.cpp
+@@ -148,6 +148,7 @@
+     case SEC_ERROR_UNTRUSTED_ISSUER:
+     case mozilla::pkix::MOZILLA_PKIX_ERROR_INVALID_INTEGER_ENCODING:
+     case mozilla::pkix::MOZILLA_PKIX_ERROR_ISSUER_NO_LONGER_TRUSTED:
++    case mozilla::pkix::MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH:
+     case mozilla::pkix::MOZILLA_PKIX_ERROR_KEY_PINNING_FAILURE:
+     case mozilla::pkix::MOZILLA_PKIX_ERROR_SIGNATURE_ALGORITHM_MISMATCH:
+       *aErrorClass = ERROR_CLASS_BAD_CERT;
+--- a/security/nss/lib/mozpkix/include/pkix/pkixnss.h
++++ b/security/nss/lib/mozpkix/include/pkix/pkixnss.h
+@@ -96,6 +96,9 @@
+   MOZILLA_PKIX_ERROR_MITM_DETECTED = ERROR_BASE + 15,
+   MOZILLA_PKIX_ERROR_INSUFFICIENT_CERTIFICATE_TRANSPARENCY = ERROR_BASE + 16,
+   MOZILLA_PKIX_ERROR_ISSUER_NO_LONGER_TRUSTED = ERROR_BASE + 17,
++  // WebView-only evidence: verification otherwise passed, but the final
++  // hostname check failed. This error never authorizes a TLS connection.
++  MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH = ERROR_BASE + 18,
+   END_OF_LIST
+ };
+ 
+--- a/security/nss/lib/mozpkix/lib/pkixnss.cpp
++++ b/security/nss/lib/mozpkix/lib/pkixnss.cpp
+@@ -396,6 +396,8 @@
+     { "MOZILLA_PKIX_ERROR_ISSUER_NO_LONGER_TRUSTED",
+       "The certificate was issued by a certificate authority that is no longer"
+       " trusted to issue new certificates." },
++    { "MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH",
++      "The verified certificate is not valid for the requested hostname." },
+   };
+   // Note that these error strings are not localizable.
+   // When these strings change, update the localization information too.
+--- a/security/manager/locales/en-US/chrome/pipnss/nsserrors.properties
++++ b/security/manager/locales/en-US/chrome/pipnss/nsserrors.properties
+@@ -331,3 +331,5 @@
+ MOZILLA_PKIX_ERROR_SELF_SIGNED_CERT=The certificate is not trusted because it is self-signed.
+ MOZILLA_PKIX_ERROR_INSUFFICIENT_CERTIFICATE_TRANSPARENCY=The server presented insufficient certificate transparency information. Its certificate may not have been publicly disclosed, and it may have been misissued.
+ MOZILLA_PKIX_ERROR_ISSUER_NO_LONGER_TRUSTED=The certificate authority that issued the certificate was distrusted before the certificate was issued.
++
++MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH=The verified certificate is not valid for the requested hostname.

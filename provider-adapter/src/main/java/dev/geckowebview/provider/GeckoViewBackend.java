@@ -20,8 +20,9 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
-import android.webkit.WebChromeClient;
+import android.webkit.HttpAuthHandler;
 import android.webkit.SslErrorHandler;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -51,6 +52,10 @@ import org.mozilla.geckoview.AllowOrDeny;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.AuthPrompt;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.BasePrompt;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptInstanceDelegate;
+import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse;
 import org.mozilla.geckoview.GeckoSessionSettings;
 import org.mozilla.geckoview.GeckoView;
 import org.mozilla.geckoview.WebRequestError;
@@ -62,6 +67,8 @@ public final class GeckoViewBackend implements InvocationHandler {
     private static final String SCROLL_METRICS_EVENT = "GeckoView:WebViewScrollMetrics";
     // MOZILLA_PKIX_ERROR_ADDITIONAL_POLICY_CONSTRAINT_FAILED in the pinned Gecko.
     private static final int CERTIFICATE_POLICY_REJECTED = -0x4000 + 13;
+    // MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH, emitted after both policy checks.
+    private static final int VERIFIED_HOSTNAME_MISMATCH = -0x4000 + 18;
     // CookieManager receives the framework View. Track its backend by view identity.
     private static final List<WeakReference<GeckoViewBackend>> cookiePolicyViews = new ArrayList<>();
     private final WebView host;
@@ -135,6 +142,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     private final TreeMap<Long, Runnable> completedEvaluations = new TreeMap<>();
     private GeckoSession.NavigationDelegate.LoadRequest lastLoadRequest;
     private HttpNavigation httpNavigation;
+    private final List<HttpAuthDecision> httpAuthDecisions = new ArrayList<>();
     private Integer configuredOverScrollMode;
     private Integer configuredScrollBarStyle;
     private Integer configuredLayerType;
@@ -192,6 +200,54 @@ public final class GeckoViewBackend implements InvocationHandler {
         @Override public void proceed() {
             // An app response cannot authorize retry of an unclassified policy failure.
             cancel();
+        }
+    }
+
+    private static final class HttpAuthDecision extends HttpAuthHandler implements PromptInstanceDelegate {
+        private final WeakReference<GeckoViewBackend> owner;
+        private final boolean firstAttempt;
+        private final AtomicBoolean answered = new AtomicBoolean();
+        // Cleared on the creator Looper as soon as this challenge settles.
+        private AuthPrompt prompt;
+        private GeckoResult<PromptResponse> pending;
+
+        HttpAuthDecision(GeckoViewBackend owner, AuthPrompt prompt, GeckoResult<PromptResponse> pending) {
+            this.owner = new WeakReference<>(owner);
+            this.prompt = prompt;
+            this.pending = pending;
+            firstAttempt = (prompt.authOptions.flags & AuthPrompt.AuthOptions.Flags.PREVIOUS_FAILED) == 0;
+        }
+
+        @Override public void proceed(String username, String password) {
+            respond(username == null ? "" : username, password == null ? "" : password);
+        }
+
+        @Override public void cancel() { respond(null, null); }
+
+        @Override public boolean useHttpAuthUsernamePassword() { return firstAttempt; }
+
+        @Override public void onPromptDismiss(BasePrompt dismissed) {
+            if (dismissed == prompt) finish(null, null);
+        }
+
+        private void respond(String username, String password) {
+            GeckoViewBackend backend = owner.get();
+            if (backend != null && answered.compareAndSet(false, true)) {
+                backend.callbackHandler.post(() -> finish(username, password));
+            }
+        }
+
+        void finish(String username, String password) {
+            AuthPrompt challenge = prompt;
+            if (challenge == null) return;
+            GeckoResult<PromptResponse> result = pending;
+            prompt = null;
+            pending = null;
+            answered.set(true);
+            GeckoViewBackend backend = owner.get();
+            if (backend != null) backend.httpAuthDecisions.remove(this);
+            challenge.setDelegate(null);
+            result.complete(username == null ? challenge.dismiss() : challenge.confirm(username, password));
         }
     }
 
@@ -288,6 +344,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         if ("reload".equals(name)) { navigate(currentUrl, () -> session.reload()); return null; }
         if ("stopLoading".equals(name)) {
             requireSession(); navigationGeneration++;
+            cancelHttpAuthDecisions();
             if (resourceInterceptor != null) resourceInterceptor.cancelPending();
             session.stop(); return null;
         }
@@ -471,6 +528,24 @@ public final class GeckoViewBackend implements InvocationHandler {
     }
 
     private void installDelegates() {
+        session.setWebViewHttpAuthPromptDelegate(new GeckoSession.PromptDelegate() {
+            @Override public GeckoResult<PromptResponse> onAuthPrompt(GeckoSession ignored, AuthPrompt prompt) {
+                WebViewClient client = webViewClient;
+                String authHost = prompt.authOptions.webViewHttpAuthHost;
+                String realm = prompt.authOptions.webViewHttpAuthRealm;
+                if (destroyed || client == null || authHost == null || realm == null) {
+                    return GeckoResult.fromValue(prompt.dismiss());
+                }
+                GeckoResult<PromptResponse> response = new GeckoResult<>();
+                HttpAuthDecision decision = new HttpAuthDecision(GeckoViewBackend.this, prompt, response);
+                httpAuthDecisions.add(decision);
+                prompt.setDelegate(decision);
+                postCallback(() -> {
+                    if (!prompt.isComplete()) client.onReceivedHttpAuthRequest(host, decision, authHost, realm);
+                });
+                return response;
+            }
+        });
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
             @Override public void onLocationChange(
                     GeckoSession ignored, String uri,
@@ -509,11 +584,11 @@ public final class GeckoViewBackend implements InvocationHandler {
                 if (requestMatches) {
                     navigation.settled = true;
                     currentUrl = uri;
-                    if (client != null && uri.equals(evidence.getString("failedRequestUrl"))
-                            && evidence.getInt("failedSecurityError") == CERTIFICATE_POLICY_REJECTED
-                            && error.certificate != null) {
+                    int certificateError = sslErrorCode(evidence.getInt("failedSecurityError"));
+                    if (client != null && certificateError != -1 && error.certificate != null
+                            && uri.equals(evidence.getString("failedRequestUrl"))) {
                         reportCertificateRejection(navigation, client,
-                            new SslError(SslError.SSL_UNTRUSTED, error.certificate, uri));
+                            new SslError(certificateError, error.certificate, uri));
                         return null;
                     }
                     startHttpNavigation(navigation, client, uri);
@@ -702,6 +777,18 @@ public final class GeckoViewBackend implements InvocationHandler {
             || uri.regionMatches(true, 0, "https:", 0, 6));
     }
 
+    private static int sslErrorCode(int securityError) {
+        switch (securityError) {
+            case CERTIFICATE_POLICY_REJECTED: return SslError.SSL_UNTRUSTED;
+            case VERIFIED_HOSTNAME_MISMATCH: return SslError.SSL_IDMISMATCH;
+            default: return -1;
+        }
+    }
+
+    private void cancelHttpAuthDecisions() {
+        for (HttpAuthDecision decision : new ArrayList<>(httpAuthDecisions)) decision.finish(null, null);
+    }
+
     private boolean owns(HttpNavigation navigation) {
         return navigation != null && navigation == httpNavigation && navigation.generation == navigationGeneration;
     }
@@ -740,6 +827,7 @@ public final class GeckoViewBackend implements InvocationHandler {
 
     private void navigate(String uri, Runnable operation) {
         requireSession();
+        cancelHttpAuthDecisions();
         HttpNavigation navigation = httpNavigation;
         if (owns(navigation) && navigation.certificateRejection != null) {
             // Replacing a rejected navigation settles its finish before the new load.
@@ -858,6 +946,7 @@ public final class GeckoViewBackend implements InvocationHandler {
             });
         }
         navigationGeneration++;
+        cancelHttpAuthDecisions();
         if (resourceInterceptor != null) resourceInterceptor.close();
         if (javaInterfaces != null) javaInterfaces.close();
         // Release the view's display and ownership while the session is still open.
