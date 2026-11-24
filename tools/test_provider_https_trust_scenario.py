@@ -14,6 +14,7 @@ class HttpsTrustTests(unittest.TestCase):
     def sample(self):
         return {"token": self.token,
                 "platformTlsPolicy": {"trustedHostAccepted": True, "configuredAnchorUsed": True, "ipHostRejected": True},
+                "ipTrustFailure": [{"class": "java.security.cert.CertificateException", "message": "fixture", "reason": None}],
                 "trusted": {"starts": 1, "finishes": 1, "sslErrors": 0, "sslPrimary": -1,
                             "mainErrors": 0, "mainErrorCode": 0, "completed": True},
                 "rejected": {"starts": 0, "finishes": 1, "sslErrors": 1, "sslPrimary": 3,
@@ -88,6 +89,28 @@ class HttpsTrustTests(unittest.TestCase):
         changed_result = copy.deepcopy(result); changed_result["rejected"]["sslPrimary"] = 4
         self.assertEqual(scenario.https_network_trust_errors(changed_result, *evidence), [])
         self.assertTrue(self.validate(changed_result, result)[1])
+
+    def test_late_ssl_decision_capture_and_parity(self):
+        token = self.token
+        old = "https://127.0.0.1:443/cookie-probe?token=" + token + "ssllateold"
+        new = "https://localhost:443/cookie-probe?token=" + token + "ssllatereplacement"
+        result = {"token": token, "lateSslDecision": {"handlerCaptured": True,
+                  "replacementFinishedBeforeProceed": True, "staleProceedInvoked": True,
+                  "events": [{"kind": "sslError", "url": old, "code": 3, "owner": True, "onUi": True},
+                             {"kind": "finish", "url": new, "code": 0, "owner": True, "onUi": True}]},
+                  "lateSslRequests": {"old": [], "replacement": [{"path": "/cookie-probe"}]}}
+        requests = result["lateSslRequests"]
+        self.assertEqual(scenario.validate_late_ssl_decision(result, requests, result), ([], []))
+        alternate = copy.deepcopy(requests); alternate["old"] = [{"path": "/cookie-probe"}]
+        errors, differences = scenario.validate_late_ssl_decision(result, alternate, result)
+        self.assertEqual(errors, []); self.assertTrue(differences)
+        for kind in ("nohandler", "noreplacement", "wrongowner", "wrongpath"):
+            value = copy.deepcopy(result); traffic = copy.deepcopy(requests)
+            if kind == "nohandler": value["lateSslDecision"]["handlerCaptured"] = False
+            if kind == "noreplacement": value["lateSslDecision"]["replacementFinishedBeforeProceed"] = False
+            if kind == "wrongowner": value["lateSslDecision"]["events"][0]["owner"] = False
+            if kind == "wrongpath": traffic["replacement"][0]["path"] = "/wrong"
+            self.assertTrue(scenario.validate_late_ssl_decision(value, traffic)[0])
 
     def test_cleartext_scope_checks_allow_block_redirect_and_subresource(self):
         result = {"token": self.token, "targetSdk": 33, "networkSecurityPolicy": {"127.0.0.1": True, "localhost": False},

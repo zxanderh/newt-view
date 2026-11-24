@@ -61,6 +61,12 @@ def validate(result, trusted_requests, rejected_requests, baseline=None, *, clea
     if (not isinstance(platform_policy, dict) or set(platform_policy) != policy_keys
             or any(platform_policy[key] is not True for key in policy_keys)):
         errors.append("Android host TLS trust oracle mismatch")
+    failure = result.get("ipTrustFailure")
+    if (not isinstance(failure, list) or not failure
+            or any(not isinstance(item, dict) or not isinstance(item.get("class"), str)
+                   or (item.get("message") is not None and not isinstance(item.get("message"), str))
+                   or (item.get("reason") is not None and not isinstance(item.get("reason"), str)) for item in failure)):
+        errors.append("IP trust exception chain missing")
     trusted, rejected = result.get("trusted"), result.get("rejected")
     expected_success = {"starts": 1, "finishes": 1, "sslErrors": 0, "sslPrimary": -1,
                         "mainErrors": 0, "mainErrorCode": 0, "completed": True}
@@ -92,7 +98,7 @@ def validate(result, trusted_requests, rejected_requests, baseline=None, *, clea
     if not isinstance(redirect_requests, list) or len(redirect_requests) != 1:
         errors.append("HTTPS redirect request evidence missing")
     if baseline is not None:
-        for key in ("platformTlsPolicy", "trusted", "rejected", "cleartext", "redirect"):
+        for key in ("platformTlsPolicy", "ipTrustFailure", "trusted", "rejected", "cleartext", "redirect"):
             actual = normalize_token(result.get(key), result.get("token"))
             expected = normalize_token(baseline.get(key), baseline.get("token"))
             if actual != expected:
@@ -140,15 +146,51 @@ def validate_ssl_decisions(result, requests, expected_leaf_sha256, baseline=None
     return errors, differences
 
 
+def validate_late_ssl_decision(result, requests, baseline=None):
+    errors, differences = [], []
+    token = result.get("token")
+    observation = result.get("lateSslDecision")
+    events = observation.get("events") if isinstance(observation, dict) else None
+    if (not isinstance(observation, dict) or observation.get("handlerCaptured") is not True
+            or observation.get("replacementFinishedBeforeProceed") is not True
+            or observation.get("staleProceedInvoked") is not True or not isinstance(events, list)
+            or any(not isinstance(e, dict) or e.get("kind") not in ("start", "finish", "error", "sslError")
+                   or e.get("owner") is not True or e.get("onUi") is not True
+                   or not isinstance(e.get("url"), str) or type(e.get("code")) is not int for e in events)):
+        errors.append("late SSL decision observation incomplete")
+    elif not any(e.get("kind") == "sslError" and e["url"].startswith("https://127.0.0.1:")
+                 and e["url"].endswith(str(token) + "ssllateold") for e in events):
+        errors.append("late SSL handler identity missing")
+    elif not any(e.get("kind") == "finish" and e["url"].startswith("https://localhost:")
+                 and e["url"].endswith(str(token) + "ssllatereplacement") for e in events):
+        errors.append("replacement page completion missing")
+    if (not isinstance(requests, dict) or not isinstance(requests.get("old"), list)
+            or len(requests["old"]) > 1 or not isinstance(requests.get("replacement"), list)
+            or len(requests["replacement"]) != 1
+            or any(not isinstance(row, dict) or row.get("path") != "/cookie-probe"
+                   for rows in requests.values() if isinstance(rows, list) for row in rows)):
+        errors.append("late SSL fixture requests incomplete")
+    if baseline is not None:
+        for key, actual, expected in (("lateSslDecision", observation, baseline.get("lateSslDecision")),
+                                      ("lateSslRequests", requests, baseline.get("lateSslRequests"))):
+            actual = normalize_token(actual, token)
+            expected = normalize_token(expected, baseline.get("token"))
+            if actual != expected: differences.append({"field": key, "baseline": expected, "candidate": actual})
+    return errors, differences
+
+
 def run_https_trust_scenario(device, extras, out, label, server, baseline=None, *, http_server):
     callback_probe = extras.get("sslCallbackProbe") == "true"
-    result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, timeout=125 if callback_probe else 80)
+    late_probe = extras.get("lateSslDecisionProbe") == "true"
+    result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, timeout=170 if late_probe else (125 if callback_probe else 80))
     token = result.get("token") or ""
     with server.cookie_probe_lock:
         trusted = list(server.cookie_probe_requests.get(token + "trusted", []))
         rejected = list(server.cookie_probe_requests.get(token + "rejected", []))
         ssl_requests = {name: list(server.cookie_probe_requests.get(token + suffix, []))
                         for name, suffix in (("sslCancel", "sslcancel"), ("sslProceed", "sslproceed"))} if callback_probe else None
+        late_requests = {name: list(server.cookie_probe_requests.get(token + suffix, []))
+                         for name, suffix in (("old", "ssllateold"), ("replacement", "ssllatereplacement"))} if late_probe else None
     with http_server.cookie_probe_lock:
         cleartext = list(http_server.cookie_probe_requests.get(token + "cleartext", []))
         redirect_target = list(http_server.cookie_probe_requests.get(token + "redirect", []))
@@ -167,6 +209,12 @@ def run_https_trust_scenario(device, extras, out, label, server, baseline=None, 
         differences.extend(callback_differences)
         result["sslDecisionRequests"] = ssl_requests
         result["sslCallbackProbe"] = True
+    if late_probe:
+        late_errors, late_differences = validate_late_ssl_decision(result, late_requests, baseline)
+        errors.extend(late_errors)
+        differences.extend(late_differences)
+        result["lateSslRequests"] = late_requests
+        result["lateSslDecisionProbe"] = True
     result["checks"] = {
         "httpsNetworkTrust": {"passed": not network_errors, "errors": network_errors},
         "httpsTrust": {"passed": not errors and not differences and not network_errors,

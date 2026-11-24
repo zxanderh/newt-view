@@ -54,6 +54,7 @@ TLS_POLICY_PATCH = "0013-webview-tls-policy.patch"
 COOKIE_GLOBAL_POLICY_PATCH = "0014-webview-global-cookie-policy.patch"
 COOKIE_THIRD_PARTY_POLICY_PATCH = "0015-webview-third-party-cookie-policy.patch"
 PRIVATE_PROFILE_LOCK_PATCH = "0016-webview-private-profile-lock.patch"
+LOAD_ERROR_CHANNEL_PATCH = "0017-webview-load-error-channel.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -114,7 +115,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
         raise SystemExit("Native build manifest lacks native patch hashes")
     available = {path.name: path for path in NATIVE_PATCH_DIR.glob("*.patch") if path.is_file()}
     for name in (CLEARTEXT_POLICY_PATCH, TLS_POLICY_PATCH, COOKIE_GLOBAL_POLICY_PATCH,
-                 COOKIE_THIRD_PARTY_POLICY_PATCH, PRIVATE_PROFILE_LOCK_PATCH):
+                 COOKIE_THIRD_PARTY_POLICY_PATCH, PRIVATE_PROFILE_LOCK_PATCH, LOAD_ERROR_CHANNEL_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):
@@ -238,6 +239,8 @@ def main() -> None:
         "actors/GeckoViewContentChild.sys.mjs",
         "actors/ScrollDelegateChild.sys.mjs",
         "actors/ScrollDelegateParent.sys.mjs",
+        "actors/LoadURIDelegateChild.sys.mjs",
+        "actors/LoadURIDelegateParent.sys.mjs",
         "chrome/geckoview/content/geckoview.js",
         *NEW_OMNI_ENTRIES,
     }

@@ -787,10 +787,18 @@ public class GeckoSession {
             final int errorModule = message.getInt("errorModule");
             final int errorClass = message.getInt("errorClass");
 
-            final WebRequestError err =
-                WebRequestError.fromGeckoError(errorCode, errorModule, errorClass, null);
+            WebRequestError err;
+            try {
+              final String encoded = message.getString("certificateDer");
+              final byte[] certificate = encoded != null && encoded.length() <= 87384
+                  ? Base64.decode(encoded, Base64.NO_WRAP) : null;
+              err = WebRequestError.fromGeckoError(errorCode, errorModule, errorClass, certificate);
+            } catch (IllegalArgumentException ignored) {
+              err = WebRequestError.fromGeckoError(errorCode, errorModule, errorClass, null);
+            }
 
-            final GeckoResult<String> result = delegate.onLoadError(GeckoSession.this, uri, err);
+            final GeckoResult<String> result =
+                delegate.onWebViewLoadError(GeckoSession.this, uri, err, message);
             if (result == null) {
               callback.sendError("abort");
               return;
@@ -4964,6 +4972,14 @@ public class GeckoSession {
         @Nullable final String uri,
         @NonNull final WebRequestError error) {
       return null;
+    }
+
+    /** Load error with frame and failed-channel metadata from the WebView bridge. */
+    @UiThread
+    default @Nullable GeckoResult<String> onWebViewLoadError(
+        @NonNull final GeckoSession session, @Nullable final String uri,
+        @NonNull final WebRequestError error, @NonNull final GeckoBundle evidence) {
+      return onLoadError(session, uri, error);
     }
   }
 

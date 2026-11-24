@@ -1,0 +1,37 @@
+diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -3678,7 +3678,7 @@
+     nsCOMPtr<nsIURI> errorPageURI;
+     rv = loadURIDelegate->HandleLoadError(
+         aURI, delegateErrorCode, NS_ERROR_GET_MODULE(delegateErrorCode),
+-        getter_AddRefs(errorPageURI));
++        aFailedChannel, getter_AddRefs(errorPageURI));
+     // If the docshell is going away there's no point in showing an error page.
+     if (NS_FAILED(rv) || mIsBeingDestroyed) {
+       *aDisplayedErrorPage = false;
+diff --git a/docshell/base/nsILoadURIDelegate.idl b/docshell/base/nsILoadURIDelegate.idl
+--- a/docshell/base/nsILoadURIDelegate.idl
++++ b/docshell/base/nsILoadURIDelegate.idl
+@@ -8,6 +8,7 @@
+ #include "nsISupports.idl"
+ 
+ interface nsIURI;
++interface nsIChannel;
+ interface nsIPrincipal;
+ 
+ /**
+@@ -25,10 +26,12 @@
+    * @param aURI The URI that failed to load.
+    * @param aError The error code.
+    * @param aErrorModule The error module code.
++   * @param aFailedChannel The failed request, or null if unavailable.
+ 
+    * Returns an error page URL to load, or null to show the default error page.
+    * No error page is shown at all if an error is thrown.
+    */
+   nsIURI
+-  handleLoadError(in nsIURI aURI, in nsresult aError, in short aErrorModule);
++  handleLoadError(in nsIURI aURI, in nsresult aError, in short aErrorModule,
++                  in nsIChannel aFailedChannel);
+ };

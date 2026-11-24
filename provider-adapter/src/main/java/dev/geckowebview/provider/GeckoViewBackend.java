@@ -8,6 +8,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.view.DragEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -20,6 +21,7 @@ import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.webkit.WebChromeClient;
+import android.webkit.SslErrorHandler;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -41,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.mozilla.gecko.util.ThreadUtils;
 import org.mozilla.gecko.util.BundleEventListener;
 import org.mozilla.gecko.util.GeckoBundle;
@@ -57,6 +60,8 @@ import org.mozilla.geckoview.WebViewEmbeddingCapabilities;
 public final class GeckoViewBackend implements InvocationHandler {
     private static final String JAVASCRIPT_URL_PREFIX = "javascript:";
     private static final String SCROLL_METRICS_EVENT = "GeckoView:WebViewScrollMetrics";
+    // MOZILLA_PKIX_ERROR_ADDITIONAL_POLICY_CONSTRAINT_FAILED in the pinned Gecko.
+    private static final int CERTIFICATE_POLICY_REJECTED = -0x4000 + 13;
     // CookieManager receives the framework View. Track its backend by view identity.
     private static final List<WeakReference<GeckoViewBackend>> cookiePolicyViews = new ArrayList<>();
     private final WebView host;
@@ -129,11 +134,66 @@ public final class GeckoViewBackend implements InvocationHandler {
     private long nextEvaluationCallback;
     private final TreeMap<Long, Runnable> completedEvaluations = new TreeMap<>();
     private GeckoSession.NavigationDelegate.LoadRequest lastLoadRequest;
+    private HttpNavigation httpNavigation;
     private Integer configuredOverScrollMode;
     private Integer configuredScrollBarStyle;
     private Integer configuredLayerType;
     private android.graphics.Paint configuredLayerPaint;
     private Integer configuredBackgroundColor;
+
+    private static final class HttpNavigation {
+        final long generation;
+        final String openingUrl;
+        boolean started;
+        boolean settled;
+        CertificateRejection certificateRejection;
+
+        HttpNavigation(long generation, String openingUrl) {
+            this.generation = generation;
+            this.openingUrl = openingUrl;
+        }
+    }
+
+    private static final class CertificateRejection extends SslErrorHandler {
+        private final WeakReference<GeckoViewBackend> owner;
+        private final HttpNavigation navigation;
+        private final WeakReference<WebViewClient> client;
+        private final String url;
+        private final AtomicBoolean answered = new AtomicBoolean();
+        // Only the WebView's creator Looper queues framework callbacks.
+        private boolean finishQueued;
+
+        CertificateRejection(GeckoViewBackend owner, HttpNavigation navigation, WebViewClient client, String url) {
+            this.owner = new WeakReference<>(owner);
+            this.navigation = navigation;
+            this.client = new WeakReference<>(client);
+            this.url = url;
+        }
+
+        void queueFinish() {
+            if (finishQueued) return;
+            finishQueued = true;
+            GeckoViewBackend backend = owner.get();
+            WebViewClient callback = client.get();
+            if (backend != null && callback != null) {
+                backend.postCallback(() -> callback.onPageFinished(backend.host, url));
+            }
+        }
+
+        @Override public void cancel() {
+            GeckoViewBackend backend = owner.get();
+            if (backend != null && answered.compareAndSet(false, true)) {
+                backend.postCallback(() -> {
+                    if (backend.owns(navigation)) queueFinish();
+                });
+            }
+        }
+
+        @Override public void proceed() {
+            // An app response cannot authorize retry of an unclassified policy failure.
+            cancel();
+        }
+    }
 
     private GeckoViewBackend(
             WebView host, WebView.PrivateAccess privateAccess, WebViewDelegate webViewDelegate) {
@@ -418,6 +478,10 @@ public final class GeckoViewBackend implements InvocationHandler {
                     Boolean isReload) {
                 if (firstPageStart || suppressBootstrapDocument) return;
                 currentUrl = uri;
+                HttpNavigation navigation = httpNavigation;
+                if (isHttpUrl(uri) && owns(navigation) && !navigation.settled) {
+                    startHttpNavigation(navigation, webViewClient, uri);
+                }
             }
             @Override public void onCanGoBack(GeckoSession ignored, boolean value) { canGoBack = value; }
             @Override public void onCanGoForward(GeckoSession ignored, boolean value) { canGoForward = value; }
@@ -431,7 +495,29 @@ public final class GeckoViewBackend implements InvocationHandler {
             }
             @Override public GeckoResult<String> onLoadError(
                     GeckoSession ignored, String uri, WebRequestError error) {
+                return onWebViewLoadError(ignored, uri, error, new GeckoBundle());
+            }
+            @Override public GeckoResult<String> onWebViewLoadError(
+                    GeckoSession ignored, String uri, WebRequestError error, GeckoBundle evidence) {
+                boolean topLevel = evidence.getBoolean("topLevel", true);
+                if (!evidence.getBoolean("currentDocument", true)) return null;
                 final WebViewClient client = webViewClient;
+                final HttpNavigation navigation = httpNavigation;
+                final boolean requestMatches = topLevel && navigation != null && uri != null
+                    && (uri.equals(navigation.openingUrl) || navigation.openingUrl.equals(evidence.getString("failedOriginalUrl")));
+                if (requestMatches && (!owns(navigation) || navigation.settled)) return null;
+                if (requestMatches) {
+                    navigation.settled = true;
+                    currentUrl = uri;
+                    if (client != null && uri.equals(evidence.getString("failedRequestUrl"))
+                            && evidence.getInt("failedSecurityError") == CERTIFICATE_POLICY_REJECTED
+                            && error.certificate != null) {
+                        reportCertificateRejection(navigation, client,
+                            new SslError(SslError.SSL_UNTRUSTED, error.certificate, uri));
+                        return null;
+                    }
+                    startHttpNavigation(navigation, client, uri);
+                }
                 if (client != null) {
                     final int code = webViewErrorCode(error.code);
                     final String description = error.getMessage();
@@ -440,21 +526,26 @@ public final class GeckoViewBackend implements InvocationHandler {
                         postCallback(() -> client.onReceivedError(host, code, description, null));
                     } else {
                         final boolean matches = loadRequest != null && uri.equals(loadRequest.uri);
-                        final boolean redirect = matches && loadRequest.isRedirect;
-                        final boolean gesture = matches && loadRequest.hasUserGesture;
+                        final boolean redirect = evidence.getBoolean("failedRedirect", matches && loadRequest.isRedirect);
+                        final boolean gesture = evidence.getBoolean("failedGesture", matches && loadRequest.hasUserGesture);
+                        final String method = evidence.getString("failedMethod", "GET");
                         WebResourceRequest request = new WebResourceRequest() {
                             @Override public Uri getUrl() { return Uri.parse(uri); }
-                            @Override public boolean isForMainFrame() { return true; }
+                            @Override public boolean isForMainFrame() { return topLevel; }
                             @Override public boolean isRedirect() { return redirect; }
                             @Override public boolean hasGesture() { return gesture; }
-                            @Override public String getMethod() { return "GET"; }
+                            @Override public String getMethod() { return method; }
                             @Override public Map<String, String> getRequestHeaders() { return Collections.emptyMap(); }
                         };
                         WebResourceError resourceError = new WebResourceError() {
                             @Override public int getErrorCode() { return code; }
                             @Override public CharSequence getDescription() { return description; }
                         };
-                        postCallback(() -> client.onReceivedError(host, request, resourceError));
+                        postCallback(() -> {
+                            if (requestMatches && !owns(navigation)) return;
+                            client.onReceivedError(host, request, resourceError);
+                            if (requestMatches && owns(navigation)) client.onPageFinished(host, uri);
+                        });
                     }
                 }
                 return null;
@@ -465,6 +556,7 @@ public final class GeckoViewBackend implements InvocationHandler {
                 suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
                 firstPageStart = false;
                 javascriptDocumentReplacement = isJavascriptUrl(uri);
+                httpNavigation = null;
                 if (suppressBootstrapDocument) return;
                 documentWidthCss = documentHeightCss = 0;
                 documentScale = 1;
@@ -475,7 +567,11 @@ public final class GeckoViewBackend implements InvocationHandler {
                 currentUrl = uri;
                 originalUrl = uri;
                 final WebViewClient client = webViewClient;
-                if (client != null) postCallback(() -> client.onPageStarted(host, uri, null));
+                if (isHttpUrl(uri)) {
+                    httpNavigation = new HttpNavigation(navigationGeneration, uri);
+                } else if (client != null) {
+                    postCallback(() -> client.onPageStarted(host, uri, null));
+                }
             }
             @Override public void onPageStop(GeckoSession ignored, boolean success) {
                 if (firstPageStart || suppressBootstrapDocument) return;
@@ -485,7 +581,16 @@ public final class GeckoViewBackend implements InvocationHandler {
                 final WebChromeClient chrome = webChromeClient;
                 final String finishedUrl = currentUrl;
                 if (success && client != null && !javascriptDocumentReplacement) {
-                    postCallback(() -> client.onPageFinished(host, finishedUrl));
+                    HttpNavigation navigation = httpNavigation;
+                    if (navigation == null) {
+                        postCallback(() -> client.onPageFinished(host, finishedUrl));
+                    } else if (owns(navigation) && !navigation.settled) {
+                        navigation.settled = true;
+                        startHttpNavigation(navigation, client, finishedUrl);
+                        postCallback(() -> {
+                            if (owns(navigation)) client.onPageFinished(host, finishedUrl);
+                        });
+                    }
                 }
                 if (reportCompleteProgress && chrome != null) {
                     postCallback(() -> chrome.onProgressChanged(host, 100));
@@ -592,6 +697,32 @@ public final class GeckoViewBackend implements InvocationHandler {
         return uri != null && uri.regionMatches(true, 0, JAVASCRIPT_URL_PREFIX, 0, JAVASCRIPT_URL_PREFIX.length());
     }
 
+    private static boolean isHttpUrl(String uri) {
+        return uri != null && (uri.regionMatches(true, 0, "http:", 0, 5)
+            || uri.regionMatches(true, 0, "https:", 0, 6));
+    }
+
+    private boolean owns(HttpNavigation navigation) {
+        return navigation != null && navigation == httpNavigation && navigation.generation == navigationGeneration;
+    }
+
+    private void startHttpNavigation(HttpNavigation navigation, WebViewClient client, String uri) {
+        if (navigation.started) return;
+        navigation.started = true;
+        if (client != null) postCallback(() -> {
+            if (owns(navigation)) client.onPageStarted(host, uri, null);
+        });
+    }
+
+    private void reportCertificateRejection(HttpNavigation navigation, WebViewClient client, SslError error) {
+        postCallback(() -> {
+            if (!owns(navigation)) return;
+            CertificateRejection decision = new CertificateRejection(this, navigation, client, error.getUrl());
+            navigation.certificateRejection = decision;
+            client.onReceivedSslError(host, decision, error);
+        });
+    }
+
     private void load(String uri, Runnable operation) {
         requireSession();
         if (uri == null) throw new IllegalArgumentException("url must not be null");
@@ -609,6 +740,11 @@ public final class GeckoViewBackend implements InvocationHandler {
 
     private void navigate(String uri, Runnable operation) {
         requireSession();
+        HttpNavigation navigation = httpNavigation;
+        if (owns(navigation) && navigation.certificateRejection != null) {
+            // Replacing a rejected navigation settles its finish before the new load.
+            navigation.certificateRejection.queueFinish();
+        }
         final long generation = ++navigationGeneration;
         final GeckoResult<Void> storageBarrier = GeckoWebStorage.pendingClear();
         final GeckoResult<Void> cookieBarrier = pendingCookiePolicy();

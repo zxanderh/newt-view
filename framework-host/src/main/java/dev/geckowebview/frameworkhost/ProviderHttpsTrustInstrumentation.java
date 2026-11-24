@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.cert.CertificateException;
+import java.security.cert.CertPathValidatorException;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.List;
@@ -40,8 +41,9 @@ import org.json.JSONTokener;
 /** Tests the host APK's localhost trust anchor with an IP outside that domain configuration. */
 public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
     private String expectedProvider, base, httpBase, tlsFixtureLeaf;
-    private boolean cleartextOnly, sslCallbackProbe;
+    private boolean cleartextOnly, sslCallbackProbe, pinMismatchProbe, lateSslDecisionProbe;
     private HostActivity activity;
+    private JSONArray ipTrustFailure, pinTrustFailure;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         expectedProvider = args.getString("expectedProvider");
@@ -50,6 +52,8 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         tlsFixtureLeaf = args.getString("tlsFixtureLeaf");
         cleartextOnly = Boolean.parseBoolean(args.getString("cleartextOnly", "false"));
         sslCallbackProbe = Boolean.parseBoolean(args.getString("sslCallbackProbe", "false"));
+        lateSslDecisionProbe = Boolean.parseBoolean(args.getString("lateSslDecisionProbe", "false"));
+        pinMismatchProbe = Boolean.parseBoolean(args.getString("pinMismatchProbe", "false"));
         start();
     }
     private static void require(boolean condition, String message) {
@@ -159,6 +163,65 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
             .put("certificateSha256", certificateSha256.get() == null ? JSONObject.NULL : certificateSha256.get())
             .put("events", new JSONArray(events.toString())); }
     }
+    private JSONObject loadLateSslDecision(String oldUrl, String replacementUrl) throws Exception {
+        CountDownLatch held = new CountDownLatch(1), replaced = new CountDownLatch(1);
+        AtomicReference<SslErrorHandler> pending = new AtomicReference<>();
+        AtomicReference<WebView> target = new AtomicReference<>();
+        JSONArray events = new JSONArray();
+        runOnMainSync(() -> {
+            WebView view = new WebView(activity); target.set(view);
+            view.setWebViewClient(new WebViewClient() {
+                private void record(WebView v, String kind, String url, int code) {
+                    try { synchronized (events) { events.put(new JSONObject().put("kind", kind)
+                        .put("url", url == null ? JSONObject.NULL : url).put("code", code)
+                        .put("owner", v == view).put("onUi", Looper.myLooper() == Looper.getMainLooper())); } }
+                    catch (Exception error) { throw new RuntimeException(error); }
+                }
+                @Override public void onPageStarted(WebView v, String url, Bitmap icon) { record(v, "start", url, 0); }
+                @Override public void onPageFinished(WebView v, String url) {
+                    record(v, "finish", url, 0); if (replacementUrl.equals(url)) replaced.countDown();
+                }
+                @Override public void onReceivedError(WebView v, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame()) record(v, "error", request.getUrl().toString(), error.getErrorCode());
+                }
+                @Override public void onReceivedSslError(WebView v, SslErrorHandler handler, SslError error) {
+                    record(v, "sslError", error.getUrl(), error.getPrimaryError());
+                    if (oldUrl.equals(error.getUrl()) && pending.compareAndSet(null, handler)) held.countDown();
+                    else handler.cancel();
+                }
+            });
+            view.loadUrl(oldUrl);
+        });
+        boolean captured = held.await(15, TimeUnit.SECONDS), replacementFinished = false, proceeded = false;
+        if (captured) {
+            runOnMainSync(() -> target.get().loadUrl(replacementUrl));
+            replacementFinished = replaced.await(15, TimeUnit.SECONDS);
+            runOnMainSync(() -> pending.get().proceed());
+            proceeded = true;
+            Thread.sleep(500);
+        }
+        runOnMainSync(() -> { WebView view = target.get(); if (view != null) { view.stopLoading(); view.destroy(); } });
+        synchronized (events) { return new JSONObject().put("handlerCaptured", captured)
+            .put("replacementFinishedBeforeProceed", replacementFinished).put("staleProceedInvoked", proceeded)
+            .put("events", new JSONArray(events.toString())); }
+    }
+    // Test-only diagnostic: retain the exact type/message/reason for each cause.
+    private static JSONArray failureChain(Throwable error) throws Exception {
+        JSONArray result = new JSONArray();
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        while (error != null && seen.add(error)) {
+            Object reason = JSONObject.NULL;
+            if (error instanceof CertPathValidatorException) {
+                CertPathValidatorException.Reason value = ((CertPathValidatorException) error).getReason();
+                if (value != null) reason = value.toString();
+            }
+            result.put(new JSONObject().put("class", error.getClass().getName())
+                .put("message", error.getMessage() == null ? JSONObject.NULL : error.getMessage())
+                .put("reason", reason));
+            error = error.getCause();
+        }
+        return result;
+    }
     private JSONObject platformTlsPolicy() throws Exception {
         require(tlsFixtureLeaf != null && !tlsFixtureLeaf.isEmpty(), "TLS fixture leaf missing");
         CertificateFactory certificates = CertificateFactory.getInstance("X.509");
@@ -185,9 +248,46 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
         } catch (CertificateException ignored) { }
         try {
             extensions.checkServerTrusted(chain, "RSA", "127.0.0.1");
-        } catch (CertificateException expected) { rejected = true; }
+        } catch (CertificateException expected) { rejected = true; ipTrustFailure = failureChain(expected); }
         return new JSONObject().put("trustedHostAccepted", accepted).put("configuredAnchorUsed", anchorUsed)
             .put("ipHostRejected", rejected);
+    }
+    private JSONObject platformPinMismatch() throws Exception {
+        require(tlsFixtureLeaf != null && !tlsFixtureLeaf.isEmpty(), "TLS fixture leaf missing");
+        CertificateFactory certificates = CertificateFactory.getInstance("X.509");
+        X509Certificate leaf = (X509Certificate) certificates.generateCertificate(
+            new ByteArrayInputStream(Base64.decode(tlsFixtureLeaf, Base64.DEFAULT)));
+        X509Certificate ca;
+        try (InputStream input = getTargetContext().getResources().openRawResource(R.raw.cookie_policy_test_ca)) {
+            ca = (X509Certificate) certificates.generateCertificate(input);
+        }
+        KeyStore testRoots = KeyStore.getInstance(KeyStore.getDefaultType());
+        testRoots.load(null); testRoots.setCertificateEntry("fixture-ca", ca);
+        TrustManagerFactory controlFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        controlFactory.init(testRoots);
+        X509TrustManager control = null;
+        for (TrustManager value : controlFactory.getTrustManagers()) if (value instanceof X509TrustManager) { control = (X509TrustManager) value; break; }
+        require(control != null, "Control X509 trust manager unavailable");
+        boolean controlAccepted = false, pinUnmatched = false, appRejected = false;
+        try {
+            List<X509Certificate> validated = new X509TrustManagerExtensions(control)
+                .checkServerTrusted(new X509Certificate[] {leaf}, "RSA", "localhost");
+            controlAccepted = !validated.isEmpty() && ca.equals(validated.get(validated.size() - 1));
+            pinUnmatched = true;
+            for (X509Certificate certificate : validated) {
+                byte[] hash = MessageDigest.getInstance("SHA-256").digest(certificate.getPublicKey().getEncoded());
+                if (java.util.Arrays.equals(hash, new byte[32])) pinUnmatched = false;
+            }
+        } catch (CertificateException ignored) { }
+        TrustManagerFactory appFactory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        appFactory.init((KeyStore) null);
+        X509TrustManager app = null;
+        for (TrustManager value : appFactory.getTrustManagers()) if (value instanceof X509TrustManager) { app = (X509TrustManager) value; break; }
+        require(app != null, "App X509 trust manager unavailable");
+        try { new X509TrustManagerExtensions(app).checkServerTrusted(new X509Certificate[] {leaf}, "RSA", "localhost"); }
+        catch (CertificateException expected) { appRejected = true; pinTrustFailure = failureChain(expected); }
+        return new JSONObject().put("controlAccepted", controlAccepted).put("pinUnmatched", pinUnmatched)
+            .put("appRejected", appRejected);
     }
     private Object workerResult() throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 10000;
@@ -214,7 +314,11 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
             require(httpBase != null && httpBase.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid HTTP fixture");
             if (!cleartextOnly) require(base != null && base.matches("https://localhost:[0-9]{1,5}"), "Invalid TLS fixture");
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            if (cleartextOnly) {
+            if (pinMismatchProbe) {
+                result.put("pinOracle", platformPinMismatch());
+                result.put("pinTrustFailure", pinTrustFailure == null ? JSONObject.NULL : pinTrustFailure);
+                result.put("pinProceed", loadSslDecision(base + "/cookie-probe?token=" + token + "pin", true));
+            } else if (cleartextOnly) {
                 NetworkSecurityPolicy policy = NetworkSecurityPolicy.getInstance();
                 result.put("targetSdk", getTargetContext().getApplicationInfo().targetSdkVersion);
                 result.put("networkSecurityPolicy", new JSONObject()
@@ -228,12 +332,19 @@ public final class ProviderHttpsTrustInstrumentation extends Instrumentation {
                 result.put("workerResult", workerResult());
             } else {
                 result.put("platformTlsPolicy", platformTlsPolicy());
+                result.put("ipTrustFailure", ipTrustFailure == null ? JSONObject.NULL : ipTrustFailure);
                 result.put("trusted", load(base + "/cookie-probe?token=" + token + "trusted"));
                 result.put("rejected", load(base.replace("localhost", "127.0.0.1") + "/cookie-probe?token=" + token + "rejected"));
                 String cleartextBase = httpBase.replace("127.0.0.1", "localhost");
                 result.put("cleartext", loadPolicy(cleartextBase + "/cookie-probe?token=" + token + "cleartext"));
                 String port = httpBase.substring(httpBase.lastIndexOf(':') + 1);
                 result.put("redirect", loadPolicy(base + "/https-trust-redirect?token=" + token + "&port=" + port));
+                if (lateSslDecisionProbe) {
+                    String wrongHost = base.replace("localhost", "127.0.0.1");
+                    result.put("lateSslDecision", loadLateSslDecision(
+                        wrongHost + "/cookie-probe?token=" + token + "ssllateold",
+                        base + "/cookie-probe?token=" + token + "ssllatereplacement"));
+                }
                 if (sslCallbackProbe) {
                     String wrongHost = base.replace("localhost", "127.0.0.1");
                     result.put("sslCancel", loadSslDecision(wrongHost + "/cookie-probe?token=" + token + "sslcancel", false));

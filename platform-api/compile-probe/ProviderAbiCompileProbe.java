@@ -6,6 +6,7 @@ import android.webkit.WebViewFactory;
 import android.webkit.WebViewFactoryProvider;
 import android.webkit.WebViewProvider;
 import android.webkit.WebResourceError;
+import android.webkit.SslErrorHandler;
 
 /** Compile-only proof that the captured factory and hidden nested type signatures resolve. */
 public abstract class ProviderAbiCompileProbe implements WebViewFactoryProvider {
@@ -24,4 +25,11 @@ public abstract class ProviderAbiCompileProbe implements WebViewFactoryProvider 
     @Override public int getErrorCode() { return -1; }
     @Override public CharSequence getDescription() { return "compile-only probe"; }
   };
+
+  /** The captured SystemApi constructor supports subclassing from the provider. */
+  protected static final class SslHandlerProbe extends SslErrorHandler {
+    @Override public void cancel() {}
+    @Override public void proceed() {}
+    void exercise() { cancel(); proceed(); }
+  }
 }

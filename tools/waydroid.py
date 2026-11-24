@@ -770,13 +770,15 @@ run();
                     "time": state["lastArrivalAt"]})
             # Deliberately close without writing an HTTP status line or headers.
             # Each retry is recorded independently under the same token.
-            try:
-                self.connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            finally:
-                self.close_connection = True
-                with lock:
+            # A reader may see EOF as soon as shutdown returns. Publish the
+            # close under the lock used by evidence readers.
+            with lock:
+                try:
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+                finally:
+                    self.close_connection = True
                     self.server.navigation_gate_events.append({
                         "token": token, "event": "disconnect-closed", "attempt": attempt,
                         "time": time.monotonic()})

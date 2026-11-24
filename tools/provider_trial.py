@@ -39,6 +39,7 @@ from provider_settings_scenario import run_settings_scenario
 from provider_cookie_core_scenario import run_cookie_core_scenario
 from provider_cookie_policy_scenario import run_cookie_global_policy_scenario, run_cookie_policy_scenario
 from provider_https_trust_scenario import run_cleartext_policy_scenario, run_https_trust_scenario
+from provider_https_pin_scenario import run_https_pin_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
@@ -49,7 +50,7 @@ ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifec
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
-    "cookie-policy", "cookie-global-policy", "https-trust", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
+    "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics",
 )
 
@@ -1106,7 +1107,7 @@ def execute(args, *, device_factory=Device):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
-                    if scenario in ("cookie-policy", "https-trust"):
+                    if scenario in ("cookie-policy", "https-trust", "https-pin-mismatch"):
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         fixture_server.cookie_policy_https_port = https_server.server_port
                         https_server.https_trust_http_port = fixture_server.server_port
@@ -1118,11 +1119,13 @@ def execute(args, *, device_factory=Device):
                             extras["thirdPartyTopBase"] = top_base
                             report["cookieThirdPartyTopology"] = topology
                             report["cookieThirdPartyTopOrigin"] = top_base
-                        if scenario == "https-trust":
+                        if scenario in ("https-trust", "https-pin-mismatch"):
                             fixture_leaf = ssl.PEM_cert_to_DER_cert(cookie_policy_tls_fixture.CERTIFICATE.read_text())
                             extras["tlsFixtureLeaf"] = base64.b64encode(fixture_leaf).decode("ascii")
                             if getattr(args, "ssl_callback_probe", False):
                                 extras["sslCallbackProbe"] = "true"
+                            if getattr(args, "late_ssl_decision_probe", False):
+                                extras["lateSslDecisionProbe"] = "true"
                     activity_label = "profiles" if scenario in ("profiles", "profile-locks") else scenario
                     if scenario in ACTIVITY_SCENARIOS:
                         baseline_result = run_activity_scenario(device, out, "baseline-" + activity_label, fixture_server,
@@ -1156,6 +1159,10 @@ def execute(args, *, device_factory=Device):
                         baseline_result = run_https_trust_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server,
                             http_server=fixture_server)
+                    elif scenario == "https-pin-mismatch":
+                        baseline_result = run_https_pin_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-https-pin-mismatch", https_server)
                     elif scenario == "cleartext-policy":
                         baseline_result = run_cleartext_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cleartext-policy", fixture_server)
@@ -1256,6 +1263,10 @@ def execute(args, *, device_factory=Device):
                     navigation_result = run_https_trust_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result,
                         http_server=fixture_server)
+                elif scenario == "https-pin-mismatch":
+                    navigation_result = run_https_pin_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out,
+                        "provider-navigation", https_server, baseline_result)
                 elif scenario == "cleartext-policy":
                     navigation_result = run_cleartext_policy_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
@@ -1388,8 +1399,11 @@ def build_parser():
     parser.add_argument("--thread-mode", choices=("background", "main"), default="background")
     parser.add_argument("--cookie-third-party-topology", choices=cookie_policy_tls_fixture.THIRD_PARTY_TOPOLOGIES,
                         default="cross-site", help="Top document origin for --scenario cookie-policy")
-    parser.add_argument("--ssl-callback-probe", action="store_true",
+    ssl_probes = parser.add_mutually_exclusive_group()
+    ssl_probes.add_argument("--ssl-callback-probe", action="store_true",
                         help="Record app cancel and proceed decisions for --scenario https-trust")
+    ssl_probes.add_argument("--late-ssl-decision-probe", action="store_true",
+                        help="Exercise an SSL error handler after its view navigates elsewhere")
     parser.add_argument("--mixed-thread-probe", action="store_true",
                         help="Also observe a second view on the main Looper after background-first initialization")
     parser.add_argument("--candidate-apk", type=pathlib.Path)

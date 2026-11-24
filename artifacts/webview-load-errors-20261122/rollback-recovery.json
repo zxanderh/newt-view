@@ -1,0 +1,18 @@
+{
+  "dateRecovered": "2026-11-23",
+  "originalTrial": "redirect-matrix/provider-trial-result.json",
+  "watchdogReport": "redirect-matrix/watchdog-result.json",
+  "initialState": "Google was current and preferred with one of two RELRO jobs complete",
+  "containerRestart": "Android did not finish boot or acquire an ADB address",
+  "recovery": "Stopped the Waydroid session, restarted the Waydroid container service, then started the Waydroid session as its owner",
+  "providerAfterRecovery": {
+    "package": "com.google.android.webview",
+    "version": "157.0.8103.50",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.50",
+    "relrosStarted": 2,
+    "relrosFinished": 2,
+    "dirty": false
+  },
+  "verifiedBeforeNewTrials": true
+}

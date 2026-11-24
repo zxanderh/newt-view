@@ -30,6 +30,7 @@ CORE_ABIS = (
 )
 DEX_ONLY_TYPES = (
     "Landroid/webkit/WebResourceError;",
+    "Landroid/webkit/SslErrorHandler;",
     "Landroid/webkit/WebStorage;",
     "Landroid/webkit/WebStorage$Origin;",
     "Landroid/webkit/WebView$PrivateAccess;",
@@ -602,6 +603,17 @@ def main() -> None:
             "simple_name": "WebResourceError", "class_access": resource_error["access"],
             "methods": resource_error["methods"],
         }, []))
+        ssl_handler = dex_types["Landroid/webkit/SslErrorHandler;"]
+        ssl_methods = "\n".join(
+            rendered for method in ssl_handler["methods"]
+            if (rendered := method_source(method, owner="SslErrorHandler", interface=False))
+        )
+        (source_package / "SslErrorHandler.java").write_text(
+            "package android.webkit;\n\n"
+            "public class SslErrorHandler extends android.os.Handler {\n"
+            f"{ssl_methods}\n"
+            "}\n"
+        )
         storage = dex_types["Landroid/webkit/WebStorage;"]
         storage_origin = dex_types["Landroid/webkit/WebStorage$Origin;"]
         (source_package / "WebStorage.java").write_text(render_class({
@@ -654,7 +666,7 @@ def main() -> None:
                         "-d", str(classes_out), str(private_access_source)], check=True)
         classpath = os.pathsep.join((str(classes_out), str(webview_compile_jar), str(args.android_jar)))
         compile_order = [
-            "WebResourceError.java", "WebStorage.java", "SelectionActionMenuClient.java", "WebViewProvider.java", "PacProcessor.java", "TokenBindingService.java",
+            "WebResourceError.java", "SslErrorHandler.java", "WebStorage.java", "SelectionActionMenuClient.java", "WebViewProvider.java", "PacProcessor.java", "TokenBindingService.java",
             "WebViewFactory.java", "WebViewDelegate.java", "WebViewFactoryProvider.java",
         ]
         for source_name in compile_order:
@@ -698,6 +710,7 @@ def main() -> None:
         "captured_abi_types": list(CORE_ABIS) + [item.removeprefix("L").removesuffix(";").replace("/", ".")
             for item in DEX_ONLY_TYPES + (PHONE_API37_DEX_ONLY_TYPES if normalized["kind"] == "phone-api37" else ())],
         "additional_error_abi": dex_types["Landroid/webkit/WebResourceError;"],
+        "additional_ssl_error_handler_abi": dex_types["Landroid/webkit/SslErrorHandler;"],
         "additional_storage_abi": {
             "android.webkit.WebStorage": dex_types["Landroid/webkit/WebStorage;"],
             "android.webkit.WebStorage$Origin": dex_types["Landroid/webkit/WebStorage$Origin;"],

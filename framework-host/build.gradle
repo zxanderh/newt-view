@@ -3,6 +3,9 @@ def frameworkHostTargetSdk = providers.gradleProperty('frameworkHostTargetSdk').
 def networkSecurityConfig = providers.gradleProperty('frameworkHostRestrictCleartext').map {
     it.toBoolean() ? '@xml/host_network_policy' : '@xml/cookie_policy_network_security'
 }.getOrElse('@xml/cookie_policy_network_security')
+if (providers.gradleProperty('frameworkHostPinMismatch').map { it.toBoolean() }.getOrElse(false)) {
+    networkSecurityConfig = '@xml/host_network_pin_mismatch'
+}
 
 android {
     namespace 'dev.geckowebview.frameworkhost'

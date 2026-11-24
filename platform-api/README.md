@@ -6,6 +6,8 @@ The JAR includes the WebView provider/delegate interfaces, their required nested
 
 The overlay also supplies `WebResourceError` from the same checksum-verified framework DEX. Its constructor is public in this framework and hidden by the public SDK stub. The generated class preserves the public constructor and abstract getters so the provider can implement real platform error objects. The provenance JSON records these additional declarations under `additional_error_abi`; the compile probe subclasses it, and the APK verifier rejects packaged `android.webkit` classes. This does not change the device framework.
 
+The overlay supplies `SslErrorHandler` from that DEX as well. Its captured public constructor is marked `SystemApi`, it extends `android.os.Handler`, and it exposes public `cancel()` and `proceed()` methods. The compile probe subclasses it so the provider can implement `WebViewClient.onReceivedSslError`; the stub remains compile-only and must never be packaged.
+
 The same issue applies to `WebStorage`: its constructor is public in the captured framework but inaccessible in the public SDK stub. The overlay supplies its captured methods and nested `Origin` type, preserving the latter's protected constructor. These declarations appear under `additional_storage_abi` in the provenance JSON. The provider's real WebStorage adapter compiles against this overlay; no framework replacement class is packaged or installed.
 
 Regenerate with the API 33 public SDK platform installed. Generated JAR and provenance JSON stay under the ignored `platform-api/build/` directory:

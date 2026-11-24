@@ -1,0 +1,392 @@
+{
+  "apksSha256": {
+    "framework-pin.apk": "e432fc4b0a98608753402c3933ff57901f26b833c9908b8b228ea076648eb802",
+    "framework-restricted-late.apk": "f9e4f45897799ff4dbbd81323e0c5f1dcb53bcff0f967939a2e7f86e4a1b1a06",
+    "framework-restricted.apk": "620c957c326d7148ea6cc33bfd5e3e6d8ed17511413674823ba151256bb30ddc",
+    "framework-wrapper.apk": "6a98c31b7dbbe624ae2d6c918b2e2d8713b3b35bcba91071f99aa872aecd897b",
+    "framework.apk": "98647acbe6f4d9567b75d6198bc5f3f56d34837de22f698e7b73b47b56c12423",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "provider-wrapper-old-native.apk": "872701bcfd0d94e2da8f5f1e6ab83f0cd8a453ce0e2876965126509008e078a4",
+    "provider.apk": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b"
+  },
+  "backup": {
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "archiveMtimeNs": 1793465594682307610,
+    "archiveRehashed": false,
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "status": "verified"
+  },
+  "currentCandidateGuardedPasses": 7,
+  "deferred": [
+    {
+      "reason": "The platform trust error does not reliably classify recoverable failures. Retry needs navigation and connection ownership with pins and distrust enforced.",
+      "work": "TLS proceed retry"
+    },
+    {
+      "reason": "Need fixtures for early failure, certificate expiry, hostname mismatch, public roots, redirects, and process replacement.",
+      "work": "Other certificate errors and missing channel evidence"
+    }
+  ],
+  "finalVerification": "2026-11-23",
+  "hostUnitTests": {
+    "count": 248,
+    "passed": true
+  },
+  "nativeAarSha256": "b76583cd765f58f8c6437387f7cc02b0efe13adfa73e3c21e111ca9531a0f8e5",
+  "nativeLibrariesMatch": 13,
+  "nativeManifest": ".tools/gecko-native/artifacts/geckoview-load-error-channel-sixteen-patch-20261022150525-x86_64.manifest.json",
+  "nativeManifestSha256": "55b715b4fa258d016093d693cb374cf96de0aa724693b24407d83567d73ee92c",
+  "nativePatchCount": 16,
+  "phoneWork": "untouched",
+  "providerRestore": {
+    "adbReverses": [],
+    "dirty": false,
+    "package": "com.google.android.webview",
+    "preferredPackage": "com.google.android.webview",
+    "preferredVersion": "157.0.8103.50",
+    "relrosFinished": 2,
+    "relrosStarted": 2,
+    "version": "157.0.8103.50"
+  },
+  "restoreRecovery": "rollback-recovery.json",
+  "started": "2026-11-22",
+  "strictProceedDifferences": [
+    "https-trust-decisions",
+    "https-pin-mismatch"
+  ],
+  "trials": [
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "cleartext-policy/provider-trial-result.json",
+      "scenario": "cleartext-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "cleartext-policy-r1/provider-trial-result.json",
+      "scenario": "cleartext-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "cookie-policy/provider-trial-result.json",
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "cookie-policy-r1/provider-trial-result.json",
+      "scenario": "cookie-policy",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "http-lifecycle/provider-trial-result.json",
+      "scenario": "http-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "http-lifecycle-r1/provider-trial-result.json",
+      "scenario": "http-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [
+        "pinProceed",
+        "pinRequests"
+      ],
+      "frameworkPassed": false,
+      "pinRequests": 0,
+      "report": "https-pin-mismatch/provider-trial-result.json",
+      "scenario": "https-pin-mismatch",
+      "status": "failed",
+      "stockPassed": true,
+      "stockPinRequests": 1,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [
+        "pinProceed",
+        "pinRequests"
+      ],
+      "frameworkPassed": false,
+      "pinRequests": 0,
+      "report": "https-pin-mismatch-r1/provider-trial-result.json",
+      "scenario": "https-pin-mismatch",
+      "status": "failed",
+      "stockPassed": true,
+      "stockPinRequests": 1,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": null,
+      "report": "https-trust/provider-trial-result.json",
+      "scenario": "https-trust",
+      "status": "failed",
+      "stockLateSslRequests": {
+        "old": 0,
+        "replacement": 1
+      },
+      "stockPassed": false,
+      "stockSslDecisionRequests": {
+        "sslCancel": 1,
+        "sslProceed": 1
+      },
+      "verifiedRestore": true,
+      "watchdogCancelled": null
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [
+        "sslProceed",
+        "sslProceedRequests"
+      ],
+      "frameworkPassed": false,
+      "report": "https-trust-decisions/provider-trial-result.json",
+      "scenario": "https-trust",
+      "sslDecisionRequests": {
+        "sslCancel": 0,
+        "sslProceed": 0
+      },
+      "status": "failed",
+      "stockPassed": true,
+      "stockSslDecisionRequests": {
+        "sslCancel": 0,
+        "sslProceed": 1
+      },
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [
+        "sslProceed",
+        "sslProceedRequests"
+      ],
+      "frameworkPassed": false,
+      "report": "https-trust-decisions-r1/provider-trial-result.json",
+      "scenario": "https-trust",
+      "sslDecisionRequests": {
+        "sslCancel": 0,
+        "sslProceed": 0
+      },
+      "status": "failed",
+      "stockPassed": true,
+      "stockSslDecisionRequests": {
+        "sslCancel": 0,
+        "sslProceed": 1
+      },
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "https-trust-default/provider-trial-result.json",
+      "scenario": "https-trust",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "lateSslRequests": {
+        "old": 0,
+        "replacement": 1
+      },
+      "report": "https-trust-late/provider-trial-result.json",
+      "scenario": "https-trust",
+      "status": "passed",
+      "stockLateSslRequests": {
+        "old": 0,
+        "replacement": 1
+      },
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [
+        "lateSslDecision"
+      ],
+      "frameworkPassed": false,
+      "lateSslRequests": {
+        "old": 0,
+        "replacement": 1
+      },
+      "report": "https-trust-late-r1/provider-trial-result.json",
+      "scenario": "https-trust",
+      "status": "failed",
+      "stockLateSslRequests": {
+        "old": 0,
+        "replacement": 1
+      },
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "javascript-lifecycle/provider-trial-result.json",
+      "scenario": "javascript-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "javascript-lifecycle-r1/provider-trial-result.json",
+      "scenario": "javascript-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "differences": [],
+      "frameworkPassed": null,
+      "report": "prior-pin/provider-trial-result.json",
+      "scenario": "https-pin-mismatch",
+      "status": "failed",
+      "stockPassed": false,
+      "stockPinRequests": 1,
+      "verifiedRestore": true,
+      "watchdogCancelled": null
+    },
+    {
+      "candidateSha256": "6761ba48fee0423ed3eb83ef3ada8e4d548b0a5729e833ddd1606055aa833940",
+      "differences": [
+        "pinProceed",
+        "pinRequests"
+      ],
+      "frameworkPassed": false,
+      "pinRequests": 0,
+      "report": "prior-pin-paired/provider-trial-result.json",
+      "scenario": "https-pin-mismatch",
+      "status": "failed",
+      "stockPassed": true,
+      "stockPinRequests": 1,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "redirect-matrix/provider-trial-result.json",
+      "scenario": "redirect-matrix",
+      "status": "failed",
+      "stockPassed": true,
+      "verifiedRestore": false,
+      "watchdogCancelled": null
+    },
+    {
+      "candidateSha256": "959235d299eb7efaa3ef5aaaa0675707c064cc67ad608fb4a82028aaff406cc3",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "redirect-matrix-r1/provider-trial-result.json",
+      "scenario": "redirect-matrix",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "12155e8caafd4cb9b8d336ae3d1b2b059266f833824b901204b2db1930a3f70b",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "redirect-matrix-retry/provider-trial-result.json",
+      "scenario": "redirect-matrix",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "872701bcfd0d94e2da8f5f1e6ab83f0cd8a453ce0e2876965126509008e078a4",
+      "differences": [
+        "httpRedirect"
+      ],
+      "frameworkPassed": false,
+      "report": "wrapper-cleartext-policy/provider-trial-result.json",
+      "scenario": "cleartext-policy",
+      "status": "failed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "872701bcfd0d94e2da8f5f1e6ab83f0cd8a453ce0e2876965126509008e078a4",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "wrapper-http-lifecycle/provider-trial-result.json",
+      "scenario": "http-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    },
+    {
+      "candidateSha256": "872701bcfd0d94e2da8f5f1e6ab83f0cd8a453ce0e2876965126509008e078a4",
+      "differences": [],
+      "frameworkPassed": true,
+      "report": "wrapper-javascript-lifecycle/provider-trial-result.json",
+      "scenario": "javascript-lifecycle",
+      "status": "passed",
+      "stockPassed": true,
+      "verifiedRestore": true,
+      "watchdogCancelled": true
+    }
+  ]
+}
