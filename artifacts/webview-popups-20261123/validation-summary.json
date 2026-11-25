@@ -1,0 +1,202 @@
+{
+  "finalVerification": "2026-11-24",
+  "apksSha256": {
+    "provider-final.apk": "81bc7dc75a1b9ffb279bdcca1b19b26f4c950717df675692f2ab07b6938fae54",
+    "loader.apk": "3e6152681f65f59dce32ccfacbcd64497894cd6fa370fee0225043e3474ba7c0",
+    "framework-popup.apk": "d142a77b8964bc7cfd8857acd30313dd165ace9be0ee1d9c316b2ae0246a5f2c",
+    "framework-storage.apk": "0cf5ed9702303bb09ea0a82ed6f447714ca3aa32057897ca5d58235d94b1b7e4"
+  },
+  "providerApkVerification": "provider-final-verification.json",
+  "nativeEngine": {
+    "manifest": ".tools/gecko-native/artifacts/geckoview-verified-hostname-seventeen-patch-20261022150525-x86_64.manifest.json",
+    "manifestSha256": "a1215c031ce79e1a4747cfe672cd17db1a364a36f0c47816cfd09c97955a337f",
+    "aarSha256": "6586596f5b28f4ced64aa4e6044316056f5fe8d169ad5d8a3361e26b4fb82f3f",
+    "patchCount": 17,
+    "matchingPackagedLibraries": 13,
+    "libraryHashes": "native-libraries.json"
+  },
+  "hostUnitTests": {
+    "count": 258,
+    "passed": true
+  },
+  "popup": {
+    "report": "popup-final/provider-trial-result.json",
+    "guardedStockProviderRestored": true,
+    "functionalChecksPassed": true,
+    "strictComparisonPassed": false,
+    "trustedKeyboardActivationOnBoth": true,
+    "precreatedChildAndDelayedTransport": true,
+    "firstScriptLocalStorage": true,
+    "openerSourceIdentity": true,
+    "closeCallbacksPerProvider": 1,
+    "rejectedTargetRequestsPerProvider": 0,
+    "rejectedReturnValue": {
+      "stock": "WindowProxy",
+      "gecko": "null"
+    }
+  },
+  "touchDiagnostic": {
+    "report": "popup-finger/provider-trial-result.json",
+    "input": "Android MotionEvents dispatched through the host view",
+    "trustedClickOnBoth": true,
+    "stockActivation": true,
+    "geckoActivation": false
+  },
+  "guardedRegressions": [
+    {
+      "scenario": "http-lifecycle",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-http-lifecycle/provider-trial-result.json"
+    },
+    {
+      "scenario": "settings",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-settings/provider-trial-result.json"
+    },
+    {
+      "scenario": "javascript-lifecycle",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-javascript-lifecycle/provider-trial-result.json"
+    },
+    {
+      "scenario": "java-interface",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-java-interface/provider-trial-result.json"
+    },
+    {
+      "scenario": "cookie-policy",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-cookie-policy/provider-trial-result.json"
+    },
+    {
+      "scenario": "http-auth",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-http-auth/provider-trial-result.json"
+    },
+    {
+      "scenario": "profiles",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-profiles/provider-trial-result.json"
+    },
+    {
+      "scenario": "lifecycle",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-lifecycle/provider-trial-result.json"
+    },
+    {
+      "scenario": "prestart",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-prestart/provider-trial-result.json"
+    },
+    {
+      "scenario": "dom-storage",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-dom-storage-isolated/provider-trial-result.json",
+      "initialReport": "regression-dom-storage/provider-trial-result.json"
+    },
+    {
+      "scenario": "image-lifecycle",
+      "rc": 0,
+      "status": "passed",
+      "error": null,
+      "baseline": true,
+      "candidate": true,
+      "restored": true,
+      "watchdog": true,
+      "report": "regression-image-lifecycle/provider-trial-result.json"
+    }
+  ],
+  "guardedRegressionPasses": 11,
+  "finalWaydroidProvider": {
+    "serial": "192.168.240.112:5555",
+    "state": {
+      "package": "com.google.android.webview",
+      "version": "157.0.8103.50",
+      "preferredPackage": "com.google.android.webview",
+      "preferredVersion": "157.0.8103.50",
+      "relrosStarted": 2,
+      "relrosFinished": 2,
+      "dirty": false
+    },
+    "adbReverseMappings": []
+  },
+  "backup": {
+    "status": "verified",
+    "manifest": "/home/zane/waydroid-backups/20261031-095143/manifest.json",
+    "archive": "/home/zane/waydroid-backups/20261031-095143/waydroid.tar.zst",
+    "archiveBytes": 52124066033,
+    "manifestSha256": "da585cd0a4573b8a7dada849994711f3a3ba7ad9a413110a2c0c15808c323bba",
+    "manifestStatus": "verified",
+    "archiveRehashed": false,
+    "archiveMtimeNs": 1793465594682307610
+  },
+  "phoneTouched": false,
+  "deferred": [
+    "Default single-window reuse needs native target selection with intact sandbox, opener and load state.",
+    "Touch activation needs real device-input verification. The direct host MotionEvent diagnostic does not establish physical input behavior.",
+    "Dialog classification needs native disposition metadata. Automatic JavaScript popups need per-view engine policy.",
+    "In-process popup creation needs a child policy barrier before the browsing context can be handed off.",
+    "Pre-opened child sessions, including evaluation with empty history, need a separate context handoff path.",
+    "Initial cookie-policy acknowledgement failures still need an adapter callback and renderer recovery coverage."
+  ]
+}

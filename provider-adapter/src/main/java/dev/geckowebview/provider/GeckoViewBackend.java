@@ -7,6 +7,7 @@ import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.net.Uri;
 import android.net.http.SslError;
 import android.view.DragEvent;
@@ -69,8 +70,8 @@ public final class GeckoViewBackend implements InvocationHandler {
     private static final int CERTIFICATE_POLICY_REJECTED = -0x4000 + 13;
     // MOZILLA_PKIX_ERROR_WEBVIEW_VERIFIED_HOSTNAME_MISMATCH, emitted after both policy checks.
     private static final int VERIFIED_HOSTNAME_MISMATCH = -0x4000 + 18;
-    // CookieManager receives the framework View. Track its backend by view identity.
-    private static final List<WeakReference<GeckoViewBackend>> cookiePolicyViews = new ArrayList<>();
+    // Framework APIs pass View identities to resolve to their live backend.
+    private static final List<WeakReference<GeckoViewBackend>> activeViews = new ArrayList<>();
     private final WebView host;
     private final WebView.PrivateAccess privateAccess;
     private final WebViewDelegate webViewDelegate;
@@ -79,10 +80,15 @@ public final class GeckoViewBackend implements InvocationHandler {
     private final Object cookiePolicyLock = new Object();
     // CookieManager may be called from a thread other than the view creator.
     private boolean acceptsThirdPartyCookies;
+    private boolean cookiePolicyInitialized;
     private GeckoResult<Void> pendingCookiePolicy;
     private Throwable cookiePolicyFailure;
 
     private GeckoRuntime runtime;
+    private boolean privateBrowsing;
+    private boolean popupOpening;
+    private boolean popupChild;
+    private PendingPopup pendingPopup;
     private GeckoSession session;
     private GeckoView geckoView;
     private JavaScriptInterfaceRegistry javaInterfaces;
@@ -251,6 +257,49 @@ public final class GeckoViewBackend implements InvocationHandler {
         }
     }
 
+    private final class PendingPopup {
+        private final GeckoResult<GeckoSession> result = new GeckoResult<>();
+        private final WebView.WebViewTransport transport = host.new WebViewTransport();
+
+        Message message() {
+            Handler target = new Handler(callbackHandler.getLooper(), this::receive);
+            return target.obtainMessage(0, transport);
+        }
+
+        private boolean receive(Message message) {
+            if (pendingPopup != this || message.obj != transport) return true;
+            WebView childView = transport.getWebView();
+            transport.setWebView(null);
+            if (childView == null) {
+                finish(null);
+                return true;
+            }
+            GeckoViewBackend child = findBackend(childView);
+            if (child == null || child == GeckoViewBackend.this || child.destroyed
+                    || child.runtime != runtime || child.privateBrowsing != privateBrowsing
+                    || child.session.isOpen() || child.popupOpening || child.popupChild) {
+                finish(null);
+                throw new IllegalArgumentException("Popup requires a fresh WebView in the same profile");
+            }
+            child.popupOpening = true;
+            child.session.setWebViewPopupOpenGuard(() -> {
+                child.popupOpening = false;
+                if (destroyed || child.destroyed) return false;
+                child.popupChild = true;
+                child.prepareSessionOpen();
+                return true;
+            });
+            finish(child.session);
+            return true;
+        }
+
+        void finish(GeckoSession child) {
+            if (pendingPopup != this) return;
+            pendingPopup = null;
+            result.complete(child);
+        }
+    }
+
     private GeckoViewBackend(
             WebView host, WebView.PrivateAccess privateAccess, WebViewDelegate webViewDelegate) {
         this.host = host;
@@ -344,9 +393,11 @@ public final class GeckoViewBackend implements InvocationHandler {
         if ("reload".equals(name)) { navigate(currentUrl, () -> session.reload()); return null; }
         if ("stopLoading".equals(name)) {
             requireSession(); navigationGeneration++;
+            cancelPopup();
             cancelHttpAuthDecisions();
             if (resourceInterceptor != null) resourceInterceptor.cancelPending();
-            session.stop(); return null;
+            if (session.isOpen() || popupOpening) session.stop();
+            return null;
         }
         if ("copyBackForwardList".equals(name)) return historySnapshot.copy();
         if ("clearHistory".equals(name)) { clearHistory(); return null; }
@@ -402,6 +453,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         Context runtimeContext = GeckoRuntimeHost.getRuntimeContext(host.getContext());
         Context viewContext = GeckoRuntimeHost.getViewContext(host.getContext());
         runtime = GeckoRuntimeHost.getRuntime(host.getContext());
+        this.privateBrowsing = privateBrowsing;
         GeckoSessionSettings sessionSettings = new GeckoSessionSettings.Builder()
             .usePrivateMode(privateBrowsing)
             .allowJavascript(settings.getJavaScriptEnabled())
@@ -417,7 +469,6 @@ public final class GeckoViewBackend implements InvocationHandler {
         session.getWebViewEventDispatcher().registerUiThreadListener(
             historyStateListener, "GeckoView:WebViewHistory:State");
         session.getWebViewEventDispatcher().registerUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
-        session.open(runtime);
         session.getWebViewEventDispatcher().dispatch("GeckoView:WebViewHistory:Enable", null);
         javaInterfaces = new JavaScriptInterfaceRegistry(host.getContext(), session, callbackHandler);
         if (javaScriptInterfaces != null) {
@@ -431,10 +482,10 @@ public final class GeckoViewBackend implements InvocationHandler {
         if (WebViewEmbeddingCapabilities.hasNativeThirdPartyCookiePolicy()) {
             setThirdPartyCookies(host.getContext().getApplicationInfo().targetSdkVersion
                 < Build.VERSION_CODES.LOLLIPOP);
-            synchronized (cookiePolicyViews) {
-                cookiePolicyViews.removeIf(reference -> reference.get() == null);
-                cookiePolicyViews.add(new WeakReference<>(this));
-            }
+        }
+        synchronized (activeViews) {
+            activeViews.removeIf(reference -> reference.get() == null);
+            activeViews.add(new WeakReference<>(this));
         }
         host.addView(geckoView, new AbsoluteLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, 0, 0));
@@ -445,25 +496,32 @@ public final class GeckoViewBackend implements InvocationHandler {
         if (!WebViewEmbeddingCapabilities.hasNativeThirdPartyCookiePolicy()) {
             throw new UnsupportedOperationException("Gecko per-view cookie policy is unavailable");
         }
-        synchronized (cookiePolicyViews) {
-            Iterator<WeakReference<GeckoViewBackend>> views = cookiePolicyViews.iterator();
+        GeckoViewBackend backend = findBackend(view);
+        if (backend == null) throw new IllegalStateException("WebView has no active Gecko cookie policy");
+        return backend;
+    }
+
+    private static GeckoViewBackend findBackend(WebView view) {
+        synchronized (activeViews) {
+            Iterator<WeakReference<GeckoViewBackend>> views = activeViews.iterator();
             while (views.hasNext()) {
                 GeckoViewBackend backend = views.next().get();
                 if (backend == null) views.remove();
                 else if (backend.host == view) return backend;
             }
         }
-        throw new IllegalStateException("WebView has no active Gecko cookie policy");
+        return null;
     }
 
     void setThirdPartyCookies(boolean accept) {
         synchronized (cookiePolicyLock) {
             requireSession();
+            acceptsThirdPartyCookies = accept;
+            if (!cookiePolicyInitialized) return;
             GeckoBundle data = new GeckoBundle();
             data.putBoolean("accept", accept);
             GeckoResult<Void> update = session.getWebViewEventDispatcher().queryVoid(
                 "GeckoView:WebSettings:ThirdPartyCookies", data);
-            acceptsThirdPartyCookies = accept;
             pendingCookiePolicy = update;
             cookiePolicyFailure = null;
             update.withHandler(callbackHandler).then(value -> {
@@ -547,6 +605,23 @@ public final class GeckoViewBackend implements InvocationHandler {
             }
         });
         session.setNavigationDelegate(new GeckoSession.NavigationDelegate() {
+            @Override public GeckoResult<GeckoSession> onWebViewNewSession(
+                    GeckoSession ignored, String uri, boolean hasUserGesture) {
+                WebChromeClient client = webChromeClient;
+                if (destroyed || client == null || pendingPopup != null || !settings.supportMultipleWindows()) {
+                    return null;
+                }
+                PendingPopup popup = new PendingPopup();
+                pendingPopup = popup;
+                boolean accepted = false;
+                try {
+                    accepted = client.onCreateWindow(host, false, hasUserGesture, popup.message());
+                    return accepted ? popup.result : null;
+                } finally {
+                    if (!accepted) popup.finish(null);
+                }
+            }
+
             @Override public void onLocationChange(
                     GeckoSession ignored, String uri,
                     List<GeckoSession.PermissionDelegate.ContentPermission> permissions,
@@ -562,6 +637,10 @@ public final class GeckoViewBackend implements InvocationHandler {
             @Override public void onCanGoForward(GeckoSession ignored, boolean value) { canGoForward = value; }
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(
                     GeckoSession ignored, GeckoSession.NavigationDelegate.LoadRequest request) {
+                if (settings.supportMultipleWindows()
+                        && request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
+                    return GeckoResult.fromValue(AllowOrDeny.ALLOW);
+                }
                 lastLoadRequest = request;
                 if (request.isDirectNavigation) return GeckoResult.fromValue(AllowOrDeny.ALLOW);
                 WebViewClient client = webViewClient;
@@ -628,6 +707,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
             @Override public void onPageStart(GeckoSession ignored, String uri) {
+                cancelPopup();
                 suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
                 firstPageStart = false;
                 javascriptDocumentReplacement = isJavascriptUrl(uri);
@@ -679,6 +759,10 @@ public final class GeckoViewBackend implements InvocationHandler {
             }
         });
         session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override public void onCloseRequest(GeckoSession ignored) {
+                WebChromeClient client = webChromeClient;
+                if (popupChild && client != null) postCallback(() -> client.onCloseWindow(host));
+            }
             @Override public void onFirstContentfulPaint(GeckoSession ignored) {
                 android.util.Log.i("GeckoProvider", "First contentful paint; host=" + host.getWidth() + "x" + host.getHeight()
                     + "; child=" + geckoView.getWidth() + "x" + geckoView.getHeight());
@@ -827,6 +911,8 @@ public final class GeckoViewBackend implements InvocationHandler {
 
     private void navigate(String uri, Runnable operation) {
         requireSession();
+        cancelPopup();
+        ensureSessionOpen();
         cancelHttpAuthDecisions();
         HttpNavigation navigation = httpNavigation;
         if (owns(navigation) && navigation.certificateRejection != null) {
@@ -910,6 +996,7 @@ public final class GeckoViewBackend implements InvocationHandler {
             completeEvaluation(sequence, callback, "null");
             return;
         }
+        ensureSessionOpen();
         session.evaluateWebViewJavascript(script).withHandler(callbackHandler).then(value -> {
             completeEvaluation(sequence, callback, value);
             return null;
@@ -923,6 +1010,30 @@ public final class GeckoViewBackend implements InvocationHandler {
     private void requireSession() {
         if (destroyed) throw new IllegalStateException("WebView has been destroyed");
         if (session == null) throw new IllegalStateException("WebView backend is not initialized");
+    }
+
+    private void cancelPopup() {
+        if (pendingPopup != null) pendingPopup.finish(null);
+    }
+
+    private void prepareSessionOpen() {
+        session.setWebViewInitialSettings(() -> {
+            GeckoBundle data = settings.contentSettings();
+            if (WebViewEmbeddingCapabilities.hasNativeThirdPartyCookiePolicy()) {
+                synchronized (cookiePolicyLock) {
+                    data.putBoolean("acceptThirdPartyCookies", acceptsThirdPartyCookies);
+                    cookiePolicyInitialized = true;
+                }
+            }
+            return data;
+        });
+    }
+
+    private void ensureSessionOpen() {
+        if (!session.isOpen() && !popupOpening) {
+            prepareSessionOpen();
+            session.open(runtime);
+        }
     }
 
     private void setActive(boolean active) {
@@ -939,13 +1050,14 @@ public final class GeckoViewBackend implements InvocationHandler {
         synchronized (cookiePolicyLock) {
             destroyed = true;
         }
-        synchronized (cookiePolicyViews) {
-            cookiePolicyViews.removeIf(reference -> {
+        synchronized (activeViews) {
+            activeViews.removeIf(reference -> {
                 GeckoViewBackend backend = reference.get();
                 return backend == null || backend == this;
             });
         }
         navigationGeneration++;
+        cancelPopup();
         cancelHttpAuthDecisions();
         if (resourceInterceptor != null) resourceInterceptor.close();
         if (javaInterfaces != null) javaInterfaces.close();
@@ -956,7 +1068,7 @@ public final class GeckoViewBackend implements InvocationHandler {
                 historyStateListener, "GeckoView:WebViewHistory:State");
             session.getWebViewEventDispatcher().unregisterUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
             session.setCompositorScrollDelegate(null);
-            session.close();
+            if (session.isOpen()) session.close();
         }
         if (geckoView != null && geckoView.getParent() == host) host.removeView(geckoView);
     }

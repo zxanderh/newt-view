@@ -144,6 +144,7 @@ export class GeckoViewNavigation extends GeckoViewModule {
 
   onInit() {
     debug`onInit`;
+    this.isAndroidWebView = !!this.settings.webViewInitialSettings;
 
     this.registerListener([
       "GeckoView:GoBack",
@@ -200,6 +201,7 @@ export class GeckoViewNavigation extends GeckoViewModule {
         this.browser.gotoIndex(aData.index);
         break;
       case "GeckoView:LoadUri": {
+        await this.moduleManager.webViewCookiePolicyReady;
         const {
           uri,
           referrerUri,
@@ -402,16 +404,23 @@ export class GeckoViewNavigation extends GeckoViewModule {
     const message = {
       uri: aUri ? aUri.displaySpec : "",
       newSessionId,
+      webViewWindowRequest: this.isAndroidWebView,
+      hasUserGesture: aOpenWindowInfo?.hasValidUserGestureActivation === true,
     };
 
     // The window might be already open by the time we get the response from
     // the Java layer, so we need to start waiting before sending the message.
+    const opening = new AbortController();
+    const onClose = () => opening.abort();
+    this.window.addEventListener("unload", onClose, { once: true });
     const setupPromise = lazy.GeckoViewUtils.waitAndSetupWindow(
       newSessionId,
       aOpenWindowInfo,
-      aName
+      aName,
+      opening.signal
     );
-
+    // Opening may be canceled while Java still holds the WindowTransport.
+    setupPromise.catch(() => {});
     return this.eventDispatcher
       .sendRequestForResult("GeckoView:OnNewSession", message)
       .then(didOpenSession => {
@@ -421,8 +430,13 @@ export class GeckoViewNavigation extends GeckoViewModule {
         }
         return setupPromise;
       })
-      .then(newWindow => {
+      .then(async newWindow => {
+        await newWindow.moduleManager.webViewCookiePolicyReady;
         return newWindow.browser;
+      })
+      .finally(() => {
+        opening.abort();
+        this.window.removeEventListener("unload", onClose);
       });
   }
 
@@ -440,6 +454,14 @@ export class GeckoViewNavigation extends GeckoViewModule {
 
     if (!this.enabled) {
       Components.returnCode = Cr.NS_ERROR_ABORT;
+      return null;
+    }
+
+    const newTab = this.#isNewTab(aWhere);
+    if (this.isAndroidWebView && aOpenWindowInfo && !newTab) {
+      // This path hands off the context during frame-loader creation, before
+      // the child can apply its WebView policy and acknowledge it.
+      aOpenWindowInfo.cancel();
       return null;
     }
 
@@ -461,8 +483,6 @@ export class GeckoViewNavigation extends GeckoViewModule {
         aWhere,
       });
     });
-
-    const newTab = this.#isNewTab(aWhere);
 
     // Actually, GeckoView's createContentWindow always creates new window even
     // if OPEN_NEWTAB. So the browsing context will be observed via

@@ -42,6 +42,7 @@ from provider_https_trust_scenario import run_cleartext_policy_scenario, run_htt
 from provider_https_pin_scenario import run_https_pin_scenario
 from provider_https_hostname_scenario import run_https_hostname_scenario
 from provider_http_auth_scenario import run_http_auth_scenario
+from provider_popup_scenario import run_popup_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
@@ -53,7 +54,7 @@ INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
-    "css-images", "scroll-metrics",
+    "css-images", "scroll-metrics", "popup",
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -1175,6 +1176,10 @@ def execute(args, *, device_factory=Device):
                         baseline_result = run_http_auth_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-http-auth", fixture_server)
+                    elif scenario == "popup":
+                        baseline_result = run_popup_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-popup", fixture_server)
                     elif scenario == "cleartext-policy":
                         baseline_result = run_cleartext_policy_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-cleartext-policy", fixture_server)
@@ -1285,6 +1290,10 @@ def execute(args, *, device_factory=Device):
                         "provider-navigation", https_server, baseline_result)
                 elif scenario == "http-auth":
                     navigation_result = run_http_auth_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out,
+                        "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "popup":
+                    navigation_result = run_popup_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out,
                         "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "cleartext-policy":

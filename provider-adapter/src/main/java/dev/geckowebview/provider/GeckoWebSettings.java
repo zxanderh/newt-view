@@ -14,6 +14,7 @@ public final class GeckoWebSettings extends WebSettings {
     private int textZoom = 100;
     private boolean loadsImages = true;
     private boolean domStorageEnabled;
+    private boolean supportMultipleWindows;
     private volatile PluginState pluginState = PluginState.OFF;
     private volatile GeckoResult<Void> pendingApply;
 
@@ -58,8 +59,7 @@ public final class GeckoWebSettings extends WebSettings {
     /** Parent-side acknowledgement of the latest full settings snapshot, or null before attach. */
     GeckoResult<Void> pendingApply() { return pendingApply; }
 
-    private void updateContentSettings() {
-        if (session == null) return;
+    GeckoBundle contentSettings() {
         GeckoBundle data = new GeckoBundle();
         data.putInt("textZoom", textZoom);
         data.putBoolean("loadsImages", loadsImages);
@@ -67,7 +67,13 @@ public final class GeckoWebSettings extends WebSettings {
         if (WebViewEmbeddingCapabilities.hasNativeDomStorage()) {
             data.putBoolean("domStorageEnabled", domStorageEnabled);
         }
-        final GeckoResult<Void> update = session.getWebViewEventDispatcher().queryVoid("GeckoView:WebSettings:Update", data);
+        return data;
+    }
+
+    private void updateContentSettings() {
+        if (session == null || !session.isOpen()) return;
+        final GeckoResult<Void> update = session.getWebViewEventDispatcher()
+            .queryVoid("GeckoView:WebSettings:Update", contentSettings());
         pendingApply = update;
         update.then(value -> {
             if (pendingApply == update) pendingApply = null;
@@ -100,7 +106,7 @@ public final class GeckoWebSettings extends WebSettings {
     }
     @Override public String getFantasyFontFamily() { throw unsupported("getFantasyFontFamily"); }
     @Override public String getFixedFontFamily() { throw unsupported("getFixedFontFamily"); }
-    @Override public boolean getJavaScriptCanOpenWindowsAutomatically() { throw unsupported("getJavaScriptCanOpenWindowsAutomatically"); }
+    @Override public boolean getJavaScriptCanOpenWindowsAutomatically() { return false; }
     @Override public LayoutAlgorithm getLayoutAlgorithm() { throw unsupported("getLayoutAlgorithm"); }
     @Override public boolean getLoadWithOverviewMode() { throw unsupported("getLoadWithOverviewMode"); }
     @Override public boolean getLoadsImagesAutomatically() { return loadsImages; }
@@ -143,7 +149,9 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setFixedFontFamily(String value) { throw unsupported("setFixedFontFamily"); }
     @Override public void setGeolocationDatabasePath(String value) { throw unsupported("setGeolocationDatabasePath"); }
     @Override public void setGeolocationEnabled(boolean value) { throw unsupported("setGeolocationEnabled"); }
-    @Override public void setJavaScriptCanOpenWindowsAutomatically(boolean value) { throw unsupported("setJavaScriptCanOpenWindowsAutomatically"); }
+    @Override public void setJavaScriptCanOpenWindowsAutomatically(boolean value) {
+        if (value) throw unsupported("setJavaScriptCanOpenWindowsAutomatically");
+    }
     @Override public void setLayoutAlgorithm(LayoutAlgorithm value) { throw unsupported("setLayoutAlgorithm"); }
     @Override public void setLoadWithOverviewMode(boolean value) { throw unsupported("setLoadWithOverviewMode"); }
     @Override public void setLoadsImagesAutomatically(boolean value) { loadsImages = value; updateContentSettings(); }
@@ -158,7 +166,7 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setSansSerifFontFamily(String value) { throw unsupported("setSansSerifFontFamily"); }
     @Override public void setSerifFontFamily(String value) { throw unsupported("setSerifFontFamily"); }
     @Override public void setStandardFontFamily(String value) { throw unsupported("setStandardFontFamily"); }
-    @Override public void setSupportMultipleWindows(boolean value) { throw unsupported("setSupportMultipleWindows"); }
+    @Override public void setSupportMultipleWindows(boolean value) { supportMultipleWindows = value; }
     @Override public void setSupportZoom(boolean value) { throw unsupported("setSupportZoom"); }
     @Override public void setTextZoom(int value) { textZoom = value; updateContentSettings(); }
     @Override public void setUseWideViewPort(boolean value) { throw unsupported("setUseWideViewPort"); }
@@ -166,6 +174,6 @@ public final class GeckoWebSettings extends WebSettings {
         userAgentOverride = value == null || value.isEmpty() ? null : value;
         if (session != null) session.getSettings().setUserAgentOverride(userAgentOverride);
     }
-    @Override public boolean supportMultipleWindows() { throw unsupported("supportMultipleWindows"); }
+    @Override public boolean supportMultipleWindows() { return supportMultipleWindows; }
     @Override public boolean supportZoom() { throw unsupported("supportZoom"); }
 }

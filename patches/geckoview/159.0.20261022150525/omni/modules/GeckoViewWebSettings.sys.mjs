@@ -7,6 +7,14 @@ export class GeckoViewWebSettings extends GeckoViewModule {
     this.key = `GeckoViewWebSettings/browser/${this.browser.browsingContext.browserId}`;
     this.registerListener(["GeckoView:WebSettings:Update", "GeckoView:WebSettings:Inspect",
       "GeckoView:WebSettings:ThirdPartyCookies"]);
+    const initial = this.settings.webViewInitialSettings;
+    if (initial) {
+      this.applySettings(initial);
+      if (typeof initial.acceptThirdPartyCookies === "boolean") {
+        this.moduleManager.webViewCookiePolicyReady =
+          this.applyThirdPartyCookiePolicy(initial.acceptThirdPartyCookies);
+      }
+    }
   }
   async onEvent(event, data, callback) {
     try {
@@ -45,29 +53,33 @@ export class GeckoViewWebSettings extends GeckoViewModule {
         return;
       }
       if (event !== "GeckoView:WebSettings:Update") throw new Error("Unknown setting event");
-      const top = this.browser.browsingContext.top;
-      const nativeImagePolicy = data.nativeImagePolicy === true;
-      if (nativeImagePolicy && !("webViewLoadsImages" in top)) {
-        throw new Error("Native image deferral capability is missing");
-      }
-      if (typeof data.domStorageEnabled === "boolean" && !("webViewLocalStorageEnabled" in top)) {
-        throw new Error("Native DOM storage capability is missing");
-      }
-      top.textZoom = data.textZoom / 100;
-      if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;
-      if (typeof data.domStorageEnabled === "boolean") top.webViewLocalStorageEnabled = data.domStorageEnabled;
-      const settings = {loadsImages: data.loadsImages === true, nativeImagePolicy};
-      dump(`WebSettingsImages: parent-update top=${top.id} browser=${top.browserId} allow=${settings.loadsImages}\n`);
-      Services.ppmm.sharedData.set(this.key, settings);
-      Services.ppmm.sharedData.flush();
-      function update(context) {
-        try { context.currentWindowGlobal?.getActor("GeckoViewWebSettings")?.sendAsyncMessage("Update", settings); }
-        catch (error) { console.error("WebSettings actor update", error); }
-        for (const child of context.children) update(child);
-      }
-      update(top);
+      this.applySettings(data);
       callback?.onSuccess();
     } catch (error) { callback?.onError(String(error)); }
+  }
+
+  applySettings(data) {
+    const top = this.browser.browsingContext.top;
+    const nativeImagePolicy = data.nativeImagePolicy === true;
+    if (nativeImagePolicy && !("webViewLoadsImages" in top)) {
+      throw new Error("Native image deferral capability is missing");
+    }
+    if (typeof data.domStorageEnabled === "boolean" && !("webViewLocalStorageEnabled" in top)) {
+      throw new Error("Native DOM storage capability is missing");
+    }
+    top.textZoom = data.textZoom / 100;
+    if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;
+    if (typeof data.domStorageEnabled === "boolean") top.webViewLocalStorageEnabled = data.domStorageEnabled;
+    const settings = {loadsImages: data.loadsImages === true, nativeImagePolicy};
+    dump(`WebSettingsImages: parent-update top=${top.id} browser=${top.browserId} allow=${settings.loadsImages}\n`);
+    Services.ppmm.sharedData.set(this.key, settings);
+    Services.ppmm.sharedData.flush();
+    function update(context) {
+      try { context.currentWindowGlobal?.getActor("GeckoViewWebSettings")?.sendAsyncMessage("Update", settings); }
+      catch (error) { console.error("WebSettings actor update", error); }
+      for (const child of context.children) update(child);
+    }
+    update(top);
   }
 
   async applyThirdPartyCookiePolicy(accept) {

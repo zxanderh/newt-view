@@ -84,7 +84,8 @@ public final class ProviderDomStorageInstrumentation extends Instrumentation {
             "run(n+'Write',()=>{window[n].setItem(" + key + ", 'stored');return window[n].getItem(" + key + ")});" +
             "run(n+'Hold',()=>{window['held_'+n]=window[n];return true});" +
             "run(n+'HeldRead',()=>window['held_'+n].getItem(" + key + "))}" +
-            "run('cookieSet',()=>{document.cookie='domprobe=" + token + "; Path=/';return document.cookie});" +
+            "run('cookieSet',()=>{document.cookie='domprobe=" + token + "; Path=/';" +
+            "return document.cookie.split(';').map(cookie=>cookie.trim()).find(cookie=>cookie.startsWith('domprobe='))||''});" +
             "o.indexedDBType=typeof indexedDB;window.domProbeResult=o;try{let q=indexedDB.open('probe-" + token + "');" +
             "q.onupgradeneeded=()=>{};q.onsuccess=()=>{o.indexedDB={ok:true};q.result.close()};q.onerror=()=>{o.indexedDB={ok:false,name:q.error&&q.error.name}};q.onblocked=()=>{o.indexedDB={ok:false,name:'blocked'}}}" +
             "catch(e){o.indexedDB={ok:false,name:e.name,message:String(e.message)}};return true})()";

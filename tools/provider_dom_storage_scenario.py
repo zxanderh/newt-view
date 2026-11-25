@@ -60,6 +60,8 @@ def validate_dom_storage(result, base_url, baseline=None):
                 errors.append(f"incomplete storage value: {phase}.{field}")
             elif not item["ok"] and (not isinstance(item.get("name"), str) or not isinstance(item.get("message"), str)):
                 errors.append(f"incomplete storage exception: {phase}.{field}")
+        if sample.get("cookieSet") != {"ok": True, "type": "string", "value": f"domprobe={token}"}:
+            errors.append(f"fixture cookie was not read back: {phase}")
         idb = sample.get("indexedDB")
         if not isinstance(sample.get("indexedDBType"), str) or not isinstance(idb, dict) or type(idb.get("ok")) is not bool:
             errors.append(f"IndexedDB result missing or pending: {phase}")

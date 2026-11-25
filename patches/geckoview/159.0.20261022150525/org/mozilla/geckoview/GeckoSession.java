@@ -72,6 +72,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.mozilla.gecko.EventDispatcher;
@@ -826,7 +828,11 @@ public class GeckoSession {
               return;
             }
 
-            final GeckoResult<GeckoSession> result = delegate.onNewSession(GeckoSession.this, uri);
+            final GeckoResult<GeckoSession> result =
+                message.getBoolean("webViewWindowRequest")
+                    ? delegate.onWebViewNewSession(
+                        GeckoSession.this, uri, message.getBoolean("hasUserGesture"))
+                    : delegate.onNewSession(GeckoSession.this, uri);
             if (result == null) {
               callback.sendSuccess(false);
               return;
@@ -839,6 +845,15 @@ public class GeckoSession {
                       ThreadUtils.assertOnUiThread();
                       if (session == null) {
                         return false;
+                      }
+
+                      final BooleanSupplier popupOpenGuard = session.mWebViewPopupOpenGuard;
+                      session.mWebViewPopupOpenGuard = null;
+                      if (popupOpenGuard != null) {
+                        final boolean openAllowed = popupOpenGuard.getAsBoolean();
+                        if (!openAllowed || GeckoSession.this.mWindow == null) {
+                          return false;
+                        }
                       }
 
                       if (session.isOpen()) {
@@ -1840,9 +1855,27 @@ public class GeckoSession {
     return mNativeQueue.isReady();
   }
 
+  private Supplier<GeckoBundle> mWebViewInitialSettings;
+  private BooleanSupplier mWebViewPopupOpenGuard;
+
+  @UiThread
+  public void setWebViewInitialSettings(final @NonNull Supplier<GeckoBundle> settings) {
+    mWebViewInitialSettings = settings;
+  }
+
+  @UiThread
+  public void setWebViewPopupOpenGuard(final @NonNull BooleanSupplier guard) {
+    mWebViewPopupOpenGuard = guard;
+  }
+
   private GeckoBundle createInitData() {
     final GeckoBundle initData = new GeckoBundle(2);
-    initData.putBundle("settings", mSettings.toBundle());
+    final GeckoBundle settings = mSettings.toBundle();
+    if (mWebViewInitialSettings != null) {
+      settings.putBundle("webViewInitialSettings", mWebViewInitialSettings.get());
+      mWebViewInitialSettings = null;
+    }
+    initData.putBundle("settings", settings);
 
     final GeckoBundle modules = new GeckoBundle(mSessionHandlers.length);
     for (final GeckoSessionHandler<?> handler : mSessionHandlers) {
@@ -4962,6 +4995,14 @@ public class GeckoSession {
     default @Nullable GeckoResult<GeckoSession> onNewSession(
         @NonNull final GeckoSession session, @NonNull final String uri) {
       return null;
+    }
+
+    /** Android WebView new-window request with activation from the opening document. */
+    @UiThread
+    default @Nullable GeckoResult<GeckoSession> onWebViewNewSession(
+        @NonNull final GeckoSession session, @NonNull final String uri,
+        final boolean hasUserGesture) {
+      return onNewSession(session, uri);
     }
 
     /**

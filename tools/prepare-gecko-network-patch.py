@@ -236,6 +236,7 @@ def main() -> None:
     expected_omni = {
         "modules/GeckoViewStartup.sys.mjs",
         "modules/GeckoViewNavigation.sys.mjs",
+        "modules/GeckoViewUtils.sys.mjs",
         "modules/GeckoViewStorageController.sys.mjs",
         "modules/GeckoViewContent.sys.mjs",
         "modules/GeckoViewPrompt.sys.mjs",

@@ -197,6 +197,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         server.navigation_gate_events = []
         server.http_auth_lock = threading.Lock()
         server.http_auth_requests = {}
+        server.popup_lock = threading.Lock()
+        server.popup_requests = {}
 
     @staticmethod
     def gate_evidence(server):
@@ -256,6 +258,41 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if path in ("/popup-main", "/popup-target"):
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "phase"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[a-f0-9]{32}", params["token"][0])
+                    or params["phase"][0] not in ("accept", "reject")):
+                self._send(400, b"Invalid popup fixture arguments")
+                return
+            token, phase = params["token"][0], params["phase"][0]
+            with self.server.popup_lock:
+                self.server.popup_requests.setdefault(token, []).append({"path": path, "phase": phase})
+            if path == "/popup-main":
+                target = "/popup-target?" + urllib.parse.urlencode({"token": token, "phase": phase})
+                body = ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>Popup fixture</title><button id=open style='position:absolute;left:24px;top:24px;width:240px;height:80px'>"
+                    "Open window</button>"
+                    "<script>window.popupMessage=null;window.popupSourceOk=false;"
+                    "requestAnimationFrame(()=>requestAnimationFrame(()=>{window.popupPainted=true;}));"
+                    "const openPopup=event=>{window.trustedClick=event.isTrusted;window.popupActivation=navigator.userActivation.isActive;"
+                    "window.popupRef=window.open('" + target + "','fixture-popup');"
+                    "window.openResult=window.popupRef===null?'null':'opened';};"
+                    "const button=document.getElementById('open');button.addEventListener('click',openPopup);"
+                    "button.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();openPopup(event);}});"
+                    "addEventListener('message',e=>{if(e.origin===location.origin&&e.source===window.popupRef){"
+                    "window.popupMessage=e.data;window.popupSourceOk=true;}});</script>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            else:
+                body = ("<!doctype html><title>Popup target</title><script>"
+                    "let storage=false;"
+                    "try{localStorage.setItem('popup-fixture','ready');storage=localStorage.getItem('popup-fixture')==='ready';"
+                    "localStorage.removeItem('popup-fixture');}catch{}"
+                    "if(window.opener){window.opener.postMessage({token:" + json.dumps(token)
+                    + ",href:location.href,storage},location.origin);}"
+                    "setTimeout(()=>window.close(),350);</script><p>Popup target loaded</p>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
             return
         if path in ("/image-lifecycle", "/image-lifecycle-image", "/image-lifecycle-phase"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

@@ -42,7 +42,7 @@ class DomStorageTests(unittest.TestCase):
         self.assertEqual(differences[0]["field"], "disabledLiveHeldA")
 
     def test_missing_or_untrustworthy_evidence_fails(self):
-        for kind in ("missing", "pending", "identity", "thread", "view", "held", "phase"):
+        for kind in ("missing", "pending", "identity", "thread", "view", "held", "phase", "cookie"):
             with self.subTest(kind=kind):
                 result = self.sample()
                 if kind == "missing": result["observations"].pop("enabledB")
@@ -52,6 +52,7 @@ class DomStorageTests(unittest.TestCase):
                 if kind == "view": result["events"][0]["correctView"] = False
                 if kind == "held": result["observations"]["disabledLiveHeldA"].pop("sessionStorage")
                 if kind == "phase": result["events"] = [e for e in result["events"] if e["phase"] != "enabledB"]
+                if kind == "cookie": result["observations"]["disabledA"]["cookieSet"]["value"] = "unrelated=prior-run"
                 self.assertTrue(scenario.validate_dom_storage(result, result["baseUrl"])[0])
 
     def test_baseline_must_be_valid_and_runner_fails_differences(self):
