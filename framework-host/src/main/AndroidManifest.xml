@@ -31,12 +31,14 @@
     <instrumentation android:name=".ProviderImageLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework image lifecycle observations" />
     <instrumentation android:name=".ProviderLocalContentInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock local content observations" />
     <instrumentation android:name=".ProviderHistoryInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework history navigation checks" />
+    <instrumentation android:name=".ProviderSavedStateInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework saved state observations" />
     <instrumentation android:name=".ProviderJavascriptUrlInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework javascript URL observations" />
     <instrumentation android:name=".ProviderScrollMetricsInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework scroll metrics observations" />
     <instrumentation android:name=".ProviderCookieCoreInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework core cookie checks" />
     <instrumentation android:name=".ProviderCookiePolicyInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock framework cookie policy observations" />
     <instrumentation android:name=".ProviderHttpsTrustInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework HTTPS trust checks" />
     <instrumentation android:name=".ProviderHttpAuthInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework HTTP authentication observations" />
+    <instrumentation android:name=".ProviderPopupReuseInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework single-window popup observations" />
     <instrumentation android:name=".ProviderPopupInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework popup window observations" />
     <instrumentation android:name=".ProviderLoadDataInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework loadData observations" />
 </manifest>

@@ -520,23 +520,27 @@ public final class GeckoViewBackend implements InvocationHandler {
             if (!cookiePolicyInitialized) return;
             GeckoBundle data = new GeckoBundle();
             data.putBoolean("accept", accept);
-            GeckoResult<Void> update = session.getWebViewEventDispatcher().queryVoid(
-                "GeckoView:WebSettings:ThirdPartyCookies", data);
-            pendingCookiePolicy = update;
-            cookiePolicyFailure = null;
-            update.withHandler(callbackHandler).then(value -> {
-                synchronized (cookiePolicyLock) {
-                    if (pendingCookiePolicy == update) pendingCookiePolicy = null;
-                }
-                return null;
-            }, error -> {
-                synchronized (cookiePolicyLock) {
-                    if (pendingCookiePolicy == update) cookiePolicyFailure = error;
-                }
-                android.util.Log.w("GeckoProvider", "Per-view cookie policy update failed", error);
-                return null;
-            });
+            trackCookiePolicy(session.getWebViewEventDispatcher().queryVoid(
+                "GeckoView:WebSettings:ThirdPartyCookies", data));
         }
+    }
+
+    // Call while holding cookiePolicyLock so a concurrent setter cannot lose its barrier.
+    private void trackCookiePolicy(GeckoResult<Void> update) {
+        pendingCookiePolicy = update;
+        cookiePolicyFailure = null;
+        update.withHandler(callbackHandler).then(value -> {
+            synchronized (cookiePolicyLock) {
+                if (pendingCookiePolicy == update) pendingCookiePolicy = null;
+            }
+            return null;
+        }, error -> {
+            synchronized (cookiePolicyLock) {
+                if (pendingCookiePolicy == update) cookiePolicyFailure = error;
+            }
+            android.util.Log.w("GeckoProvider", "Per-view cookie policy update failed", error);
+            return null;
+        });
     }
 
     boolean getThirdPartyCookies() {
@@ -1023,6 +1027,9 @@ public final class GeckoViewBackend implements InvocationHandler {
                 synchronized (cookiePolicyLock) {
                     data.putBoolean("acceptThirdPartyCookies", acceptsThirdPartyCookies);
                     cookiePolicyInitialized = true;
+                    // The session dispatcher sends this after the opening window registers its listeners.
+                    trackCookiePolicy(session.getWebViewEventDispatcher().queryVoid(
+                        "GeckoView:WebSettings:AwaitThirdPartyCookies"));
                 }
             }
             return data;

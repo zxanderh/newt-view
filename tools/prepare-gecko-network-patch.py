@@ -56,6 +56,8 @@ COOKIE_THIRD_PARTY_POLICY_PATCH = "0015-webview-third-party-cookie-policy.patch"
 PRIVATE_PROFILE_LOCK_PATCH = "0016-webview-private-profile-lock.patch"
 LOAD_ERROR_CHANNEL_PATCH = "0017-webview-load-error-channel.patch"
 VERIFIED_HOSTNAME_ERROR_PATCH = "0018-webview-verified-hostname-error.patch"
+SINGLE_WINDOW_PATCH = "0019-webview-single-window.patch"
+STYLE_IMAGE_DEFERRAL_PATCH = "0020-webview-deferred-style-images.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -76,6 +78,7 @@ def capabilities_source(native_metadata: dict | None) -> str:
     cookie_manager = "true" if {"0001-webview-cookie-flush.patch", "0003-webview-cookie-set-result.patch"}.issubset(patches) else "false"
     global_cookie_policy = "true" if COOKIE_GLOBAL_POLICY_PATCH in patches else "false"
     third_party_cookie_policy = "true" if COOKIE_THIRD_PARTY_POLICY_PATCH in patches else "false"
+    single_window = "true" if SINGLE_WINDOW_PATCH in patches else "false"
     # Callers use methods, so javac cannot inline a public constant from another AAR.
     return f'''package org.mozilla.geckoview;
 
@@ -94,6 +97,7 @@ public final class WebViewEmbeddingCapabilities {{
     public static boolean hasNativeCookieManager() {{ return nativeCookieManager; }}
     public static boolean hasNativeGlobalCookiePolicy() {{ return {global_cookie_policy}; }}
     public static boolean hasNativeThirdPartyCookiePolicy() {{ return {third_party_cookie_policy}; }}
+    public static boolean hasNativeSingleWindowReuse() {{ return {single_window}; }}
     public static boolean hasNativeRedirectHeaders() {{ return nativeRedirectHeaders; }}
     public static boolean hasNativeEmptyPost() {{ return nativeEmptyPost; }}
     public static void enableNativeNetworkPolicy() {{ {enable_network_policy} }}
@@ -117,7 +121,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
     available = {path.name: path for path in NATIVE_PATCH_DIR.glob("*.patch") if path.is_file()}
     for name in (CLEARTEXT_POLICY_PATCH, TLS_POLICY_PATCH, COOKIE_GLOBAL_POLICY_PATCH,
                  COOKIE_THIRD_PARTY_POLICY_PATCH, PRIVATE_PROFILE_LOCK_PATCH, LOAD_ERROR_CHANNEL_PATCH,
-                 VERIFIED_HOSTNAME_ERROR_PATCH):
+                 VERIFIED_HOSTNAME_ERROR_PATCH, SINGLE_WINDOW_PATCH, STYLE_IMAGE_DEFERRAL_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

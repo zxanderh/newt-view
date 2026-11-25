@@ -7,7 +7,10 @@ import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.Message;
+import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebChromeClient;
@@ -24,7 +27,11 @@ import org.json.JSONTokener;
 
 /** Bounded paired WebChromeClient popup/window transport observations. */
 public final class ProviderPopupInstrumentation extends Instrumentation {
+    static final String OPEN_BUTTON_POINT = "(()=>{const r=document.getElementById('open').getBoundingClientRect();"
+        + "const v=visualViewport,s=devicePixelRatio*v.scale;"
+        + "return {x:(r.left+r.width/2-v.offsetLeft)*s,y:(r.top+r.height/2-v.offsetTop)*s};})()";
     private String provider, base;
+    private boolean touchscreen;
     private Activity activity;
     private FrameLayout root;
     private WebView mainView, popupView;
@@ -45,6 +52,7 @@ public final class ProviderPopupInstrumentation extends Instrumentation {
         super.onCreate(args);
         provider = args.getString("expectedProvider");
         base = args.getString("baseUrl");
+        touchscreen = "touch".equals(args.getString("popupInput"));
         start();
     }
 
@@ -134,21 +142,50 @@ public final class ProviderPopupInstrumentation extends Instrumentation {
     }
 
     private void activateOpenButton() throws Exception {
-        long deadline = android.os.SystemClock.elapsedRealtime() + 6000;
+        long deadline = SystemClock.elapsedRealtime() + 6000;
         while (!evaluate(mainView, "({ready:window.popupPainted===true})").getBoolean("ready")) {
-            require(android.os.SystemClock.elapsedRealtime() < deadline, "Popup page never rendered");
+            require(SystemClock.elapsedRealtime() < deadline, "Popup page never rendered");
             Thread.sleep(50);
         }
         for (int attempt = 0; attempt < 3; attempt++) {
-            ui(() -> mainView.requestFocus());
-            JSONObject focus = evaluate(mainView,
-                "(()=>{document.getElementById('open').focus();return {id:document.activeElement.id};})()");
-            require("open".equals(focus.getString("id")), "Popup button could not receive Android key input");
-            sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+            if (touchscreen) {
+                tapOpenButton();
+            } else {
+                ui(() -> mainView.requestFocus());
+                JSONObject focus = evaluate(mainView,
+                    "(()=>{document.getElementById('open').focus();return {id:document.activeElement.id};})()");
+                require("open".equals(focus.getString("id")), "Popup button could not receive Android key input");
+                sendKeyDownUpSync(KeyEvent.KEYCODE_ENTER);
+            }
             Thread.sleep(300);
             if (evaluate(mainView, "({received:window.trustedClick===true})").getBoolean("received")) return;
         }
-        throw new AssertionError("Popup page did not receive trusted Android key input");
+        throw new AssertionError("Popup page did not receive trusted Android input");
+    }
+
+    private void tapOpenButton() throws Exception {
+        JSONObject point = evaluate(mainView, OPEN_BUTTON_POINT);
+        int[] origin = new int[2];
+        ui(() -> mainView.getLocationOnScreen(origin));
+        sendTouchTap(this, point, origin);
+    }
+
+    static void sendTouchTap(Instrumentation instrumentation, JSONObject point, int[] origin) throws Exception {
+        MotionEvent.PointerProperties finger = new MotionEvent.PointerProperties();
+        finger.id = 0;
+        finger.toolType = MotionEvent.TOOL_TYPE_FINGER;
+        MotionEvent.PointerCoords location = new MotionEvent.PointerCoords();
+        location.x = origin[0] + (float) point.getDouble("x");
+        location.y = origin[1] + (float) point.getDouble("y");
+        location.size = 1;
+        long down = SystemClock.uptimeMillis();
+        for (int action : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) {
+            location.pressure = action == MotionEvent.ACTION_DOWN ? 1 : 0;
+            MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 1,
+                new MotionEvent.PointerProperties[] {finger}, new MotionEvent.PointerCoords[] {location},
+                0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            try { instrumentation.sendPointerSync(event); } finally { event.recycle(); }
+        }
     }
 
     private void resetCase(String nextPhase) throws Exception {
@@ -188,12 +225,12 @@ public final class ProviderPopupInstrumentation extends Instrumentation {
         require(mainLoaded.await(12, TimeUnit.SECONDS), "Popup main document did not load: " + currentPhase);
         activateOpenButton();
         if (accept) {
-            long end = android.os.SystemClock.elapsedRealtime() + 12000;
+            long end = SystemClock.elapsedRealtime() + 12000;
             while ((creates.get() == 0 || popupFinishes.get() == 0 || closes.get() == 0)
-                    && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(50);
+                    && SystemClock.elapsedRealtime() < end) Thread.sleep(50);
         } else {
-            long end = android.os.SystemClock.elapsedRealtime() + 5000;
-            while (creates.get() == 0 && android.os.SystemClock.elapsedRealtime() < end) Thread.sleep(50);
+            long end = SystemClock.elapsedRealtime() + 5000;
+            while (creates.get() == 0 && SystemClock.elapsedRealtime() < end) Thread.sleep(50);
         }
         JSONObject page = evaluate(mainView,
             "({href:location.href,origin:location.origin,trusted:window.trustedClick===true,"

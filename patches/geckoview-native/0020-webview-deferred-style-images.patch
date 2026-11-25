@@ -1,0 +1,97 @@
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -10681,6 +10681,9 @@
+       static_cast<HTMLLinkElement*>(element.get())->ResumeWebViewImagePreload(this);
+     }
+   }
++  if (mStyleImageLoader) {
++    mStyleImageLoader->ResumeWebViewDeferredImages();
++  }
+ }
+
+ HTMLCollection* Document::Images() {
+--- a/layout/style/ImageLoader.cpp
++++ b/layout/style/ImageLoader.cpp
+@@ -13,6 +13,7 @@
+ #include "imgINotificationObserver.h"
+ #include "mozilla/PresShell.h"
+ #include "mozilla/ProfilerLabels.h"
++#include "mozilla/RestyleManager.h"
+ #include "mozilla/SVGObserverUtils.h"
+ #include "mozilla/StaticPtr.h"
+ #include "mozilla/dom/Document.h"
+@@ -94,6 +95,23 @@
+
+   sImages = nullptr;
+   sImageObserver = nullptr;
++}
++
++void ImageLoader::ResumeWebViewDeferredImages() {
++  if (!mWebViewImagesDeferred || !mDocument) {
++    return;
++  }
++
++  nsPresContext* presContext = mDocument->GetPresContext();
++  if (!presContext) {
++    // A document which is still being created will resolve its style after
++    // the setting transition. Keep the marker until a presentation exists.
++    return;
++  }
++
++  mWebViewImagesDeferred = false;
++  presContext->RestyleManager()->RebuildAllStyleData(
++      nsChangeHint(0), RestyleHint::RestyleSubtree());
+ }
+
+ void ImageLoader::DropDocumentReference() {
+--- a/layout/style/ImageLoader.h
++++ b/layout/style/ImageLoader.h
+@@ -61,6 +61,12 @@
+   NS_INLINE_DECL_REFCOUNTING(ImageLoader)
+
+   void DropDocumentReference();
++
++  // Called when a WebView image policy prevented a style image from being
++  // resolved. The next enable transition recalculates the document styles
++  // so image loads use the currently active declarations.
++  void DeferWebViewImage() { mWebViewImagesDeferred = true; }
++  void ResumeWebViewDeferredImages();
+
+   void AssociateRequestToFrame(imgIRequest*, nsIFrame*, Flags = Flags(0));
+   void DisassociateRequestFromFrame(imgIRequest*, nsIFrame*);
+@@ -157,6 +163,8 @@
+
+   // A weak pointer to our document. Nulled out by DropDocumentReference.
+   dom::Document* mDocument;
++
++  bool mWebViewImagesDeferred = false;
+ };
+
+ MOZ_MAKE_ENUM_CLASS_BITWISE_OPERATORS(ImageLoader::Flags)
+--- a/layout/style/nsStyleStruct.cpp
++++ b/layout/style/nsStyleStruct.cpp
+@@ -18,6 +18,7 @@
+ #include "imgIRequest.h"
+ #include "mozilla/CORSMode.h"
+ #include "mozilla/ClearOnShutdown.h"
++#include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/GeckoBindings.h"
+ #include "mozilla/Likely.h"
+ #include "mozilla/PreferenceSheet.h"
+@@ -93,8 +94,15 @@
+                                     const StyleComputedUrl* aOldImage) {
+   MOZ_DIAGNOSTIC_ASSERT(NS_IsMainThread());
+
++  if (BrowsingContext* bc = aDocument.GetBrowsingContext();
++      bc && !bc->Top()->GetWebViewLoadsImages()) {
++    // Leave TRIED_TO_RESOLVE_IMAGE clear. ImageLoader records the deferred
++    // document for a style rebuild when images are enabled.
++    aDocument.EnsureStyleImageLoader().DeferWebViewImage();
++    return;
++  }
++
+   StyleLoadData& data = MutLoadData();
+-
+   MOZ_ASSERT(!(data.flags & StyleLoadDataFlags::TRIED_TO_RESOLVE_IMAGE));
+
+   data.flags |= StyleLoadDataFlags::TRIED_TO_RESOLVE_IMAGE;

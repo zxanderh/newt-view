@@ -6,18 +6,27 @@ export class GeckoViewWebSettings extends GeckoViewModule {
   onInit() {
     this.key = `GeckoViewWebSettings/browser/${this.browser.browsingContext.browserId}`;
     this.registerListener(["GeckoView:WebSettings:Update", "GeckoView:WebSettings:Inspect",
-      "GeckoView:WebSettings:ThirdPartyCookies"]);
+      "GeckoView:WebSettings:ThirdPartyCookies", "GeckoView:WebSettings:AwaitThirdPartyCookies"]);
     const initial = this.settings.webViewInitialSettings;
     if (initial) {
       this.applySettings(initial);
       if (typeof initial.acceptThirdPartyCookies === "boolean") {
-        this.moduleManager.webViewCookiePolicyReady =
-          this.applyThirdPartyCookiePolicy(initial.acceptThirdPartyCookies);
+        const ready = this.applyThirdPartyCookiePolicy(initial.acceptThirdPartyCookies);
+        this.moduleManager.webViewCookiePolicyReady = ready;
+        // The app can query readiness after startup. Retain the rejection for that query.
+        ready.catch(() => {});
       }
     }
   }
   async onEvent(event, data, callback) {
     try {
+      if (event === "GeckoView:WebSettings:AwaitThirdPartyCookies") {
+        const ready = this.moduleManager.webViewCookiePolicyReady;
+        if (!ready) throw new Error("Per-view cookie policy is uninitialized");
+        await ready;
+        callback?.onSuccess();
+        return;
+      }
       if (event === "GeckoView:WebSettings:ThirdPartyCookies") {
         const update = this.applyThirdPartyCookiePolicy(data.accept);
         this.moduleManager.webViewCookiePolicyReady = update;
@@ -66,6 +75,12 @@ export class GeckoViewWebSettings extends GeckoViewModule {
     }
     if (typeof data.domStorageEnabled === "boolean" && !("webViewLocalStorageEnabled" in top)) {
       throw new Error("Native DOM storage capability is missing");
+    }
+    if (typeof data.reuseTopLevelWindow === "boolean") {
+      if (!("webViewReuseTopLevelWindow" in top)) {
+        throw new Error("Native single-window capability is missing");
+      }
+      top.webViewReuseTopLevelWindow = data.reuseTopLevelWindow;
     }
     top.textZoom = data.textZoom / 100;
     if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;

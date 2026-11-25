@@ -36,13 +36,16 @@ function ownerFor(channel) {
     return null;
   } catch (_) { return null; }
 }
+function hasExternalRedirect(channel) {
+  return (channel.loadInfo.redirectChain?.length ?? 0) > 0;
+}
 function metadata(channel) {
   const http = channel.QueryInterface(Ci.nsIHttpChannel);
   const info = channel.loadInfo;
   const names = [], values = [];
   http.visitRequestHeaders({ visitHeader(name, value) { names.push(name); values.push(value); } });
   return { url: channel.URI.spec, method: http.requestMethod, headerNames: names, headerValues: values,
-    mainFrame: info.externalContentPolicyType === Ci.nsIContentPolicy.TYPE_DOCUMENT && !!info.isTopLevelLoad, redirect: (info.redirectChain?.length || 0) > 0,
+    mainFrame: info.externalContentPolicyType === Ci.nsIContentPolicy.TYPE_DOCUMENT && !!info.isTopLevelLoad, redirect: hasExternalRedirect(channel),
     gesture: !!info.hasValidUserGestureActivation };
 }
 function closeJava(dispatcher, id) {
@@ -110,7 +113,7 @@ const observer = {
     try {
       const channel = subject.QueryInterface(Ci.nsIChannel);
       const dispatcher = ownerFor(channel), session = sessions.get(dispatcher);
-      if (!session || !session.enabled) return;
+      if (!session || !session.enabled || hasExternalRedirect(channel)) return;
       let request = metadata(channel);
       const previous = channel.notificationCallbacks, group = channel.loadGroup?.notificationCallbacks;
       let delegate = null, delegated = false;
@@ -127,24 +130,28 @@ const observer = {
           throw Components.Exception("No interface", Cr.NS_ERROR_NO_INTERFACE);
         },
         shouldPrepareForIntercept(uri, original) {
+          // A replacement can inherit this wrapper from the initial channel.
+          // Decide eligibility from the channel for the current hop.
+          const appEligible = session.enabled && !hasExternalRedirect(original);
           if (consumeFallbackMarker(original)) {
             // The worker declined the original request. This replacement must
             // go to the app once, without starting another worker FetchEvent.
             delegated = false;
             request = metadata(original);
-            return session.enabled;
+            return appEligible;
           }
           delegated = delegate?.shouldPrepareForIntercept(uri, original) ?? false;
-          return session.enabled || delegated;
+          return appEligible || delegated;
         },
         channelIntercepted(intercepted) {
           // The replacement channel keeps its own callback reference; do not retain
           // the original channel for the entire session after interception begins.
           session.wrappers.delete(channel);
+          const appEligible = session.enabled && !hasExternalRedirect(intercepted.channel);
           // A controlled service worker decides first. Chromium does not call
           // the WebViewClient for a response supplied by that worker.
           if (delegated && delegate) {
-            if (session.enabled && nativeFallbackSupported()) {
+            if (appEligible && nativeFallbackSupported()) {
               try {
                 intercepted.channel.QueryInterface(Ci.nsIWritablePropertyBag2)
                   .setPropertyAsBool(SW_DELEGATED_MARKER, true);
@@ -154,7 +161,7 @@ const observer = {
             }
             return delegate.channelIntercepted(intercepted);
           }
-          if (!session.enabled) {
+          if (!appEligible) {
             intercepted.resetInterception(false); return;
           }
           const requestId = ++nextRequestId;

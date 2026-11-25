@@ -32,7 +32,7 @@ from provider_lifecycle_scenario import run_lifecycle_scenario
 from provider_storage_scenario import run_storage_scenario
 from provider_origin_storage_scenario import run_origin_storage_scenario
 from provider_interception_lifecycle_scenario import run_interception_lifecycle_scenario
-from provider_history_scenario import run_history_scenario, run_history_list_scenario
+from provider_history_scenario import run_history_scenario, run_history_list_scenario, run_saved_state_scenario
 from provider_javascript_url_scenario import run_javascript_url_scenario
 from provider_scroll_metrics_scenario import run_scroll_metrics_scenario
 from provider_settings_scenario import run_settings_scenario
@@ -43,6 +43,7 @@ from provider_https_pin_scenario import run_https_pin_scenario
 from provider_https_hostname_scenario import run_https_hostname_scenario
 from provider_http_auth_scenario import run_http_auth_scenario
 from provider_popup_scenario import run_popup_scenario
+from provider_popup_reuse_scenario import run_popup_reuse_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_load_headers_scenario import run_load_headers_scenario
 from provider_post_scenario import run_post_scenario
@@ -52,9 +53,9 @@ from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_
 ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifecycle", "storage", "storage-origins")
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
-    "interception", "interception-lifecycle", "history", "history-list", "settings", "cookie-core",
+    "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
-    "css-images", "scroll-metrics", "popup",
+    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse",
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -797,11 +798,18 @@ def run_redirect_matrix(device, extras, out, label, fixture_server, baseline=Non
     with fixture_server.header_redirect_study_lock:
         events = list(fixture_server.header_redirect_study_requests.get(result.get("token"), []))
     errors = study.validate_observation(result, extras["baseUrl"], events)
+    if "httpsBaseUrl" in extras and (
+            result.get("studyVersion") != 5
+            or any(result.get(key) != extras[key] for key in ("httpsBaseUrl", "httpsAltBaseUrl"))):
+        errors.append("HTTPS redirect fixture origins were not exercised")
     result["fixtureEvents"] = events
     if not errors and baseline is not None:
         errors.extend(redirect_matrix_differences(baseline, result))
     result["checks"] = {"redirectMatrix": {"passed": not errors, "errors": errors}}
-    result["passed"] = bool(result.get("passed")) and not errors
+    interception_errors = study.validate_initial_interception_evidence(result)
+    if result.get("studyVersion") == 5:
+        result["checks"]["redirectInterception"] = {"passed": not interception_errors, "errors": interception_errors}
+    result["passed"] = bool(result.get("passed")) and not errors and not interception_errors
     if not result["passed"]: result["status"] = "failed"
     write_report(out / f"{label}-result.json", result)
     return result
@@ -1110,7 +1118,20 @@ def execute(args, *, device_factory=Device):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
-                    if scenario in ("cookie-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch"):
+                    if scenario == "popup-touch":
+                        extras["popupInput"] = "touch"
+                    if scenario == "redirect-matrix":
+                        https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
+                        https_alt_base, https_alt_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
+                        extras.update(httpsBaseUrl=https_base, httpsAltBaseUrl=https_alt_base)
+                        # Collect both TLS origins and the HTTP origin in one ordered trace.
+                        for server in (fixture_server, https_server, https_alt_server):
+                            server.header_redirect_study_lock = fixture_server.header_redirect_study_lock
+                            server.header_redirect_study_requests = fixture_server.header_redirect_study_requests
+                            server.header_redirect_http_port = fixture_server.server_port
+                            server.header_redirect_https_port = https_server.server_port
+                            server.header_redirect_https_alt_port = https_alt_server.server_port
+                    elif scenario in ("cookie-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch"):
                         certificate = (cookie_policy_tls_fixture.LOCALHOST_ONLY_CERTIFICATE
                                        if scenario == "https-hostname-mismatch" else cookie_policy_tls_fixture.CERTIFICATE)
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device, certificate))
@@ -1151,6 +1172,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "history":
                         baseline_result = run_history_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history")
+                    elif scenario == "saved-state":
+                        baseline_result = run_saved_state_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-saved-state")
                     elif scenario == "settings":
                         baseline_result = run_settings_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-settings", fixture_server)
@@ -1176,7 +1200,11 @@ def execute(args, *, device_factory=Device):
                         baseline_result = run_http_auth_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-http-auth", fixture_server)
-                    elif scenario == "popup":
+                    elif scenario == "popup-reuse":
+                        baseline_result = run_popup_reuse_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-popup-reuse", fixture_server)
+                    elif scenario in ("popup", "popup-touch"):
                         baseline_result = run_popup_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-popup", fixture_server)
@@ -1267,6 +1295,9 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "history":
                     navigation_result = run_history_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "saved-state":
+                    navigation_result = run_saved_state_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation")
                 elif scenario == "settings":
                     navigation_result = run_settings_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
@@ -1292,7 +1323,11 @@ def execute(args, *, device_factory=Device):
                     navigation_result = run_http_auth_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out,
                         "provider-navigation", fixture_server, baseline_result)
-                elif scenario == "popup":
+                elif scenario == "popup-reuse":
+                    navigation_result = run_popup_reuse_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out,
+                        "provider-navigation", fixture_server, baseline_result)
+                elif scenario in ("popup", "popup-touch"):
                     navigation_result = run_popup_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out,
                         "provider-navigation", fixture_server, baseline_result)

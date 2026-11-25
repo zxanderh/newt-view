@@ -22,11 +22,25 @@ def validate_observation(result, base, events):
     token = result.get("token")
     if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
         return ["missing or invalid token"]
-    if result.get("status") != "passed" or result.get("baseUrl") != base or result.get("studyVersion") != 4:
+    expanded = result.get("studyVersion") == 5
+    if result.get("status") != "passed" or result.get("baseUrl") != base or result.get("studyVersion") not in (4, 5):
         errors.append("instrumentation failed or fixture origin mismatch")
-    port = base.rsplit(":", 1)[-1]
+    http_local = base.replace("127.0.0.1", "localhost")
+    origins = {"same": (base, base), "cross": (base, http_local), "chain": (base, http_local, base)}
+    if expanded:
+        tls, tls_alt = result.get("httpsBaseUrl"), result.get("httpsAltBaseUrl")
+        if (any(not isinstance(origin, str) or not re.fullmatch(r"https://localhost:[0-9]{1,5}", origin)
+                for origin in (tls, tls_alt)) or tls == tls_alt):
+            return errors + ["missing distinct HTTPS fixture origins"]
+        origins.update(httpssame=(tls, tls), httpsport=(tls, tls_alt, tls),
+                       scheme=(http_local, tls), schemeback=(tls, http_local))
+
+    def url(origin, route, case, hop):
+        return f"{origin}/header-redirect-study?token={token}&case={case}&route={route}&hop={hop}"
+
     observations = result.get("observations")
-    pairs = {(route, case) for route in ROUTES for case in CASES} | {("chain", "combined"), ("chain", "referersame")}
+    pairs = {(route, case) for route in origins
+             for case in (("combined", "referersame") if route == "chain" else CASES)}
     if (not isinstance(observations, list) or len(observations) != len(pairs)
             or any(not isinstance(row, dict) for row in observations)
             or {(row.get("route"), row.get("case")) for row in observations} != pairs):
@@ -36,7 +50,6 @@ def validate_observation(result, base, events):
                     "authorization": ("Authorization", "Bearer probe-" + token),
                     "cookie": ("Cookie", "probe_redirect=" + token),
                     "referer": ("Referer", "http://referrer.invalid/probe-" + token),
-                    "referersame": ("Referer", base + "/referrer-path?probe=" + token),
                     "useragent": ("User-Agent", "ProbeAgent/" + token),
                     "accept": ("Accept", "application/x-probe-" + token),
                     "acceptlanguage": ("Accept-Language", "en-XP, fr;q=0.4"),
@@ -44,11 +57,16 @@ def validate_observation(result, base, events):
                     "xempty": ("X-Empty-Probe", "")}
         for row in observations:
             route, case = row["route"], row["case"]
-            tail = f"/header-redirect-study?token={token}&case={case}&route={route}&hop="
-            target = f"http://{'localhost' if route == 'cross' else '127.0.0.1'}:{port}{tail}final"
-            if row.get("startUrl") != base + tail + "start" or row.get("finalUrl") != target or not isinstance(row.get("suppliedHeaders"), dict):
+            start_base, *_, target_base = origins[route]
+            if (row.get("startUrl") != url(start_base, route, case, "start")
+                    or row.get("finalUrl") != url(target_base, route, case, "final")):
                 errors.append(f"redirect document identity mismatch: {route}/{case}")
-            expected_headers = dict(supplied[key] for key in ("xprobe", "authorization", "cookie", "referer", "useragent")) if case == "combined" else dict([supplied[case]])
+            if case == "referersame":
+                expected_headers = {"Referer": start_base + "/referrer-path?probe=" + token}
+            elif case == "combined":
+                expected_headers = dict(supplied[key] for key in ("xprobe", "authorization", "cookie", "referer", "useragent"))
+            else:
+                expected_headers = dict([supplied[case]])
             if row.get("suppliedHeaders") != expected_headers:
                 errors.append(f"supplied header inventory mismatch: {route}/{case}")
     if not isinstance(events, list):
@@ -70,24 +88,53 @@ def validate_observation(result, base, events):
     if set(grouped) != pairs:
         errors.append("fixture request inventory mismatch")
     for (route, case), rows in grouped.items():
-        expected_hops = ["start", "middle", "final"] if route == "chain" else ["start", "final"]
+        route_origins = origins[route]
+        expected_hops = ["start", "middle", "final"] if len(route_origins) == 3 else ["start", "final"]
         if [row.get("hop") for row in rows] != expected_hops:
             errors.append(f"unexpected redirect request sequence: {route}/{case}")
             continue
-        hosts = ("127.0.0.1", "localhost", "127.0.0.1") if route == "chain" else ("127.0.0.1", "localhost" if route == "cross" else "127.0.0.1")
-        for row, host in zip(rows, hosts):
+        for row, origin in zip(rows, route_origins):
+            scheme, host_port = origin.split("://", 1)
             host_values = [value for key, value in row["headers"] if key.lower() == "host"]
-            if host_values != [f"{host}:{port}"]:
+            if host_values != [host_port]:
                 errors.append(f"wrong request origin: {route}/{case}/{row['hop']}")
+            if row.get("scheme", None if expanded else scheme) != scheme:
+                errors.append(f"wrong request scheme: {route}/{case}/{row['hop']}")
     callbacks = result.get("events")
     if not isinstance(callbacks, list) or any(not isinstance(row, dict) or row.get("owner") is not True or row.get("onUi") is not True for row in callbacks):
         errors.append("invalid callback identity/thread")
     else:
         for route, case in pairs:
-            tail = f"/header-redirect-study?token={token}&case={case}&route={route}&hop=final"
-            target = f"http://{'localhost' if route == 'cross' else '127.0.0.1'}:{port}{tail}"
+            target = url(origins[route][-1], route, case, "final")
             if not any(row.get("phase") == route + ":" + case and row.get("kind") == "pageFinished" and row.get("url") == target for row in callbacks):
                 errors.append(f"missing final page callback: {route}/{case}")
+    return errors
+
+
+def validate_initial_interception_evidence(result):
+    """Require the single initial top-level callback observed on stock."""
+    if result.get("studyVersion") != 5:
+        return []
+    rows = result.get("interceptions")
+    observations = result.get("observations")
+    if (not isinstance(rows, list) or not isinstance(observations, list)
+            or any(not isinstance(row, dict) or not isinstance(row.get("phase"), str) for row in rows)
+            or any(not isinstance(row, dict) or not all(isinstance(row.get(key), str)
+                   for key in ("route", "case", "startUrl")) for row in observations)):
+        return ["invalid v5 interception evidence"]
+    by_phase = {}
+    for row in rows:
+        by_phase.setdefault(row["phase"], []).append(row)
+    errors = []
+    for observation in observations:
+        phase = observation["route"] + ":" + observation["case"]
+        expected = {"phase": phase, "url": observation["startUrl"], "owner": True, "onUi": False,
+                    "topLevel": True, "method": "GET", "isRedirect": False}
+        actual = by_phase.pop(phase, [])
+        if actual != [expected]:
+            errors.append(f"{phase}: expected one initial GET callback, observed {len(actual)}")
+    if by_phase:
+        errors.append("unexpected interception phases: " + ", ".join(sorted(by_phase)))
     return errors
 
 
@@ -119,6 +166,7 @@ def main():
         report["observations"] = result
         report["fixtureEvents"] = fixture
         errors = validate_observation(result, base, fixture)
+        errors.extend(validate_initial_interception_evidence(result))
         report["collectionErrors"] = errors
         report["selectedHeaders"] = [{"route": row.get("route"), "case": row.get("case"), "hop": row.get("hop"),
             "headers": {name: [value for key, value in row.get("headers", []) if key.lower() == name] for name in SELECTED}}

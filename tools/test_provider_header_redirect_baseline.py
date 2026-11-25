@@ -117,6 +117,17 @@ class HeaderRedirectBaselineTests(unittest.TestCase):
         final["headers"][-1][1] = supplied
         self.assertTrue(trial.redirect_matrix_differences(baseline, candidate))
 
+    def test_v5_interception_evidence_is_separate_from_headers(self):
+        result = {"studyVersion": 5, "observations": [{"route": "same", "case": "xprobe", "startUrl": "http://127.0.0.1:1/start"}],
+                  "interceptions": [{"phase": "same:xprobe", "url": "http://127.0.0.1:1/start", "owner": True,
+                                     "onUi": False, "topLevel": True, "method": "GET", "isRedirect": False}]}
+        self.assertEqual(study.validate_initial_interception_evidence(result), [])
+        altered = copy.deepcopy(result); altered["interceptions"][0]["isRedirect"] = True
+        self.assertTrue(study.validate_initial_interception_evidence(altered))
+        altered = copy.deepcopy(result)
+        altered["interceptions"].append(dict(result["interceptions"][0], url="http://127.0.0.1:1/final"))
+        self.assertTrue(study.validate_initial_interception_evidence(altered))
+
     def test_fixture_redirects_and_records_original_headers(self):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), waydroid.Fixtures)
         waydroid.Fixtures.initialize_state(server)
@@ -155,6 +166,23 @@ class HeaderRedirectBaselineTests(unittest.TestCase):
                 response.read(); conn.close()
             with server.header_redirect_study_lock: ref_rows = list(server.header_redirect_study_requests["refchain"])
             self.assertEqual([(row["case"], row["hop"]) for row in ref_rows], [("referersame", "start"), ("referersame", "middle")])
+        finally:
+            server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+    def test_scheme_transition_targets_localhost_https_and_marks_transport(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), waydroid.Fixtures)
+        waydroid.Fixtures.initialize_state(server)
+        server.header_redirect_https_port = 443
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        try:
+            path = "/header-redirect-study?token=scheme&case=xprobe&route=scheme&hop=start"
+            conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            conn.request("GET", path)
+            response = conn.getresponse(); self.assertEqual(response.status, 302)
+            self.assertTrue(response.getheader("Location").startswith("https://localhost:443/"))
+            response.read(); conn.close()
+            with server.header_redirect_study_lock:
+                self.assertEqual(server.header_redirect_study_requests["scheme"][0]["scheme"], "http")
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=5)
 

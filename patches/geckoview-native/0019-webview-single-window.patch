@@ -1,0 +1,98 @@
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -245,6 +245,8 @@
+   FIELD(WebViewLoadsImages, bool,                                             \
+         {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                     \
+          .mDefault = [] { return true; }})                                    \
++  FIELD(WebViewReuseTopLevelWindow, bool,                                     \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
+   FIELD(TextZoom, float,                                                       \
+         {.mCanSet = CanSet::Unrestricted, .mDefault = [] { return 1.0f; }})    \
+   FIELD(OverrideDPPX, float,                                                   \
+@@ -749,6 +751,9 @@
+
+   float FullZoom() const { return GetFullZoom(); }
+   bool WebViewLoadsImages() const { return GetWebViewLoadsImages(); }
++  bool WebViewReuseTopLevelWindow() const {
++    return GetWebViewReuseTopLevelWindow();
++  }
+   float TextZoom() const { return GetTextZoom(); }
+
+   float OverrideDPPX() const { return Top()->GetOverrideDPPX(); }
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -306,6 +306,7 @@
+   Transaction txn;
+   txn.SetBrowserId(GetBrowserId());
+   txn.SetWebViewLoadsImages(GetWebViewLoadsImages());
++  txn.SetWebViewReuseTopLevelWindow(GetWebViewReuseTopLevelWindow());
+   txn.SetIsAppTab(GetIsAppTab());
+   txn.SetIsCaptivePortalTab(GetIsCaptivePortalTab());
+   txn.SetHasSiblings(GetHasSiblings());
+--- a/dom/chrome-webidl/BrowsingContext.webidl
++++ b/dom/chrome-webidl/BrowsingContext.webidl
+@@ -178,6 +178,7 @@
+   [SetterThrows] attribute float fullZoom;
+
+   [SetterThrows] attribute boolean webViewLoadsImages;
++  [SetterThrows] attribute boolean webViewReuseTopLevelWindow;
+   [SetterThrows] attribute float textZoom;
+
+   // Override the dots-per-CSS-pixel scaling factor in this BrowsingContext
+--- a/toolkit/components/windowwatcher/nsWindowWatcher.cpp
++++ b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
+@@ -647,6 +647,7 @@
+   nsresult rv = NS_OK;
+   bool isNewToplevelWindow = false;
+   bool windowIsNew = false;
++  bool reusedWebViewWindow = false;
+   bool windowNeedsName = false;
+   bool windowIsModal = false;
+   bool uriToLoadIsChrome = false;
+@@ -873,6 +874,25 @@
+       cx ? nsContentUtils::SubjectPrincipal()
+          : nsContentUtils::GetSystemPrincipal();
+   MOZ_ASSERT(subjectPrincipal);
++
++  if (!targetBC && parentBC && parentBC->IsContent() &&
++      !windowTypeIsChrome && !aDialog && aPrintKind == PRINT_NONE) {
++    BrowsingContext* top = parentBC->Top();
++    if (top->GetWebViewReuseTopLevelWindow()) {
++      // Preserve the original load state and apply both the auxiliary
++      // navigation restriction and the restrictions on navigating the top.
++      if ((parentDoc &&
++           (parentDoc->GetSandboxFlags() & SANDBOXED_AUXILIARY_NAVIGATION)) ||
++          parentBC->IsSandboxedFrom(top)) {
++        return NS_ERROR_DOM_INVALID_ACCESS_ERR;
++      }
++      if (top->IsDiscarded() || top->GetPendingInitialization()) {
++        return NS_ERROR_ABORT;
++      }
++      targetBC = top;
++      reusedWebViewWindow = true;
++    }
++  }
+
+   // Information used when opening new content windows. This object will be
+   // passed through to the inner nsFrameLoader.
+@@ -1511,7 +1531,7 @@
+     Document::AsyncExitFullscreen(parentOuterWin->GetDoc());
+   }
+
+-  if (aForceNoOpener && windowIsNew) {
++  if (aForceNoOpener && (windowIsNew || reusedWebViewWindow)) {
+     NS_RELEASE(*aResult);
+   }
+
+--- a/dom/base/nsGlobalWindowOuter.cpp
++++ b/dom/base/nsGlobalWindowOuter.cpp
+@@ -7020,6 +7020,8 @@
+
+   // success!
+
+-  if (!aCalledNoScript && !windowExists && uri && !forceNoOpener) {
++  BrowsingContext* top = mBrowsingContext->Top();
++  if (!aCalledNoScript && !windowExists && uri && !forceNoOpener &&
++      !(top->GetWebViewReuseTopLevelWindow() && domReturn == top)) {
+     MaybeAllowStorageForOpenedWindow(uri);
+   }

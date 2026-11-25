@@ -43,12 +43,13 @@ class NativeVariantProvenanceTests(unittest.TestCase):
         self.assertEqual(aar, self.aar)
         self.assertEqual(metadata, self.metadata)
 
-    def test_cookie_capabilities_require_their_native_patches(self):
+    def test_capabilities_require_their_native_patches(self):
         directory = self.root / "patches/geckoview-native"
         directory.mkdir()
         for name, method in (
             (prepare.COOKIE_GLOBAL_POLICY_PATCH, "hasNativeGlobalCookiePolicy"),
             (prepare.COOKIE_THIRD_PARTY_POLICY_PATCH, "hasNativeThirdPartyCookiePolicy"),
+            (prepare.SINGLE_WINDOW_PATCH, "hasNativeSingleWindowReuse"),
         ):
             with self.subTest(name=name):
                 signature = method + "() { return "

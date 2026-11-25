@@ -13,12 +13,14 @@ import re
 import secrets
 import shlex
 import socket
+import ssl
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
 import zipfile
+import provider_popup_reuse_scenario
 import provider_post_scenario
 from zoneinfo import ZoneInfo
 
@@ -221,6 +223,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        if provider_popup_reuse_scenario.handle(self, parsed, "GET"):
+            return
         if provider_post_scenario.handle(self, parsed, "GET"):
             return
         auth_match = re.fullmatch(r"/http-auth-(accept|cancel|retry|replace)/([a-f0-9]{32})/resource", path)
@@ -324,22 +328,29 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             if (set(params) != {"token", "case", "route", "hop"} or any(len(value) != 1 for value in params.values())
                     or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
                     or params["case"][0] not in ("xprobe", "authorization", "cookie", "referer", "referersame", "useragent", "combined", "accept", "acceptlanguage", "xsecond", "xempty")
-                    or params["route"][0] not in ("same", "cross", "chain") or params["hop"][0] not in ("start", "middle", "final")
+                    or params["route"][0] not in ("same", "cross", "chain", "httpssame", "httpsport", "scheme", "schemeback") or params["hop"][0] not in ("start", "middle", "final")
                     or (params["route"][0] == "chain" and params["case"][0] not in ("combined", "referersame"))
-                    or (params["route"][0] != "chain" and params["hop"][0] == "middle")):
+                    or (params["route"][0] not in ("chain", "httpsport") and params["hop"][0] == "middle")):
                 self._send(400, b"Invalid header redirect study arguments")
                 return
             token, case, route, hop = (params[key][0] for key in ("token", "case", "route", "hop"))
+            transport = "https" if isinstance(self.connection, ssl.SSLSocket) else "http"
             with self.server.header_redirect_study_lock:
                 self.server.header_redirect_study_requests.setdefault(token, []).append({
-                    "path": path, "case": case, "route": route, "hop": hop, "method": self.command,
+                    "path": path, "case": case, "route": route, "hop": hop, "scheme": transport,
+                    "method": self.command,
                     "headers": list(self.headers.raw_items()), "time": time.monotonic()})
             if hop in ("start", "middle"):
-                next_hop = "middle" if route == "chain" and hop == "start" else "final"
+                next_hop = "middle" if route in ("chain", "httpsport") and hop == "start" else "final"
                 query = urllib.parse.urlencode({"token": token, "case": case, "route": route, "hop": next_hop})
-                hostname = "localhost" if route == "cross" or (route == "chain" and hop == "start") else "127.0.0.1"
+                hostname = "localhost" if route in ("cross", "httpssame", "httpsport", "scheme", "schemeback") or (route == "chain" and hop == "start") else "127.0.0.1"
+                scheme = "https" if route in ("httpssame", "httpsport", "scheme") else "http"
+                port_field = "header_redirect_" + scheme + "_port"
+                if route == "httpsport" and next_hop == "middle":
+                    port_field = "header_redirect_https_alt_port"
+                port = getattr(self.server, port_field, self.server.server_port)
                 self.send_response(302)
-                self.send_header("Location", f"http://{hostname}:{self.server.server_port}/header-redirect-study?{query}")
+                self.send_header("Location", f"{scheme}://{hostname}:{port}/header-redirect-study?{query}")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", "0")
                 self.end_headers()
@@ -960,6 +971,8 @@ run();
 
     def do_POST(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if provider_popup_reuse_scenario.handle(self, parsed, "POST"):
+            return
         if provider_post_scenario.handle(self, parsed, "POST"):
             return
         if parsed.path == "/storage-origin/report":

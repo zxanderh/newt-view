@@ -67,6 +67,9 @@ public final class GeckoWebSettings extends WebSettings {
         if (WebViewEmbeddingCapabilities.hasNativeDomStorage()) {
             data.putBoolean("domStorageEnabled", domStorageEnabled);
         }
+        if (WebViewEmbeddingCapabilities.hasNativeSingleWindowReuse()) {
+            data.putBoolean("reuseTopLevelWindow", !supportMultipleWindows);
+        }
         return data;
     }
 
@@ -166,7 +169,11 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public void setSansSerifFontFamily(String value) { throw unsupported("setSansSerifFontFamily"); }
     @Override public void setSerifFontFamily(String value) { throw unsupported("setSerifFontFamily"); }
     @Override public void setStandardFontFamily(String value) { throw unsupported("setStandardFontFamily"); }
-    @Override public void setSupportMultipleWindows(boolean value) { supportMultipleWindows = value; }
+    @Override public void setSupportMultipleWindows(boolean value) {
+        if (supportMultipleWindows == value) return;
+        supportMultipleWindows = value;
+        if (WebViewEmbeddingCapabilities.hasNativeSingleWindowReuse()) updateContentSettings();
+    }
     @Override public void setSupportZoom(boolean value) { throw unsupported("setSupportZoom"); }
     @Override public void setTextZoom(int value) { textZoom = value; updateContentSettings(); }
     @Override public void setUseWideViewPort(boolean value) { throw unsupported("setUseWideViewPort"); }

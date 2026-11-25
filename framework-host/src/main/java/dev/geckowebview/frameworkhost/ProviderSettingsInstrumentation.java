@@ -77,11 +77,11 @@ public final class ProviderSettingsInstrumentation extends Instrumentation {
         require(done.await(Math.min(remaining(), 8000), TimeUnit.MILLISECONDS), "JS result timed out");
         return value.get();
     }
-    private String measureAppliedTextZoom(String source, String initial) throws Exception {
+    private String measureAppliedTextZoom(String source, String initial, String firstMeasurementKey) throws Exception {
         JSONObject before = new JSONObject(initial);
         long end = Math.min(deadline, SystemClock.elapsedRealtime() + 5000);
         String measurement = eval(first, source);
-        observations.put("zoom200FirstMeasurement", measurement);
+        observations.put(firstMeasurementKey, measurement);
         while (SystemClock.elapsedRealtime() < end) {
             JSONObject current = new JSONObject(measurement);
             if (current.getDouble("height") >= before.getDouble("height") * 1.4
@@ -157,9 +157,13 @@ public final class ProviderSettingsInstrumentation extends Instrumentation {
             waitLoad(5);
             String initialMeasurement = eval(first, measure);
             observations.put("zoom100ImagesEnabled", initialMeasurement);
-            ui(() -> { first.getSettings().setTextZoom(200); first.getSettings().setLoadsImagesAutomatically(false); first.loadUrl(fixtureB); });
+            ui(() -> first.getSettings().setTextZoom(200));
+            observations.put("zoom200BeforeNavigation",
+                measureAppliedTextZoom(measure, initialMeasurement, "zoom200FirstLiveMeasurement"));
+            ui(() -> { first.getSettings().setLoadsImagesAutomatically(false); first.loadUrl(fixtureB); });
             waitLoad(6);
-            observations.put("zoom200ImagesDisabled", measureAppliedTextZoom(measure, initialMeasurement));
+            observations.put("zoom200ImagesDisabled",
+                measureAppliedTextZoom(measure, initialMeasurement, "zoom200FirstMeasurement"));
             marker("disabled-complete");
             AtomicReference<JSONObject> zoomA = new AtomicReference<>(), zoomB = new AtomicReference<>();
             ui(() -> { try { zoomA.set(snapshot(first.getSettings())); zoomB.set(snapshot(second.getSettings())); } catch (Exception error) { throw new RuntimeException(error); } });

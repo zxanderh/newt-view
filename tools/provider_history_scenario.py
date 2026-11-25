@@ -234,3 +234,44 @@ def run_history_list_scenario(device, extras, out, label, baseline=None):
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
+
+
+def run_saved_state_scenario(device, extras, out, label):
+    component = FRAMEWORK_PACKAGE + "/.ProviderSavedStateInstrumentation"
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, component, extras, out, label, timeout=75)
+    observations = result.get("observations", {})
+    history = observations.get("saveReturn")
+    errors = []
+    if not result.get("passed"):
+        errors.append("saved state instrumentation did not complete")
+    prefix = f"{extras['baseUrl']}/history?token={result.get('token')}&entry="
+    expected_items = [{"url": prefix + entry, "originalUrl": prefix + entry, "title": "History " + entry}
+                      for entry in ("A", "B", "C")]
+    if history != {"size": 3, "currentIndex": 1, "items": expected_items}:
+        errors.append("save did not synchronously return A/B/C history at B")
+    elif (history != observations.get("sourceBeforeSave", {}).get("history")
+          or observations.get("restoreReturn") != history
+          or observations.get("restoreImmediate", {}).get("history") != history):
+        errors.append("save and immediate restore history differ")
+    for phase in ("restoreImmediate", "restoreAfterTwoSeconds"):
+        view = observations.get(phase, {})
+        if (any(view.get(key) != value for key, value in expected_items[1].items())
+                or view.get("canGoBack") is not True or view.get("canGoForward") is not True
+                or view.get("history") != history):
+            errors.append(f"restored WebView state mismatch: {phase}")
+    expected_callbacks = [{"kind": kind, "url": prefix + "B", "owner": True, "onUi": True}
+                          for kind in ("start", "finish")]
+    if observations.get("restoreCallbacks") != expected_callbacks:
+        errors.append("restored entry callback trace mismatch")
+    if not observations.get("bundle", {}).get("keys"):
+        errors.append("saved Bundle did not carry state")
+    malformed = observations.get("malformed", {})
+    if ("return" not in malformed or malformed["return"] is not None
+            or malformed.get("view", {}).get("history") != {"size": 0, "currentIndex": -1, "items": []}):
+        errors.append("malformed Bundle did not leave an empty view")
+    result["checks"] = {"savedState": {"passed": not errors, "errors": errors}}
+    result["passed"] = not errors
+    if errors:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
