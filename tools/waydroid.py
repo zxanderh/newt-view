@@ -243,6 +243,9 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             if resource == "base/relative.png":
                 png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082")
                 self._send(200, png, content_type="image/png")
+            elif resource == "blocked-content/":
+                self._send(200, b"<!doctype html><p id='unicode'>network document</p>"
+                    b"<img id='relative' src='content://dev.geckowebview.frameworkhost.inlinefixtures/page/relative.png'>")
             else:
                 self._send(404, b"Inline documents and history URLs must not reach the server")
             return

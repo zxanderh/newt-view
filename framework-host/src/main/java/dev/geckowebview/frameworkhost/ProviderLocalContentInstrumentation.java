@@ -37,7 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
-    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache;
+    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkContentUri;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -54,6 +54,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineOriginPolicy = Boolean.parseBoolean(args.getString("inlineOriginPolicy"));
         checkInlineMime = Boolean.parseBoolean(args.getString("inlineMime"));
         checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
+        checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         start();
     }
 
@@ -326,6 +327,20 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         result.put("history", readHistory());
     }
 
+    private void captureContentUri(JSONObject result) throws Exception {
+        InlineFixtureContentProvider.resetOpenCounts();
+        result.put("contentUri", observeLoad("contentUri", () -> view.loadUrl(InlineFixtureContentProvider.PAGE_URI.toString())));
+        result.put("providerOpens", new JSONObject()
+            .put("page", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.PAGE_PATH))
+            .put("image", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH)));
+        result.put("history", readHistory());
+
+        InlineFixtureContentProvider.resetOpenCounts();
+        String root = base + "/local-content/" + token + "/blocked-content/";
+        result.put("blockedContentImage", observeLoad("blockedContentImage", () -> view.loadUrl(root)));
+        result.put("blockedProviderOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH));
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -351,6 +366,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineMime(result);
             } else if (checkInlineCache) {
                 captureInlineCache(result);
+            } else if (checkContentUri) {
+                captureContentUri(result);
             } else {
                 captureInlinePages(result);
             }

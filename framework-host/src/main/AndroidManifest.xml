@@ -8,6 +8,9 @@
         <activity android:name=".LifecycleCompanionActivity" android:process=":lifecycle_probe" android:exported="false" />
         <activity android:name=".ThreadHostActivity" android:process=":thread_probe" android:exported="true" />
         <activity android:name=".HostActivity" android:exported="false" />
+        <provider android:name=".InlineFixtureContentProvider"
+            android:authorities="dev.geckowebview.frameworkhost.inlinefixtures"
+            android:exported="false" android:grantUriPermissions="false" />
         <activity android:name=".PrestartFailureActivity" android:process=":prestart_failure" android:exported="true" />
         <activity android:name=".SuffixAActivity" android:process=":suffix_a" android:exported="true" />
         <activity android:name=".SuffixBActivity" android:process=":suffix_b" android:exported="true" />

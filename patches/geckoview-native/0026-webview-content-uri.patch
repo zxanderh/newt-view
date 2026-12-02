@@ -1,0 +1,313 @@
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.h
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.h
+@@ -7,9 +7,17 @@
+
+ #include "nsBaseChannel.h"
+
++namespace mozilla::dom {
++class BrowsingContext;
++}
++
+ class GeckoViewContentChannel : public nsBaseChannel {
+  public:
+   explicit GeckoViewContentChannel(nsIURI* aUri);
++  static bool HasWebViewEmbedder(mozilla::dom::BrowsingContext* aContext);
++  static bool SameContentAuthority(nsIURI* aDocumentURI, nsIURI* aTargetURI);
++  static nsresult MarkWebViewRequest(nsIChannel* aChannel);
++  static bool IsMarkedWebViewRequest(nsIChannel* aChannel);
+
+  protected:
+   virtual ~GeckoViewContentChannel() = default;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -5,12 +5,61 @@
+ #include "GeckoViewContentChannel.h"
+ #include "GeckoViewInputStream.h"
+ #include "mozilla/java/ContentInputStreamWrappers.h"
++#include "mozilla/dom/BrowsingContext.h"
++#include "mozilla/dom/Element.h"
++#include "nsAtom.h"
++#include "nsIWritablePropertyBag2.h"
++#include "nsIPropertyBag2.h"
+
+ using namespace mozilla;
+
+ GeckoViewContentChannel::GeckoViewContentChannel(nsIURI* aURI) {
+   SetURI(aURI);
+   SetOriginalURI(aURI);
++}
++
++bool GeckoViewContentChannel::HasWebViewEmbedder(
++    dom::BrowsingContext* aContext) {
++  if (!aContext || !aContext->IsTopContent()) {
++    return false;
++  }
++  dom::Element* embedder = aContext->GetEmbedderElement();
++  RefPtr<nsAtom> name = NS_Atomize("geckoview-android-webview-content"_ns);
++  return embedder && embedder->HasAttr(kNameSpaceID_None, name);
++}
++
++static nsCString ContentAuthority(nsIURI* aURI) {
++  if (!aURI || !aURI->SchemeIs("content")) {
++    return EmptyCString();
++  }
++  const nsCString spec = aURI->GetSpecOrDefault();
++  if (!StringBeginsWith(spec, "content://"_ns)) {
++    return EmptyCString();
++  }
++  constexpr int32_t start = sizeof("content://") - 1;
++  const int32_t end = spec.FindCharInSet("/?#", start);
++  return nsCString(Substring(spec, start,
++                             (end == kNotFound ? spec.Length() : end) - start));
++}
++
++bool GeckoViewContentChannel::SameContentAuthority(nsIURI* aDocumentURI,
++                                                   nsIURI* aTargetURI) {
++  const auto authority = ContentAuthority(aDocumentURI);
++  return !authority.IsEmpty() && authority.Equals(ContentAuthority(aTargetURI));
++}
++
++nsresult GeckoViewContentChannel::MarkWebViewRequest(nsIChannel* aChannel) {
++  nsCOMPtr<nsIWritablePropertyBag2> properties = do_QueryInterface(aChannel);
++  NS_ENSURE_TRUE(properties, NS_ERROR_UNEXPECTED);
++  return properties->SetPropertyAsBool(u"webViewContentRequest"_ns, true);
++}
++
++bool GeckoViewContentChannel::IsMarkedWebViewRequest(nsIChannel* aChannel) {
++  nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(aChannel);
++  bool marked = false;
++  return properties &&
++         NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewContentRequest"_ns, &marked)) &&
++         marked;
+ }
+
+ NS_IMETHODIMP
+@@ -32,9 +81,11 @@
+     return NS_ERROR_FILE_NOT_FOUND;
+   }
+
++  const bool webViewRequest = IsMarkedWebViewRequest(this);
++  using Allow = GeckoViewContentInputStream::Allow;
+   nsCOMPtr<nsIInputStream> inputStream;
+   rv = GeckoViewContentInputStream::GetInstance(
+-      spec, GeckoViewContentInputStream::Allow::PDFOnly,
++      spec, webViewRequest ? Allow::All : Allow::PDFOnly,
+       getter_AddRefs(inputStream));
+   NS_ENSURE_SUCCESS(rv, rv);
+
+@@ -42,6 +93,13 @@
+     return NS_ERROR_MALFORMED_URI;
+   }
+
++  if (webViewRequest) {
++    const auto type = java::ContentInputStream::GetMimeType(jni::StringParam(spec));
++    if (type) {
++      MOZ_TRY(SetContentType(type->ToCString()));
++    }
++  }
++
+   inputStream.forget(aResult);
+
+   return NS_OK;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelChild.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelChild.cpp
+@@ -83,10 +83,6 @@
+     return rv;
+   }
+
+-  if (mLoadGroup) {
+-    mLoadGroup->AddRequest(this, nullptr);
+-  }
+-
+   uint32_t loadFlags = 0;
+   GetLoadFlags(&loadFlags);
+
+@@ -111,9 +107,15 @@
+         static_cast<mozilla::dom::BrowserChild*>(iBrowserChild.get());
+   }
+
++  mListener = std::move(listener);
+   if (!gNeckoChild->SendPGeckoViewContentChannelConstructor(
+           this, browserChild, IPC::SerializedLoadContext(this), openArgs)) {
++    mListener = nullptr;
+     return NS_ERROR_FAILURE;
++  }
++  mWasOpened = true;
++  if (mLoadGroup) {
++    mLoadGroup->AddRequest(this, nullptr);
+   }
+
+   return NS_OK;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -6,6 +6,8 @@
+
+ #include "GeckoViewContentChannel.h"
+ #include "mozilla/dom/ContentParent.h"
++#include "mozilla/dom/CanonicalBrowsingContext.h"
++#include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/ipc/URIUtils.h"
+ #include "mozilla/net/NeckoParent.h"
+ #include "mozilla/NotNull.h"
+@@ -187,6 +189,27 @@
+                              nullptr, nullptr, aArgs.loadFlags(), ios);
+   if (MOZ_UNLIKELY(NS_FAILED(rv))) {
+     return false;
++  }
++
++  // Never trust a renderer's claimed document URI or app authorization.
++  // Bind an image load to the current top document of the actual tab actor.
++  auto* context = mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
++  if (GeckoViewContentChannel::HasWebViewEmbedder(context) &&
++      loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE &&
++      loadInfo->GetBrowsingContextID() == context->Id()) {
++    auto* window = context->GetCurrentWindowGlobal();
++    if (window && window->IsCurrentGlobal() &&
++        window->GetBrowserParent() == mBrowserParent &&
++        window->GetContentParent() ==
++            static_cast<dom::ContentParent*>(Manager()->Manager()) &&
++        window->InnerWindowId() == loadInfo->GetInnerWindowID() &&
++        GeckoViewContentChannel::SameContentAuthority(window->GetDocumentURI(),
++                                                     uri)) {
++      rv = GeckoViewContentChannel::MarkWebViewRequest(channel);
++      if (NS_FAILED(rv)) {
++        return false;
++      }
++    }
+   }
+
+   rv = channel->AsyncOpen(this);
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -38,6 +38,9 @@
+ #include "mozilla/dom/RemoteWebProgressRequest.h"
+ #include "mozilla/dom/ServiceWorkerUtils.h"
+ #include "mozilla/dom/SessionHistoryEntry.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#endif
+ #include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/dom/ipc/IdType.h"
+ #include "mozilla/dom/nsHTTPSOnlyUtils.h"
+@@ -977,6 +980,24 @@
+     return nullptr;
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  // Only a validated chrome-initiated document load can opt out of Gecko's
++  // ordinary PDF-only content channel. Android permissions still gate open.
++  if (aLoadState->URI()->SchemeIs("content") &&
++      GeckoViewContentChannel::HasWebViewEmbedder(documentContext) &&
++      aLoadState->TriggeringPrincipal() &&
++      aLoadState->TriggeringPrincipal()->IsSystemPrincipal() &&
++      !aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL) &&
++      aLoadState->GetEffectiveTriggeringRemoteType().IsNotRemote()) {
++    *aRv = GeckoViewContentChannel::MarkWebViewRequest(mChannel);
++    if (NS_FAILED(*aRv)) {
++      mParentChannelListener = nullptr;
++      mChannel = nullptr;
++      return nullptr;
++    }
++  }
++#endif
++
+   if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(mChannel)) {
+     // We need to set the partitioned principal to the load state so that we can
+     // propagate it to the loadingSessionHistoryInfo. To do this, we need to
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/ContentInputStream.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/ContentInputStream.java
+@@ -15,6 +15,7 @@
+ import android.util.Log;
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import java.io.IOException;
+ import org.mozilla.gecko.GeckoAppShell;
+ import org.mozilla.gecko.annotation.WrapForJNI;
+@@ -128,6 +129,17 @@
+
+   @WrapForJNI
+   @AnyThread
++  private static @Nullable String getMimeType(final @NonNull String aUri) {
++    try {
++      return GeckoAppShell.getApplicationContext().getContentResolver().getType(Uri.parse(aUri));
++    } catch (final RuntimeException error) {
++      Log.d(LOGTAG, "Cannot resolve content MIME type", error);
++      return null;
++    }
++  }
++
++  @WrapForJNI
++  @AnyThread
+   private static boolean isReadable(final @NonNull String aUri) {
+     final Uri uri = Uri.parse(aUri);
+     final Context context = GeckoAppShell.getApplicationContext();
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -3,6 +3,9 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+ #include "nsContentSecurityManager.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#endif
+
+ #include "js/RegExp.h"
+ #include "jsapi.h"
+@@ -1636,6 +1639,26 @@
+     // cross origin requests. If the flag SEC_REQUIRE_CORS_INHERITS_SEC_CONTEXT
+     // is set within the loadInfo, then CheckLoadURIWithPrincipal is performed
+     // within nsCorsListenerProxy
++#ifdef MOZ_WIDGET_ANDROID
++    // A passive image from the same Android content authority may pass the
++    // scheme check when the requester is a WebView content document.
++    // The parent channel authenticates the tab and checks Android URI access.
++    if (uri->SchemeIs("content") &&
++        loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE) {
++      if (XRE_IsParentProcess()) {
++        if (GeckoViewContentChannel::IsMarkedWebViewRequest(aChannel)) {
++          return NS_OK;
++        }
++      } else {
++        RefPtr<Document> document;
++        loadInfo->GetLoadingDocument(getter_AddRefs(document));
++        if (document && GeckoViewContentChannel::IsMarkedWebViewRequest(document->GetChannel()) &&
++            GeckoViewContentChannel::SameContentAuthority(document->GetDocumentURI(), uri)) {
++          return NS_OK;
++        }
++      }
++    }
++#endif
+     rv = DoCheckLoadURIChecks(uri, loadInfo);
+     NS_ENSURE_SUCCESS(rv, rv);
+     // TODO: Bug 1371237
+--- a/dom/base/Location.cpp
++++ b/dom/base/Location.cpp
+@@ -3,6 +3,9 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+ #include "Location.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#endif
+
+ #include "ReferrerInfo.h"
+ #include "mozilla/BasePrincipal.h"
+@@ -342,6 +345,17 @@
+     return;
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  if (uri->SchemeIs("content")) {
++    Document* doc = mInnerWindow ? mInnerWindow->GetExtantDoc() : nullptr;
++    if (doc && GeckoViewContentChannel::IsMarkedWebViewRequest(doc->GetChannel())) {
++      // WebView exposes the content scheme in Location while the realm's
++      // origin serialization remains opaque.
++      aOrigin.AssignLiteral("content://");
++      return;
++    }
++  }
++#endif
+   aRv = nsContentUtils::GetWebExposedOriginSerialization(uri, aOrigin);
+   if (NS_WARN_IF(aRv.Failed())) {
+     aOrigin.Truncate();

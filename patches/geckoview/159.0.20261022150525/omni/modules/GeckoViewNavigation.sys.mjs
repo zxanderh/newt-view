@@ -120,6 +120,9 @@ function convertFlags(aFlags) {
 export class GeckoViewNavigation extends GeckoViewModule {
   onInitBrowser() {
     this.window.browserDOMWindow = this;
+    if (this.settings.webViewInitialSettings) {
+      this.browser.setAttribute("geckoview-android-webview-content", "true");
+    }
 
     debug`sessionContextId=${this.settings.sessionContextId}`;
 
