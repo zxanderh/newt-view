@@ -846,10 +846,13 @@ export class GeckoViewNavigation extends GeckoViewModule {
       const history = this.browser.browsingContext.sessionHistory;
       if (history?.index >= 0) {
         const entry = history.getEntryAtIndex(history.index);
-        if (entry.URI?.equals(aLocationURI) && entry.webViewHistoryUrl) {
+        const traversing = aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY;
+        const inlineTraversal = inlineLoad && traversing &&
+          (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT);
+        if (entry.webViewHistoryUrl && (entry.URI?.equals(aLocationURI) ||
+            (inlineTraversal && entry.URI?.equalsExceptRef(aLocationURI)))) {
           message.webViewHistoryUrl = entry.webViewHistoryUrl;
-          if (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_HASHCHANGE) {
-            const traversing = aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY;
+          if (inlineTraversal || (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_HASHCHANGE)) {
             message.webViewInlineFragmentFinishedUrl = traversing
               ? aLocationURI.specIgnoringRef
               : entry.originalURI?.spec;

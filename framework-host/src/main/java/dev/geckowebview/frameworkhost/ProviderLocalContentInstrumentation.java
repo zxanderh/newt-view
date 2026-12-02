@@ -28,11 +28,13 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             + "baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',"
             + "imageComplete:!!document.getElementById('relative')?.complete,"
             + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0";
+    private static final String FRAGMENT_TRACKER =
+        "window.inlineHashChanges=0;window.addEventListener('hashchange',()=>++window.inlineHashChanges);";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONArray callbacks = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
-    private boolean replayInlineHistory, navigateInlineFragments;
+    private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -44,6 +46,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         httpsBase = args.getString("httpsBaseUrl");
         replayInlineHistory = Boolean.parseBoolean(args.getString("inlineReplay"));
         navigateInlineFragments = Boolean.parseBoolean(args.getString("inlineFragments"));
+        activateInlineFragment = Boolean.parseBoolean(args.getString("activatedInlineFragments"));
+        freshInlineNull = Boolean.parseBoolean(args.getString("freshInlineNull"));
         start();
     }
 
@@ -139,19 +143,91 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         replay.put(label, observeLoad(label, navigation).put("history", readHistory()));
     }
 
-    private void fragment(JSONObject fragments, String label, int changes, Runnable navigation) throws Exception {
+    private void fragment(JSONObject fragments, String label, int changes, int index, Runnable navigation) throws Exception {
         phase = label;
         ui(navigation);
+        recordFragment(fragments, label, changes, index);
+    }
+
+    private void recordFragment(JSONObject fragments, String label, int changes, int index) throws Exception {
         String fields = DOCUMENT_FIELDS + ",hashChanges:window.inlineHashChanges??null";
+        if (activateInlineFragment) fields += ",trustedClick:window.inlineTrustedClick===true";
         long settleDeadline = SystemClock.elapsedRealtime() + remaining(3000);
         do {
             JSONObject observation = observeDocument(fields);
             JSONObject document = observation.optJSONObject("document");
-            if (document != null && document.optInt("hashChanges") == changes) break;
+            if (document != null && document.optInt("hashChanges") == changes
+                    && readHistory().optInt("index") == index) break;
             Thread.sleep(50);
         } while (SystemClock.elapsedRealtime() < settleDeadline);
         Thread.sleep(250);
         fragments.put(label, observeDocument(fields).put("history", readHistory()));
+    }
+
+    private void tapInlineAnchor() throws Exception {
+        CountDownLatch prepared = new CountDownLatch(1);
+        ui(() -> view.evaluateJavascript(FRAGMENT_TRACKER
+            + "const a=document.createElement('a');a.id='fragment-link';a.href='#unicode';a.textContent='Go';"
+            + "a.style.cssText='position:fixed;left:12px;top:12px;z-index:1;padding:16px;background:white';"
+            + "a.addEventListener('click',e=>window.inlineTrustedClick=e.isTrusted&&navigator.userActivation.hasBeenActive);"
+            + "document.body.append(a);", value -> prepared.countDown()));
+        require(prepared.await(remaining(3000), TimeUnit.MILLISECONDS), "Could not create fragment anchor");
+        JSONObject point = observeDocument("point:(()=>{"
+            + "const r=document.getElementById('fragment-link').getBoundingClientRect(),v=visualViewport;"
+            + "const s=devicePixelRatio*v.scale;"
+            + "return {x:(r.left+r.width/2-v.offsetLeft)*s,y:(r.top+r.height/2-v.offsetTop)*s};})()")
+            .getJSONObject("document").getJSONObject("point");
+        int[] origin = new int[2];
+        ui(() -> view.getLocationOnScreen(origin));
+        ProviderPopupInstrumentation.sendTouchTap(this, point, origin);
+    }
+
+    private void recordFragmentHistory(JSONObject result) throws Exception {
+        JSONObject fragments = new JSONObject();
+        result.put("fragments", fragments);
+        if (activateInlineFragment) {
+            phase = "addFragment";
+            tapInlineAnchor();
+            recordFragment(fragments, phase, 1, 1);
+            fragment(fragments, "backFromFragment", 2, 0, view::goBack);
+            fragment(fragments, "forwardToFragment", 2, 1, view::goForward);
+            fragment(fragments, "returnFromFragment", 2, 0, view::goBack);
+        } else {
+            fragment(fragments, "addFragment", 1, 1, () -> view.evaluateJavascript(
+                FRAGMENT_TRACKER + "location.hash='unicode';", null));
+            fragment(fragments, "backFromFragment", 2, 0, () -> view.evaluateJavascript("history.back()", null));
+            fragment(fragments, "forwardToFragment", 2, 1, () -> view.evaluateJavascript("history.forward()", null));
+            fragment(fragments, "returnFromFragment", 2, 0, () -> view.evaluateJavascript("history.back()", null));
+        }
+    }
+
+    private void captureInlinePages(JSONObject result) throws Exception {
+        String hostBase = base + "/local-content/" + token + "/base/";
+        String history = base + "/local-content/" + token + "/history-entry";
+        String html = "<!doctype html><meta charset='utf-8'><title>base probe</title>"
+            + "<p id='unicode'>café 世界</p><img id='relative' src='relative.png'>";
+        JSONObject withBase = load("withBase", hostBase, history, html);
+        result.put("withBase", withBase);
+        result.put("httpReload", observeLoad("httpReload", view::reload));
+        if (navigateInlineFragments || activateInlineFragment) recordFragmentHistory(result);
+
+        String nullHtml = "<!doctype html><meta charset='utf-8'><p id='unicode'>null base 世界</p>";
+        result.put("nullBase", load("nullBase", null, null, nullHtml));
+        if (httpsBase != null) {
+            require(httpsBase.matches("https://localhost:[0-9]{1,5}"), "Invalid HTTPS fixture base");
+            String httpsPath = httpsBase + "/local-content/" + token;
+            result.put("httpsBaseUrl", httpsBase);
+            result.put("withHttps", load("withHttps", httpsPath + "/base/", httpsPath + "/history-entry", html));
+        }
+        result.put("history", readHistory());
+        if (replayInlineHistory) {
+            JSONObject replay = new JSONObject();
+            result.put("replay", replay);
+            traverse(replay, "backToNull", view::goBack);
+            traverse(replay, "backToHttp", view::goBack);
+            traverse(replay, "forwardToNull", view::goForward);
+            traverse(replay, "forwardToHttps", view::goForward);
+        }
     }
 
     @Override public void onStart() {
@@ -169,38 +245,12 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             view = activity.webView;
             ui(() -> view.getSettings().setJavaScriptEnabled(true));
 
-            String hostBase = base + "/local-content/" + token + "/base/";
-            String history = base + "/local-content/" + token + "/history-entry";
-            String html = "<!doctype html><meta charset='utf-8'><title>base probe</title>"
-                + "<p id='unicode'>café 世界</p><img id='relative' src='relative.png'>";
-            JSONObject withBase = load("withBase", hostBase, history, html);
-            result.put("withBase", withBase);
-            result.put("httpReload", observeLoad("httpReload", view::reload));
-            if (navigateInlineFragments) {
-                JSONObject fragments = new JSONObject();
-                result.put("fragments", fragments);
-                fragment(fragments, "addFragment", 1, () -> view.evaluateJavascript(
-                    "window.inlineHashChanges=0;window.addEventListener('hashchange',()=>++window.inlineHashChanges);"
-                        + "location.hash='unicode';", null));
-                fragment(fragments, "backFromFragment", 2, () -> view.evaluateJavascript("history.back()", null));
-            }
-
-            String nullHtml = "<!doctype html><meta charset='utf-8'><p id='unicode'>null base 世界</p>";
-            result.put("nullBase", load("nullBase", null, null, nullHtml));
-            if (httpsBase != null) {
-                require(httpsBase.matches("https://localhost:[0-9]{1,5}"), "Invalid HTTPS fixture base");
-                String httpsPath = httpsBase + "/local-content/" + token;
-                result.put("httpsBaseUrl", httpsBase);
-                result.put("withHttps", load("withHttps", httpsPath + "/base/", httpsPath + "/history-entry", html));
-            }
-            result.put("history", readHistory());
-            if (replayInlineHistory) {
-                JSONObject replay = new JSONObject();
-                result.put("replay", replay);
-                traverse(replay, "backToNull", view::goBack);
-                traverse(replay, "backToHttp", view::goBack);
-                traverse(replay, "forwardToNull", view::goForward);
-                traverse(replay, "forwardToHttps", view::goForward);
+            if (freshInlineNull) {
+                result.put("freshNullBase", load("freshNullBase", null, null,
+                    "<!doctype html><meta charset='utf-8'><p id='unicode'>fresh null base 世界</p>"));
+                result.put("history", readHistory());
+            } else {
+                captureInlinePages(result);
             }
             synchronized (callbacks) { result.put("callbacks", callbacks); }
             result.put("limitations", "Inline HTTP(S) and null-base document URLs, origins, callbacks and relative PNGs.");

@@ -52,7 +52,8 @@ from provider_dom_storage_scenario import run_dom_storage_scenario
 from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_css_images_scenario
 
 ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifecycle", "storage", "storage-origins")
-LOCAL_CONTENT_SCENARIOS = ("local-content", "local-content-replay", "local-content-fragments")
+LOCAL_CONTENT_SCENARIOS = ("local-content", "local-content-replay", "local-content-fragments",
+                           "local-content-activated-fragments", "local-content-fresh-null")
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
@@ -1123,12 +1124,18 @@ def execute(args, *, device_factory=Device):
                     if scenario == "popup-touch":
                         extras["popupInput"] = "touch"
                     if scenario in LOCAL_CONTENT_SCENARIOS:
-                        https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
-                        extras["httpsBaseUrl"] = https_base
+                        if scenario == "local-content-fresh-null":
+                            extras["freshInlineNull"] = "true"
+                            https_server = None
+                        else:
+                            https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
+                            extras["httpsBaseUrl"] = https_base
                         if scenario == "local-content-replay":
                             extras["inlineReplay"] = "true"
                         if scenario == "local-content-fragments":
                             extras["inlineFragments"] = "true"
+                        if scenario == "local-content-activated-fragments":
+                            extras["activatedInlineFragments"] = "true"
                     elif scenario == "redirect-matrix":
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         https_alt_base, https_alt_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))

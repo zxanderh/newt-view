@@ -1,0 +1,52 @@
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -7993,6 +7993,38 @@
+             ("Upgraded URI to %s", newURI->GetSpecOrDefault().get()));
+   }
+
++  // Inline WebView entries created by fragment navigation share the app's
++  // original document URL. History traversal changes the active entry while
++  // displaying that URL. Keep the location change tied to the live channel.
++  bool previousEntryHasRef = false;
++  if (aState.mHistoryNavBetweenSameDoc) {
++    (void)mActiveEntry->GetURI()->GetHasRef(&previousEntryHasRef);
++  }
++  nsCOMPtr<nsIChannel> inlineHistoryChannel;
++  if (aState.mHistoryNavBetweenSameDoc && aState.mSameExceptHashes &&
++      (aState.mNewURIHasRef || aState.mCurrentURIHasRef ||
++       previousEntryHasRef)) {
++    nsCOMPtr<nsIChannel> channel = doc->GetChannel();
++    nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(channel);
++    bool inlineDocument = false;
++    if (properties &&
++        NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewInlineDocument"_ns,
++                                                  &inlineDocument)) &&
++        inlineDocument) {
++      nsCOMPtr<nsIURI> base;
++      MOZ_TRY(channel->GetURI(getter_AddRefs(base)));
++      bool sameBase = false;
++      if (base && NS_SUCCEEDED(base->EqualsExceptRef(newURI, &sameBase)) &&
++          sameBase) {
++        inlineHistoryChannel = channel;
++        newURI = base;
++        MOZ_TRY(newURI->GetRef(aState.mNewHash));
++        MOZ_TRY(newURI->GetHasRef(&aState.mNewURIHasRef));
++        aState.mTextDirectives.Clear();
++      }
++    }
++  }
++
+   // check if documentPrincipal, mCurrentURI, and aLoadState->URI() are same
+   // origin skip handling otherwise
+   if (!IsSamePrincipalForDocumentURI(doc->NodePrincipal(), mCurrentURI,
+@@ -8301,8 +8333,8 @@
+     }
+   }
+
+-  if (locationChangeNeeded) {
+-    FireOnLocationChange(this, nullptr, newURI, locationChangeFlags);
++  if (locationChangeNeeded || inlineHistoryChannel) {
++    FireOnLocationChange(this, inlineHistoryChannel, newURI, locationChangeFlags);
+   }
+
+   /* Restore the original LSHE if we were loading something

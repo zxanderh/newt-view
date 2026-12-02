@@ -12,6 +12,7 @@ import waydroid
 
 PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = PACKAGE + "/.ProviderLocalContentInstrumentation"
+ORIGINAL_INLINE_URL = "data:text/html;charset=utf-8;base64,"
 
 
 def validate(result, fixture_events):
@@ -52,13 +53,36 @@ def validate(result, fixture_events):
     return errors
 
 
-def validate_fragments(result, original):
+def validate_fresh_inline_null(result, events):
+    if result.get("status") != "passed":
+        return ["instrumentation did not pass"]
+    url, original = "about:blank", ORIGINAL_INLINE_URL
+    expected = {"url": url, "originalUrl": original, "callbackUrl": url,
+                "document": {"href": url, "baseURI": url, "url": url, "origin": "null", "realmOrigin": "null",
+                             "text": "fresh null base 世界", "imageComplete": False, "imageNaturalWidth": 0}}
+    errors = []
+    if result.get("freshNullBase") != expected:
+        errors.append("fresh null-base URL, payload or opaque origin mismatch")
+    if result.get("history") != {"index": 0, "entries": [{"url": original, "originalUrl": original}]}:
+        errors.append("fresh null-base history mismatch")
+    if result.get("callbacks") != [
+            {"phase": "freshNullBase", "kind": callback, "url": url, "owner": True, "onUi": True}
+            for callback in ("pageStarted", "pageFinished")]:
+        errors.append("fresh null-base callback trace mismatch")
+    if events:
+        errors.append("fresh null-base load made a fixture request")
+    return errors
+
+
+def validate_fragments(result, original, *, activated=False):
     initial = result["withBase"]
     base = initial["document"]["url"]
     entries = [{"url": original, "originalUrl": original} for _ in range(2)]
     phases = (
         ("addFragment", 1, 1, base + "#unicode", original),
         ("backFromFragment", 2, 0, base, base),
+        ("forwardToFragment", 2, 1, base, base),
+        ("returnFromFragment", 2, 0, base, base),
     )
     fragment_observations = result.get("fragments", {})
     errors, callbacks = [], []
@@ -69,6 +93,8 @@ def validate_fragments(result, original):
             "document": {**initial["document"], "href": url, "baseURI": url, "url": url, "hashChanges": changes},
             "history": {"index": index, "entries": entries},
         }
+        if activated:
+            expected["document"]["trustedClick"] = True
         if fragment_observations.get(phase) != expected:
             errors.append(f"inline fragment URL, history or document mismatch: {phase}")
         callbacks.append({"phase": phase, "kind": "pageFinished", "url": callback_url, "owner": True, "onUi": True})
@@ -83,14 +109,17 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     if https_server is not None:
         with https_server.local_content_lock:
             events.extend(https_server.local_content_events.get(result.get("token"), []))
-    errors = validate(result, http_events)
-    if not errors:
+    fresh_null = extras.get("freshInlineNull") == "true"
+    errors = validate_fresh_inline_null(result, events) if fresh_null else validate(result, http_events)
+    if not errors and not fresh_null:
         token = result["token"]
-        original = "data:text/html;charset=utf-8;base64,"
+        original = ORIGINAL_INLINE_URL
+        activated_fragments = extras.get("activatedInlineFragments") == "true"
+        fragments = activated_fragments or extras.get("inlineFragments") == "true"
         origins = {"withBase": extras["baseUrl"]}
         if "httpReload" in result:
             origins["httpReload"] = extras["baseUrl"]
-        elif extras.get("inlineFragments") == "true":
+        elif fragments:
             errors.append("missing inline fragment fixture setup")
         origins["nullBase"] = None
         if https_server is not None:
@@ -112,8 +141,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
             for callback in ("pageStarted", "pageFinished"):
                 expected_callbacks.append({"phase": name, "kind": callback, "url": url,
                                            "owner": True, "onUi": True})
-            if name == "httpReload" and extras.get("inlineFragments") == "true":
-                fragment_errors, fragment_callbacks = validate_fragments(result, original)
+            if name == "httpReload" and fragments:
+                fragment_errors, fragment_callbacks = validate_fragments(result, original, activated=activated_fragments)
                 errors.extend(fragment_errors)
                 expected_callbacks.extend(fragment_callbacks)
             if origin is not None:
