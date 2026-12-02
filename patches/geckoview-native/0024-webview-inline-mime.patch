@@ -1,0 +1,23 @@
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -9180,9 +9180,17 @@
+     const nsAString& aWebViewInlineHtml, const nsACString& aWebViewInlineMime) {
+   nsCOMPtr<nsIChannel> channel;
+   if (!aWebViewInlineHtml.IsVoid()) {
+-    MOZ_TRY(NS_NewInputStreamChannelInternal(getter_AddRefs(channel), aURI,
+-                                             aWebViewInlineHtml,
+-                                             aWebViewInlineMime, aLoadInfo));
++    nsAutoCString contentType, charset;
++    bool hadCharset = false;
++    net_ParseContentType(aWebViewInlineMime, contentType, charset, &hadCharset);
++    MOZ_TRY(NS_NewInputStreamChannelInternal(
++        getter_AddRefs(channel), aURI, aWebViewInlineHtml,
++        contentType.IsEmpty() ? aWebViewInlineMime : contentType, aLoadInfo));
++    // Android serializes the string as UTF-8 but an explicit MIME charset
++    // describes how the document parser decodes those bytes.
++    if (hadCharset && !charset.IsEmpty()) {
++      MOZ_TRY(channel->SetContentCharset(charset));
++    }
+     nsCOMPtr<nsIWritablePropertyBag2> properties = do_QueryInterface(channel);
+     NS_ENSURE_TRUE(properties, NS_ERROR_UNEXPECTED);
+     MOZ_TRY(properties->SetPropertyAsBool(u"webViewInlineDocument"_ns, true));

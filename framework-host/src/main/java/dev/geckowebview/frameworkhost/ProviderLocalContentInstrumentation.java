@@ -7,12 +7,14 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Base64;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -35,7 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
-    private boolean checkInlineOriginPolicy;
+    private boolean checkInlineOriginPolicy, checkInlineMime;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -50,6 +52,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         activateInlineFragment = Boolean.parseBoolean(args.getString("activatedInlineFragments"));
         freshInlineNull = Boolean.parseBoolean(args.getString("freshInlineNull"));
         checkInlineOriginPolicy = Boolean.parseBoolean(args.getString("inlineOriginPolicy"));
+        checkInlineMime = Boolean.parseBoolean(args.getString("inlineMime"));
         start();
     }
 
@@ -273,6 +276,30 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             new JSONObject().put("allowed", crossOrigin + "allow-null").put("denied", crossOrigin + "deny"), false));
     }
 
+    private void probeInlineMime(JSONObject cases, String label, String baseUrl, String data,
+                                 String mime, String encoding) throws Exception {
+        String historyUrl = base + "/local-content/" + token + "/history-" + label;
+        JSONObject loaded = observeLoad(label, () -> view.loadDataWithBaseURL(baseUrl, data, mime, encoding, historyUrl));
+        JSONObject representation = observeDocument("mime:document.contentType,charset:document.characterSet,"
+            + "body:document.body?.textContent??'',markup:!!document.querySelector('em')").getJSONObject("document");
+        cases.put(label, loaded.put("representation", representation));
+    }
+
+    private void captureInlineMime(JSONObject result) throws Exception {
+        String path = base + "/local-content/" + token + "/mime/";
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>café 世界</p>";
+        String encoded = Base64.encodeToString(html.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
+        JSONObject cases = new JSONObject();
+        result.put("mimeCases", cases);
+        probeInlineMime(cases, "base64Inline", path + "base64/", encoded, "text/html", "base64");
+        probeInlineMime(cases, "plainUtf8Inline", path + "plain/", "café 世界 + %26 <em>literal</em>",
+            "text/plain", "UTF-8");
+        probeInlineMime(cases, "mimeCharsetInline", path + "charset/", html,
+            "text/html; charset=windows-1252", "windows-1252");
+        probeInlineMime(cases, "base64DataBase", "data:text/html,ignored", encoded,
+            "text/html; charset=utf-8", "base64");
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -294,6 +321,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 result.put("history", readHistory());
             } else if (checkInlineOriginPolicy) {
                 captureInlineOriginPolicy(result);
+            } else if (checkInlineMime) {
+                captureInlineMime(result);
             } else {
                 captureInlinePages(result);
             }
