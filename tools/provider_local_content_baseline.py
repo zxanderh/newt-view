@@ -3,48 +3,15 @@
 import argparse
 import datetime
 import hashlib
-import http.server
 import json
 import pathlib
 import re
-import threading
 import traceback
 
-import provider_trial as trial
+import waydroid
 
-PACKAGE = trial.FRAMEWORK_PACKAGE
+PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = PACKAGE + "/.ProviderLocalContentInstrumentation"
-PNG_1X1 = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082")
-
-
-class LocalContentFixture(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):
-        token = self.path.split("/", 3)[2] if self.path.startswith("/local-content/") else ""
-        row = {"method": "GET", "path": self.path, "host": self.headers.get("Host"),
-               "referer": self.headers.get("Referer")}
-        with self.server.lock:
-            self.server.events.setdefault(token, []).append(row)
-        if self.path.endswith("/relative.png"):
-            body, mime = PNG_1X1, "image/png"
-        elif self.path.endswith("/history-entry"):
-            body, mime = b"history entry should not be fetched", "text/plain"
-        else:
-            body, mime = b"not found", "text/plain"
-            self.send_response(404)
-            self.send_header("Content-Type", mime)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
-        self.send_response(200)
-        self.send_header("Content-Type", mime)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *_):
-        pass
 
 
 def validate(result, fixture_events):
@@ -73,7 +40,9 @@ def validate(result, fixture_events):
             errors.append("null-base Unicode payload did not survive")
     expected_path = f"/local-content/{token}/base/relative.png" if token else None
     image_hits = [event for event in fixture_events if event.get("path") == expected_path]
-    if len(image_hits) != 1:
+    if "httpReload" in result and len(image_hits) != 2:
+        errors.append("HTTP inline load and reload did not each request the image")
+    elif "httpReload" not in result and len(image_hits) != 1:
         errors.append("relative base-URL image did not make exactly one fixture request")
     if any(event.get("path") == f"/local-content/{token}/history-entry" for event in fixture_events):
         errors.append("history URL was fetched")
@@ -83,7 +52,75 @@ def validate(result, fixture_events):
     return errors
 
 
+def run_local_content_scenario(device, extras, out, label, http_server, https_server=None, baseline=None):
+    result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, 75)
+    with http_server.local_content_lock:
+        http_events = list(http_server.local_content_events.get(result.get("token"), []))
+    events = list(http_events)
+    if https_server is not None:
+        with https_server.local_content_lock:
+            events.extend(https_server.local_content_events.get(result.get("token"), []))
+    errors = validate(result, http_events)
+    if not errors:
+        token = result["token"]
+        original = "data:text/html;charset=utf-8;base64,"
+        origins = {"withBase": extras["baseUrl"]}
+        if "httpReload" in result:
+            origins["httpReload"] = extras["baseUrl"]
+        origins["nullBase"] = None
+        if https_server is not None:
+            origins["withHttps"] = extras["httpsBaseUrl"]
+        expected_events, expected_callbacks = [], []
+        for name, origin in origins.items():
+            path = f"/local-content/{token}"
+            url = "about:blank" if origin is None else origin + path + "/base/"
+            history_url = "about:blank" if origin is None else origin + path + "/history-entry"
+            item = result.get(name, {})
+            document = item.get("document")
+            if not isinstance(document, dict):
+                document = {}
+            if (item.get("url") != history_url or item.get("callbackUrl") != url
+                    or item.get("originalUrl") != original
+                    or any(document.get(key) != url for key in ("href", "url", "baseURI"))
+                    or any(document.get(key) != (origin or "null") for key in ("origin", "realmOrigin"))):
+                errors.append(f"inline URL or origin mismatch: {name}")
+            for callback in ("pageStarted", "pageFinished"):
+                expected_callbacks.append({"phase": name, "kind": callback, "url": url,
+                                           "owner": True, "onUi": True})
+            if origin is not None:
+                if (document.get("text") != "café 世界" or document.get("imageComplete") is not True
+                        or document.get("imageNaturalWidth") != 1):
+                    errors.append(f"inline document or relative image did not load: {name}")
+                expected_events.append({"method": "GET", "path": path + "/base/relative.png",
+                                        "host": origin.split("://", 1)[1], "referer": url})
+        if result.get("callbacks") != expected_callbacks:
+            errors.append("inline page start/finish trace mismatch")
+        if events != expected_events:
+            errors.append("inline network trace differs from the expected relative resource loads")
+        history_size = 3 if https_server is not None else 2
+        expected_history = {"index": history_size - 1,
+                            "entries": [{"url": original, "originalUrl": original} for _ in range(history_size)]}
+        if result.get("history") != expected_history:
+            errors.append("inline back/forward list URL mismatch")
+        if baseline is not None:
+            for name in origins:
+                actual = json.dumps(result.get(name), sort_keys=True).replace(token, "<token>")
+                expected = json.dumps(baseline.get(name), sort_keys=True).replace(baseline["token"], "<token>")
+                if actual != expected:
+                    errors.append(f"stock and candidate observations disagree: {name}")
+
+    result["fixtureEvents"] = events
+    result["checks"] = {"inlineContent": {"passed": not errors, "errors": errors}}
+    result["passed"] = bool(result.get("passed")) and not errors
+    if not result["passed"]:
+        result["status"] = "failed"
+    (out / f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def main():
+    import provider_trial as trial
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial")
     parser.add_argument("--apk", type=pathlib.Path, default=trial.ROOT / "framework-host/build/outputs/apk/debug/framework-host-debug.apk")
@@ -95,9 +132,6 @@ def main():
     report = {"status": "failed", "scope": "Stock observation only; not a provider conformance result",
               "providerSelectionAttempted": False}
     before = None
-    server = None
-    thread = None
-    mapped = False
     try:
         identity = device.identity()
         report["identity"] = identity
@@ -112,21 +146,11 @@ def main():
         report["providerBefore"] = before
         report["apkSha256"] = hashlib.sha256(args.apk.read_bytes()).hexdigest()
         report["install"] = device.install(args.apk, out, "framework-host")
-        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), LocalContentFixture)
-        server.events = {}
-        server.lock = threading.Lock()
-        port = server.server_address[1]
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        device.adb("reverse", "--no-rebind", f"tcp:{port}", f"tcp:{port}")
-        mapped = True
-        base = f"http://127.0.0.1:{port}"
-        result = device.run_instrumentation(PACKAGE, COMPONENT,
-            {"expectedProvider": before["package"], "baseUrl": base}, out, "local-content", 75)
-        with server.lock:
-            fixture_events = list(server.events.get(result.get("token"), []))
-        errors = validate(result, fixture_events)
-        report.update(observations=result, fixtureEvents=fixture_events, validationErrors=errors)
+        with waydroid.fixtures(device) as (base, server):
+            result = run_local_content_scenario(device, {"expectedProvider": before["package"],
+                "baseUrl": base}, out, "local-content", server)
+        errors = result["checks"]["inlineContent"]["errors"]
+        report.update(observations=result, fixtureEvents=result["fixtureEvents"], validationErrors=errors)
         if errors:
             raise RuntimeError("Stock local-content capture is incomplete: " + "; ".join(errors))
         report["status"] = "recorded"
@@ -134,16 +158,6 @@ def main():
         report["error"] = str(error) or error.__class__.__name__
         report["traceback"] = traceback.format_exc()
     finally:
-        if mapped:
-            try:
-                device.adb("reverse", "--remove", f"tcp:{port}", check=False, timeout=10)
-            except Exception:
-                pass
-        if server is not None:
-            server.shutdown()
-            server.server_close()
-        if thread is not None:
-            thread.join(timeout=5)
         if before is not None:
             try:
                 device.force_stop(PACKAGE)

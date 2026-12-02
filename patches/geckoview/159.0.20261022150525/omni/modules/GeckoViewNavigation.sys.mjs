@@ -151,6 +151,7 @@ export class GeckoViewNavigation extends GeckoViewModule {
       "GeckoView:GoForward",
       "GeckoView:GotoHistoryIndex",
       "GeckoView:LoadUri",
+      "GeckoView:WebViewLoadInline",
       "GeckoView:Reload",
       "GeckoView:Stop",
       "GeckoView:PurgeHistory",
@@ -187,7 +188,7 @@ export class GeckoViewNavigation extends GeckoViewModule {
   }
 
   // Bundle event handler.
-  async onEvent(aEvent, aData) {
+  async onEvent(aEvent, aData, aCallback) {
     debug`onEvent: event=${aEvent}`;
 
     switch (aEvent) {
@@ -200,6 +201,29 @@ export class GeckoViewNavigation extends GeckoViewModule {
       case "GeckoView:GotoHistoryIndex":
         this.browser.gotoIndex(aData.index);
         break;
+      case "GeckoView:WebViewLoadInline": {
+        try {
+          await this.moduleManager.webViewCookiePolicyReady;
+          const context = this.browser.browsingContext;
+          if (!this.isAndroidWebView || !context.isContent) {
+            throw new Error("Inline loads require an Android WebView");
+          }
+          const uri = Services.io.newURI(aData.uri);
+          // The app already supplied the document. Skip the speculative connection.
+          context.loadURI(uri, {
+            loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_DISALLOW_INHERIT_PRINCIPAL |
+              Ci.nsIWebNavigation.LOAD_FLAGS_BYPASS_LOAD_URI_DELEGATE,
+            triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+            webViewInlineHtml: aData.html,
+            webViewInlineMime: aData.mime,
+            webViewHistoryUrl: aData.historyUrl,
+          });
+          aCallback.onSuccess();
+        } catch (error) {
+          aCallback.onError(String(error));
+        }
+        break;
+      }
       case "GeckoView:LoadUri": {
         await this.moduleManager.webViewCookiePolicyReady;
         const {
@@ -760,7 +784,9 @@ export class GeckoViewNavigation extends GeckoViewModule {
 
     // We manually fire the initial about:blank messages to make sure that we
     // consistently send them so there's nothing to do here.
-    const ignore = this._initialAboutBlank && fixedURI.spec === "about:blank";
+    const inlineLoad = aRequest instanceof Ci.nsIChannel &&
+      aRequest.originalURI?.schemeIs("data") && !fixedURI.schemeIs("data");
+    const ignore = this._initialAboutBlank && fixedURI.spec === "about:blank" && !inlineLoad;
     this._initialAboutBlank = false;
 
     if (ignore) {
@@ -816,6 +842,15 @@ export class GeckoViewNavigation extends GeckoViewModule {
           ? this.window.document.hasValidTransientUserGestureActivation
           : false,
     };
+    if (this.isAndroidWebView && message.isTopLevel) {
+      const history = this.browser.browsingContext.sessionHistory;
+      if (history?.index >= 0) {
+        const entry = history.getEntryAtIndex(history.index);
+        if (entry.URI?.equals(aLocationURI) && entry.webViewHistoryUrl) {
+          message.webViewHistoryUrl = entry.webViewHistoryUrl;
+        }
+      }
+    }
     lazy.TranslationsParent.onLocationChange(
       this.window,
       aLocationURI,

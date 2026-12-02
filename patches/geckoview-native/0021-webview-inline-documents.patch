@@ -1,0 +1,418 @@
+--- a/dom/chrome-webidl/LoadURIOptions.webidl
++++ b/dom/chrome-webidl/LoadURIOptions.webidl
+@@ -21,6 +21,11 @@
+ dictionary LoadURIOptions {
+   // Explicit app headers on a parent-initiated Android WebView load.
+   DOMString webViewNavigationHeaders = "";
++
++  // UTF-8 inline document supplied by the Android WebView host through chrome.
++  DOMString? webViewInlineHtml = null;
++  ByteString webViewInlineMime = "text/html";
++  DOMString webViewHistoryUrl = "";
+
+   /**
+    * The principal that initiated the load.
+--- a/docshell/shistory/nsSHEntryShared.h
++++ b/docshell/shistory/nsSHEntryShared.h
+@@ -18,7 +18,9 @@
+ #include "nsStructuredCloneContainer.h"
+ #include "nsStubMutationObserver.h"
+
++#include "mozilla/Maybe.h"
+ #include "mozilla/UniquePtr.h"
++#include "nsIURI.h"
+
+ class nsISHEntry;
+ class nsISHistory;
+@@ -89,6 +91,14 @@
+  * SHEntrySharedParentState holds the shared state that can live in the parent
+  * process.
+  */
++struct WebViewInlinePage {
++  nsCOMPtr<nsIURI> mDocumentURI;
++  uint64_t mBrowserId;
++  nsString mHtml;
++  nsCString mMime;
++  nsString mHistoryUrl;
++};
++
+ class SHEntrySharedParentState : public SHEntrySharedState {
+  public:
+   friend class SessionHistoryInfo;
+@@ -136,6 +146,10 @@
+   nsID mDocShellID{};
+
+   nsIntRect mViewerBounds{0, 0, 0, 0};
++
++  // App-supplied content stays in parent-owned history. A renderer can
++  // reference an existing entry but cannot supply or change its payload.
++  Maybe<WebViewInlinePage> mWebViewInlinePage;
+
+   uint32_t mLastTouched = 0;
+
+--- a/docshell/shistory/nsSHEntryShared.cpp
++++ b/docshell/shistory/nsSHEntryShared.cpp
+@@ -101,6 +101,7 @@
+   mDynamicallyCreated = aEntry->mDynamicallyCreated;
+   mCacheKey = aEntry->mCacheKey;
+   mLastTouched = aEntry->mLastTouched;
++  mWebViewInlinePage = aEntry->mWebViewInlinePage;
+ }
+
+ void dom::SHEntrySharedParentState::NotifyListenersDocumentViewerEvicted() {
+--- a/docshell/base/nsDocShellLoadState.h
++++ b/docshell/base/nsDocShellLoadState.h
+@@ -236,6 +236,14 @@
+
+   void SetHeadersStream(nsIInputStream* aHeadersStream);
+
++  const mozilla::Maybe<mozilla::dom::WebViewInlinePage>& InlineWebViewPage() const {
++    return mWebViewInlinePage;
++  }
++  void SetInlineWebViewPage(const mozilla::dom::WebViewInlinePage& aPage) {
++    mWebViewInlinePage = mozilla::Some(aPage);
++    ProhibitInitialAboutBlankHandling();
++  }
++
+   const nsCString& ParentWebViewNavigationHeaders() const {
+     return mParentWebViewNavigationHeaders;
+   }
+@@ -677,6 +685,7 @@
+   nsCOMPtr<nsIInputStream> mHeadersStream;
+   // Restored only from the validated original parent load state, never IPC.
+   nsCString mParentWebViewNavigationHeaders;
++  mozilla::Maybe<mozilla::dom::WebViewInlinePage> mWebViewInlinePage;
+
+   // When set, the load will be interpreted as a srcdoc load, where contents of
+   // this string will be loaded instead of the URI. Setting srcdocData sets
+--- a/docshell/base/nsDocShellLoadState.cpp
++++ b/docshell/base/nsDocShellLoadState.cpp
+@@ -226,6 +226,7 @@
+       // the original state.
+       mParentWebViewNavigationHeaders =
+           std::move(originalState->mParentWebViewNavigationHeaders);
++      mWebViewInlinePage = std::move(originalState->mWebViewInlinePage);
+       mSpeculativeListener = originalState->TakeSpeculativeListener();
+       MOZ_ASSERT(mHasSpeculativeListener == !!mSpeculativeListener);
+     } else {
+@@ -361,6 +362,7 @@
+       mPostDataStream(aOther.mPostDataStream),
+       mHeadersStream(aOther.mHeadersStream),
+       mParentWebViewNavigationHeaders(aOther.mParentWebViewNavigationHeaders),
++      mWebViewInlinePage(aOther.mWebViewInlinePage),
+       mSrcdocData(aOther.mSrcdocData),
+       mSourceBrowsingContext(aOther.mSourceBrowsingContext),
+       mBaseURI(aOther.mBaseURI),
+@@ -680,6 +682,26 @@
+                    NS_ERROR_DOM_SECURITY_ERR);
+     CopyUTF16toUTF8(aLoadURIOptions.mWebViewNavigationHeaders,
+                    loadState->mParentWebViewNavigationHeaders);
++  }
++  if (!aLoadURIOptions.mWebViewInlineHtml.IsVoid()) {
++    NS_ENSURE_TRUE(XRE_IsParentProcess() && aBrowsingContext &&
++                       aBrowsingContext->IsTopContent() &&
++                       aLoadURIOptions.mTriggeringPrincipal &&
++                       aLoadURIOptions.mTriggeringPrincipal->IsSystemPrincipal() &&
++                       (aURI->SchemeIs("http") || aURI->SchemeIs("https") ||
++                        aURI->GetSpecOrDefault().EqualsLiteral("about:blank")),
++                   NS_ERROR_DOM_SECURITY_ERR);
++
++    loadState->SetInlineWebViewPage(WebViewInlinePage{
++        aURI, aBrowsingContext->GetBrowserId(), aLoadURIOptions.mWebViewInlineHtml,
++        aLoadURIOptions.mWebViewInlineMime, aLoadURIOptions.mWebViewHistoryUrl});
++    nsCOMPtr<nsIURI> originalURI;
++    MOZ_TRY(NS_NewURI(getter_AddRefs(originalURI),
++                      "data:"_ns + aLoadURIOptions.mWebViewInlineMime +
++                          ";charset=utf-8;base64,"_ns));
++    loadState->SetOriginalURI(originalURI);
++    loadState->SetResultPrincipalURI(aURI);
++    loadState->SetResultPrincipalURIIsSome(true);
+   }
+   loadState->SetBaseURI(aLoadURIOptions.mBaseURI);
+   loadState->SetTriggeringPrincipal(aLoadURIOptions.mTriggeringPrincipal);
+--- a/docshell/base/nsDocShell.h
++++ b/docshell/base/nsDocShell.h
+@@ -392,7 +392,9 @@
+   static nsresult CreateRealChannelForDocument(
+       nsIChannel** aChannel, nsIURI* aURI, nsILoadInfo* aLoadInfo,
+       nsIInterfaceRequestor* aCallbacks, nsLoadFlags aLoadFlags,
+-      const nsAString& aSrcdoc, nsIURI* aBaseURI);
++      const nsAString& aSrcdoc, nsIURI* aBaseURI,
++      const nsAString& aWebViewInlineHtml = VoidString(),
++      const nsACString& aWebViewInlineMime = EmptyCString());
+
+   // Creates a real (not DocumentChannel) channel, and configures it using the
+   // supplied nsDocShellLoadState.
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -9144,9 +9144,18 @@
+ /* static */ nsresult nsDocShell::CreateRealChannelForDocument(
+     nsIChannel** aChannel, nsIURI* aURI, nsILoadInfo* aLoadInfo,
+     nsIInterfaceRequestor* aCallbacks, nsLoadFlags aLoadFlags,
+-    const nsAString& aSrcdoc, nsIURI* aBaseURI) {
++    const nsAString& aSrcdoc, nsIURI* aBaseURI,
++    const nsAString& aWebViewInlineHtml, const nsACString& aWebViewInlineMime) {
+   nsCOMPtr<nsIChannel> channel;
+-  if (aSrcdoc.IsVoid()) {
++  if (!aWebViewInlineHtml.IsVoid()) {
++    MOZ_TRY(NS_NewInputStreamChannelInternal(getter_AddRefs(channel), aURI,
++                                             aWebViewInlineHtml,
++                                             aWebViewInlineMime, aLoadInfo));
++    nsCOMPtr<nsIWritablePropertyBag2> properties = do_QueryInterface(channel);
++    NS_ENSURE_TRUE(properties, NS_ERROR_UNEXPECTED);
++    MOZ_TRY(properties->SetPropertyAsBool(u"webViewInlineDocument"_ns, true));
++    MOZ_TRY(channel->SetNotificationCallbacks(aCallbacks));
++  } else if (aSrcdoc.IsVoid()) {
+     MOZ_TRY(NS_NewChannelInternal(getter_AddRefs(channel), aURI, aLoadInfo,
+                                   nullptr,  // PerformanceStorage
+                                   nullptr,  // loadGroup
+@@ -9236,7 +9245,10 @@
+   }
+
+   // Strip the target query parameters before creating the channel.
+-  aLoadState->MaybeStripTrackerQueryStrings(aBrowsingContext);
++  const auto& inlinePage = aLoadState->InlineWebViewPage();
++  if (!inlinePage) {
++    aLoadState->MaybeStripTrackerQueryStrings(aBrowsingContext);
++  }
+
+   OriginAttributes attrs;
+
+@@ -9273,9 +9285,22 @@
+   aLoadInfo->SetUnstrippedURI(aLoadState->GetUnstrippedURI());
+
+   nsCOMPtr<nsIChannel> channel;
+-  aRv = CreateRealChannelForDocument(getter_AddRefs(channel), aLoadState->URI(),
+-                                     aLoadInfo, aCallbacks, aLoadFlags, srcdoc,
+-                                     aLoadState->BaseURI());
++  if (inlinePage) {
++    bool sameDocumentURI = false;
++    if (!XRE_IsParentProcess() || !aBrowsingContext->IsTopContent() ||
++        aBrowsingContext->GetBrowserId() != inlinePage->mBrowserId ||
++        NS_FAILED(inlinePage->mDocumentURI->EqualsExceptRef(aLoadState->URI(),
++                                                          &sameDocumentURI)) ||
++        !sameDocumentURI) {
++      aRv = NS_ERROR_DOM_SECURITY_ERR;
++      return false;
++    }
++  }
++  aRv = CreateRealChannelForDocument(
++      getter_AddRefs(channel), aLoadState->URI(), aLoadInfo, aCallbacks,
++      aLoadFlags, srcdoc, aLoadState->BaseURI(),
++      inlinePage ? inlinePage->mHtml : VoidString(),
++      inlinePage ? inlinePage->mMime : EmptyCString());
+   NS_ENSURE_SUCCESS(aRv, false);
+
+   if (!channel) {
+--- a/docshell/shistory/SessionHistoryEntry.h
++++ b/docshell/shistory/SessionHistoryEntry.h
+@@ -126,6 +126,7 @@
+   const Maybe<nsString>& GetSrcdocData() const { return mSrcdocData; }
+
+   nsIURI* GetBaseURI() const { return mBaseURI; }
++  void GetWebViewHistoryUrl(nsAString& aUrl) const;
+
+   void SetLoadReplace(bool aLoadReplace) { mLoadReplace = aLoadReplace; }
+
+--- a/docshell/shistory/SessionHistoryEntry.cpp
++++ b/docshell/shistory/SessionHistoryEntry.cpp
+@@ -76,6 +76,11 @@
+           aLoadState->TypeHint())) {
+   MOZ_DIAGNOSTIC_ASSERT(!mURI->SchemeIs("javascript"));
+
++  if (XRE_IsParentProcess() && aLoadState->InlineWebViewPage()) {
++    static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mWebViewInlinePage =
++        aLoadState->InlineWebViewPage();
++  }
++
+   // Verify the documented purpose of mBaseURI.
+   MOZ_DIAGNOSTIC_ASSERT(
+       !mBaseURI || mSrcdocData ||
+@@ -266,7 +271,29 @@
+       aSaveLayoutStateFlag;
+ }
+
++void SessionHistoryInfo::GetWebViewHistoryUrl(nsAString& aUrl) const {
++  aUrl.Truncate();
++  if (XRE_IsParentProcess()) {
++    const auto& page =
++        static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mWebViewInlinePage;
++    bool sameURI = false;
++    if (page && mURI && NS_SUCCEEDED(page->mDocumentURI->Equals(mURI, &sameURI)) &&
++        sameURI) {
++      aUrl = page->mHistoryUrl;
++    }
++  }
++}
++
+ void SessionHistoryInfo::FillLoadInfo(nsDocShellLoadState& aLoadState) const {
++  if (XRE_IsParentProcess()) {
++    const auto& page =
++        static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mWebViewInlinePage;
++    bool sameURI = false;
++    if (page && mURI && NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(mURI, &sameURI)) &&
++        sameURI) {
++      aLoadState.SetInlineWebViewPage(*page);
++    }
++  }
+   aLoadState.SetOriginalURI(mOriginalURI);
+   aLoadState.SetMaybeResultPrincipalURI(Some(mResultPrincipalURI));
+   aLoadState.SetUnstrippedURI(mUnstrippedURI);
+@@ -534,6 +561,12 @@
+ SessionHistoryEntry::GetOriginalURI(nsIURI** aOriginalURI) {
+   nsCOMPtr<nsIURI> originalURI = mInfo->mOriginalURI;
+   originalURI.forget(aOriginalURI);
++  return NS_OK;
++}
++
++NS_IMETHODIMP
++SessionHistoryEntry::GetWebViewHistoryUrl(nsAString& aUrl) {
++  mInfo->GetWebViewHistoryUrl(aUrl);
+   return NS_OK;
+ }
+
+--- a/docshell/shistory/nsISHEntry.idl
++++ b/docshell/shistory/nsISHEntry.idl
+@@ -58,6 +58,8 @@
+      * redirect this attribute holds the original URI.
+      */
+     [infallible] attribute nsIURI originalURI;
++
++    readonly attribute AString webViewHistoryUrl;
+
+     /**
+      * URL as stored from nsILoadInfo.resultPrincipalURI.  See nsILoadInfo
+--- a/netwerk/ipc/NeckoChannelParams.ipdlh
++++ b/netwerk/ipc/NeckoChannelParams.ipdlh
+@@ -565,6 +565,8 @@
+   uint32_t loadStateLoadType;
+   nullable nsDOMNavigationTiming timing;
+   nsString srcdocData;
++  nsString webViewInlineHtml;
++  nsCString webViewInlineMime;
+   nullable nsIURI baseUri;
+   LoadingSessionHistoryInfo? loadingSessionHistoryInfo;
+   uint64_t loadIdentifier;
+--- a/netwerk/ipc/DocumentLoadListener.h
++++ b/netwerk/ipc/DocumentLoadListener.h
+@@ -550,6 +550,8 @@
+   nsTArray<StreamFilterRequest> mStreamFilterRequests;
+
+   nsString mSrcdocData;
++  nsString mWebViewInlineHtml = VoidString();
++  nsCString mWebViewInlineMime;
+   nsCOMPtr<nsIURI> mBaseURI;
+
+   mozilla::UniquePtr<mozilla::dom::LoadingSessionHistoryInfo>
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -1195,6 +1195,10 @@
+   mLoadStateInternalLoadFlags = aLoadState->InternalLoadFlags();
+   mLoadStateLoadType = aLoadState->LoadType();
+   mSrcdocData = aLoadState->SrcdocData();
++  if (const auto& inlinePage = aLoadState->InlineWebViewPage()) {
++    mWebViewInlineHtml = inlinePage->mHtml;
++    mWebViewInlineMime = inlinePage->mMime;
++  }
+   mBaseURI = aLoadState->BaseURI();
+   mOriginalUriString = aLoadState->GetOriginalURIString();
+   if (documentContext) {
+@@ -1944,6 +1948,8 @@
+   aArgs.redirectFlags() = aRedirectFlags;
+   aArgs.properties() = do_QueryObject(mChannel);
+   aArgs.srcdocData() = mSrcdocData;
++  aArgs.webViewInlineHtml() = mWebViewInlineHtml;
++  aArgs.webViewInlineMime() = mWebViewInlineMime;
+   aArgs.baseUri() = mBaseURI;
+   aArgs.loadStateExternalLoadFlags() = mLoadStateExternalLoadFlags;
+   aArgs.loadStateInternalLoadFlags() = mLoadStateInternalLoadFlags;
+--- a/dom/ipc/ContentChild.cpp
++++ b/dom/ipc/ContentChild.cpp
+@@ -3522,7 +3522,8 @@
+              aArgs.srcdocData().IsVoid());
+   rv = nsDocShell::CreateRealChannelForDocument(
+       getter_AddRefs(newChannel), aArgs.uri(), loadInfo, nullptr,
+-      aArgs.newLoadFlags(), aArgs.srcdocData(), aArgs.baseUri());
++      aArgs.newLoadFlags(), aArgs.srcdocData(), aArgs.baseUri(),
++      aArgs.webViewInlineHtml(), aArgs.webViewInlineMime());
+
+   if (RefPtr<HttpBaseChannel> httpChannel = do_QueryObject(newChannel)) {
+     httpChannel->SetEarlyHints(std::move(aArgs.earlyHints()));
+--- a/netwerk/ipc/DocumentChannelChild.cpp
++++ b/netwerk/ipc/DocumentChannelChild.cpp
+@@ -265,7 +265,8 @@
+              aArgs.srcdocData().IsVoid());
+   nsresult rv = nsDocShell::CreateRealChannelForDocument(
+       getter_AddRefs(newChannel), aArgs.uri(), loadInfo, nullptr,
+-      aArgs.newLoadFlags(), aArgs.srcdocData(), aArgs.baseUri());
++      aArgs.newLoadFlags(), aArgs.srcdocData(), aArgs.baseUri(),
++      aArgs.webViewInlineHtml(), aArgs.webViewInlineMime());
+   if (newChannel) {
+     newChannel->SetLoadGroup(mLoadGroup);
+   }
+--- a/mobile/shared/modules/geckoview/GeckoViewProgress.sys.mjs
++++ b/mobile/shared/modules/geckoview/GeckoViewProgress.sys.mjs
+@@ -457,11 +457,12 @@
+     this._uri = null;
+   }
+
+-  start(aUri) {
++  start(aUri, aOriginalUri) {
+     this._inProgress = true;
+     this._uri = aUri;
+     this.eventDispatcher.sendRequest("GeckoView:PageStart", {
+       uri: aUri,
++      originalUri: aOriginalUri,
+     });
+   }
+
+@@ -493,12 +494,13 @@
+       return;
+     }
+
+-    const { displaySpec } = aRequest.QueryInterface(Ci.nsIChannel).URI;
++    const channel = aRequest.QueryInterface(Ci.nsIChannel);
++    const { displaySpec } = channel.URI;
+     const isStart = (aStateFlags & Ci.nsIWebProgressListener.STATE_START) != 0;
+     const isStop = (aStateFlags & Ci.nsIWebProgressListener.STATE_STOP) != 0;
+
+     if (isStart) {
+-      this.start(displaySpec);
++      this.start(displaySpec, channel.originalURI?.spec);
+     } else if (isStop && !aWebProgress.isLoadingDocument) {
+       this.stop(aStatus == Cr.NS_OK);
+     }
+--- a/dom/html/nsHTMLDocument.cpp
++++ b/dom/html/nsHTMLDocument.cpp
+@@ -73,6 +73,7 @@
+ #include "nsHtml5TreeOpExecutor.h"
+ #include "nsIContent.h"
+ #include "nsIFrame.h"
++#include "nsIPropertyBag2.h"
+ #include "nsIRequest.h"
+ #include "nsMimeTypes.h"
+ #include "nsNodeInfoManager.h"
+@@ -340,6 +341,14 @@
+   }
+
+   nsCOMPtr<nsIDocShell> docShell(do_QueryInterface(aContainer));
++
++  bool webViewInlineDocument = false;
++  if (view && NS_IsAboutBlank(uri)) {
++    if (nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(aChannel)) {
++      (void)properties->GetPropertyAsBool(u"webViewInlineDocument"_ns,
++                                         &webViewInlineDocument);
++    }
++  }
+
+   bool loadWithPrototype = false;
+   RefPtr<nsHtml5Parser> html5Parser;
+@@ -354,7 +363,7 @@
+       }
+     } else if (mViewSource && !html) {
+       html5Parser->MarkAsNotScriptCreated("view-source-xml");
+-    } else if (view && NS_IsAboutBlank(uri)) {
++    } else if (view && NS_IsAboutBlank(uri) && !webViewInlineDocument) {
+       // Sadness: There are Chromium-originating WPTs that assume that
+       // as soon as `iframe.contentWindow.location.href == "about:blank"`,
+       // the about:blank DOM exists even for _non-initial_ navigations to

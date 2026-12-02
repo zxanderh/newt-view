@@ -201,6 +201,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         server.http_auth_requests = {}
         server.popup_lock = threading.Lock()
         server.popup_requests = {}
+        server.local_content_lock = threading.Lock()
+        server.local_content_events = {}
 
     @staticmethod
     def gate_evidence(server):
@@ -223,6 +225,19 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
+        local = re.fullmatch(r"/local-content/([A-Za-z0-9_-]{1,96})/(.*)", path)
+        if local:
+            token, resource = local.groups()
+            with self.server.local_content_lock:
+                self.server.local_content_events.setdefault(token, []).append({
+                    "method": self.command, "path": path, "host": self.headers.get("Host"),
+                    "referer": self.headers.get("Referer")})
+            if resource == "base/relative.png":
+                png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082")
+                self._send(200, png, content_type="image/png")
+            else:
+                self._send(404, b"Inline documents and history URLs must not reach the server")
+            return
         if provider_popup_reuse_scenario.handle(self, parsed, "GET"):
             return
         if provider_post_scenario.handle(self, parsed, "GET"):

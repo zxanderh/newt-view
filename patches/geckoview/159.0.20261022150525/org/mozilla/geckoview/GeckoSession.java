@@ -731,11 +731,12 @@ public class GeckoSession {
               final GeckoBundle[] perms = message.getBundleArray("permissions");
               final List<PermissionDelegate.ContentPermission> permList =
                   PermissionDelegate.ContentPermission.fromBundleArray(perms);
-              delegate.onLocationChange(
+              delegate.onWebViewLocationChange(
                   GeckoSession.this,
                   message.getString("uri"),
                   permList,
-                  message.getBoolean("hasUserGesture"));
+                  message.getBoolean("hasUserGesture"),
+                  message.getString("webViewHistoryUrl"));
             }
             delegate.onCanGoBack(GeckoSession.this, message.getBoolean("canGoBack"));
             delegate.onCanGoForward(GeckoSession.this, message.getBoolean("canGoForward"));
@@ -1077,7 +1078,8 @@ public class GeckoSession {
             if (getSelectionActionDelegate() != null) {
               getSelectionActionDelegate().onDismissClipboardPermissionRequest(GeckoSession.this);
             }
-            delegate.onPageStart(GeckoSession.this, message.getString("uri"));
+            delegate.onWebViewPageStart(
+                GeckoSession.this, message.getString("uri"), message.getString("originalUri"));
           } else if ("GeckoView:PageStop".equals(event)) {
             delegate.onPageStop(GeckoSession.this, message.getBoolean("success"));
           } else if ("GeckoView:ProgressChanged".equals(event)) {
@@ -4045,6 +4047,13 @@ public class GeckoSession {
     @UiThread
     default void onPageStart(@NonNull final GeckoSession session, @NonNull final String url) {}
 
+    /** Reports the original channel URL alongside the document URL to the WebView adapter. */
+    default void onWebViewPageStart(
+        @NonNull final GeckoSession session, @NonNull final String url,
+        @Nullable final String originalUrl) {
+      onPageStart(session, url);
+    }
+
     /**
      * A View has finished loading content from the network.
      *
@@ -4812,6 +4821,15 @@ public class GeckoSession {
 
   /** Interface for handling navigation events such as loading, redirects, and location changes. */
   public interface NavigationDelegate {
+    /** Reports the app-visible history URL of an inline WebView document when available. */
+    @UiThread
+    default void onWebViewLocationChange(
+        @NonNull final GeckoSession session, @Nullable final String url,
+        @NonNull final List<PermissionDelegate.ContentPermission> permissions,
+        @NonNull final Boolean hasUserGesture, @Nullable final String historyUrl) {
+      onLocationChange(session, url, permissions, hasUserGesture);
+    }
+
     /**
      * A view has started loading content from the network.
      *

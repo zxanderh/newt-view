@@ -7,6 +7,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.webkit.WebBackForwardList;
+import android.webkit.WebHistoryItem;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.util.UUID;
@@ -22,7 +26,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONArray callbacks = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
-    private String provider, base, token, phase;
+    private String provider, base, httpsBase, token, phase;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -31,6 +35,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         super.onCreate(args);
         provider = args.getString("expectedProvider");
         base = args.getString("baseUrl");
+        httpsBase = args.getString("httpsBaseUrl");
         start();
     }
 
@@ -47,6 +52,10 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     }
 
     private JSONObject load(String label, String baseUrl, String historyUrl, String html) throws Exception {
+        return observeLoad(label, () -> view.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", historyUrl));
+    }
+
+    private JSONObject observeLoad(String label, Runnable navigate) throws Exception {
         phase = label;
         CountDownLatch finished = new CountDownLatch(1);
         AtomicReference<String> callbackUrl = new AtomicReference<>();
@@ -60,19 +69,26 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                     callbackUrl.set(url);
                     finished.countDown();
                 }
+                @Override public void onReceivedError(
+                        WebView actual, WebResourceRequest request, WebResourceError error) {
+                    if (request.isForMainFrame()) {
+                        record("pageError:" + error.getErrorCode(), actual, request.getUrl().toString());
+                        finished.countDown();
+                    }
+                }
             });
-            view.loadDataWithBaseURL(baseUrl, html, "text/html", "UTF-8", historyUrl);
+            navigate.run();
         });
-        require(finished.await(remaining(12000), TimeUnit.MILLISECONDS), "loadDataWithBaseURL callback timed out: " + label);
+        boolean callbackCompleted = finished.await(remaining(10000), TimeUnit.MILLISECONDS);
         if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
-        Thread.sleep(700);
+        if (callbackCompleted) Thread.sleep(700);
         CountDownLatch evaluated = new CountDownLatch(1);
         AtomicReference<String> raw = new AtomicReference<>();
         AtomicReference<String> current = new AtomicReference<>(), original = new AtomicReference<>();
         ui(() -> {
             current.set(view.getUrl());
             original.set(view.getOriginalUrl());
-            view.evaluateJavascript("({href:location.href,origin:location.origin,baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',imageComplete:!!document.getElementById('relative')?.complete,imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
+            view.evaluateJavascript("({href:location.href,origin:location.origin,realmOrigin:self.origin,baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',imageComplete:!!document.getElementById('relative')?.complete,imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
                 if (Looper.myLooper() != Looper.getMainLooper()) callbackFailure.compareAndSet(null, new AssertionError("Evaluation callback off UI"));
                 raw.set(value); evaluated.countDown();
             });
@@ -95,6 +111,18 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         } catch (Throwable error) { callbackFailure.compareAndSet(null, error); }
     }
 
+    private JSONObject readHistory() throws Exception {
+        AtomicReference<WebBackForwardList> snapshot = new AtomicReference<>();
+        ui(() -> snapshot.set(view.copyBackForwardList()));
+        WebBackForwardList history = snapshot.get();
+        JSONArray entries = new JSONArray();
+        for (int index = 0; index < history.getSize(); index++) {
+            WebHistoryItem item = history.getItemAtIndex(index);
+            entries.put(new JSONObject().put("url", item.getUrl()).put("originalUrl", item.getOriginalUrl()));
+        }
+        return new JSONObject().put("index", history.getCurrentIndex()).put("entries", entries);
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -105,6 +133,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 && provider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
             require(base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid fixture base");
             token = UUID.randomUUID().toString();
+            result.put("token", token).put("baseUrl", base);
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = activity.webView;
             ui(() -> view.getSettings().setJavaScriptEnabled(true));
@@ -115,12 +144,19 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 + "<p id='unicode'>café 世界</p><img id='relative' src='relative.png'>";
             JSONObject withBase = load("withBase", hostBase, history, html);
             result.put("withBase", withBase);
+            result.put("httpReload", observeLoad("httpReload", view::reload));
 
             String nullHtml = "<!doctype html><meta charset='utf-8'><p id='unicode'>null base 世界</p>";
             result.put("nullBase", load("nullBase", null, null, nullHtml));
-            result.put("token", token).put("baseUrl", base);
+            if (httpsBase != null) {
+                require(httpsBase.matches("https://localhost:[0-9]{1,5}"), "Invalid HTTPS fixture base");
+                String httpsPath = httpsBase + "/local-content/" + token;
+                result.put("httpsBaseUrl", httpsBase);
+                result.put("withHttps", load("withHttps", httpsPath + "/base/", httpsPath + "/history-entry", html));
+            }
             synchronized (callbacks) { result.put("callbacks", callbacks); }
-            result.put("limitations", "Stock observations only. Covers loadDataWithBaseURL base/history URL behavior and one relative PNG; no local files, assets, content URIs, CSP, CORS, or security policy claims.");
+            result.put("history", readHistory());
+            result.put("limitations", "Inline HTTP(S) and null-base document URLs, origins, callbacks and relative PNGs.");
             passed = true;
             result.put("status", "passed");
         } catch (Throwable error) {

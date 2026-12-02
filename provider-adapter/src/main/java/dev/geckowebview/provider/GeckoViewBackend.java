@@ -98,6 +98,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     private WebChromeClient webChromeClient;
     private String currentUrl;
     private String originalUrl;
+    private String inlineDocumentUrl;
     private String title;
     private int progress;
     private int scrollX;
@@ -427,9 +428,8 @@ public final class GeckoViewBackend implements InvocationHandler {
             return null;
         }
         if ("loadDataWithBaseURL".equals(name)) {
-            String baseUrl = (String) args[0];
-            if (baseUrl == null || !baseUrl.startsWith("data:")) throw unsupported(name);
-            loadData((String) args[1], (String) args[2], (String) args[3], true);
+            loadDataWithBaseUrl((String) args[0], (String) args[1], (String) args[2],
+                (String) args[3], (String) args[4]);
             return null;
         }
         if ("getRendererPriorityWaivedWhenNotVisible".equals(name)
@@ -626,12 +626,12 @@ public final class GeckoViewBackend implements InvocationHandler {
                 }
             }
 
-            @Override public void onLocationChange(
+            @Override public void onWebViewLocationChange(
                     GeckoSession ignored, String uri,
                     List<GeckoSession.PermissionDelegate.ContentPermission> permissions,
-                    Boolean isReload) {
+                    Boolean hasUserGesture, String historyUrl) {
                 if (firstPageStart || suppressBootstrapDocument) return;
-                currentUrl = uri;
+                currentUrl = historyUrl == null ? uri : historyUrl;
                 HttpNavigation navigation = httpNavigation;
                 if (isHttpUrl(uri) && owns(navigation) && !navigation.settled) {
                     startHttpNavigation(navigation, webViewClient, uri);
@@ -710,9 +710,12 @@ public final class GeckoViewBackend implements InvocationHandler {
             }
         });
         session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
-            @Override public void onPageStart(GeckoSession ignored, String uri) {
+            @Override public void onWebViewPageStart(GeckoSession ignored, String uri, String channelOriginalUrl) {
                 cancelPopup();
-                suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri);
+                boolean inline = channelOriginalUrl != null && channelOriginalUrl.startsWith("data:")
+                    && ("about:blank".equals(uri) || isHttpUrl(uri));
+                inlineDocumentUrl = inline ? uri : null;
+                suppressBootstrapDocument = firstPageStart && "about:blank".equals(uri) && !inline;
                 firstPageStart = false;
                 javascriptDocumentReplacement = isJavascriptUrl(uri);
                 httpNavigation = null;
@@ -724,9 +727,9 @@ public final class GeckoViewBackend implements InvocationHandler {
                 // A JavaScript string result replaces the document without a WebView navigation.
                 if (javascriptDocumentReplacement) return;
                 currentUrl = uri;
-                originalUrl = uri;
+                originalUrl = inline ? channelOriginalUrl : uri;
                 final WebViewClient client = webViewClient;
-                if (isHttpUrl(uri)) {
+                if (isHttpUrl(uri) && !inline) {
                     httpNavigation = new HttpNavigation(navigationGeneration, uri);
                 } else if (client != null) {
                     postCallback(() -> client.onPageStarted(host, uri, null));
@@ -738,7 +741,7 @@ public final class GeckoViewBackend implements InvocationHandler {
                 progress = success ? 100 : progress;
                 final WebViewClient client = webViewClient;
                 final WebChromeClient chrome = webChromeClient;
-                final String finishedUrl = currentUrl;
+                final String finishedUrl = inlineDocumentUrl == null ? currentUrl : inlineDocumentUrl;
                 if (success && client != null && !javascriptDocumentReplacement) {
                     HttpNavigation navigation = httpNavigation;
                     if (navigation == null) {
@@ -830,6 +833,35 @@ public final class GeckoViewBackend implements InvocationHandler {
             case WebRequestError.ERROR_SECURITY_SSL: return WebViewClient.ERROR_FAILED_SSL_HANDSHAKE;
             default: return WebViewClient.ERROR_UNKNOWN;
         }
+    }
+
+    private void loadDataWithBaseUrl(String baseUrl, String data, String mime,
+            String encoding, String historyUrl) {
+        if (baseUrl != null && baseUrl.startsWith("data:")) {
+            loadData(data, mime, encoding, true);
+            return;
+        }
+        if (!WebViewEmbeddingCapabilities.hasNativeInlineDocuments()) throw unsupported("loadDataWithBaseURL");
+        String uri = baseUrl == null || baseUrl.isEmpty() ? "about:blank" : baseUrl;
+        if (!"about:blank".equals(uri) && (!isHttpUrl(uri) || Uri.parse(uri).getHost() == null)) {
+            throw unsupported("loadDataWithBaseURL scheme");
+        }
+        GeckoBundle page = new GeckoBundle();
+        page.putString("uri", uri);
+        page.putString("html", data == null ? "" : data);
+        page.putString("mime", mime == null || mime.isEmpty() ? "text/html" : mime);
+        page.putString("historyUrl", historyUrl == null || historyUrl.isEmpty() ? "about:blank" : historyUrl);
+        load(uri, () -> {
+            long generation = navigationGeneration;
+            session.getWebViewEventDispatcher().queryVoid("GeckoView:WebViewLoadInline", page)
+                .withHandler(callbackHandler).then(value -> null, error -> {
+                    if (!destroyed && generation == navigationGeneration) {
+                        android.util.Log.w("GeckoProvider", "Inline WebView load failed", error);
+                        reportPreparationFailure(uri, generation, "Inline WebView load failed");
+                    }
+                    return null;
+                });
+        });
     }
 
     private void loadData(String data, String mime, String encoding, boolean dataBase) {

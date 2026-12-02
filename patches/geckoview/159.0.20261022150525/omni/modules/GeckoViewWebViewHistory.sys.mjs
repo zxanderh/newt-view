@@ -86,9 +86,10 @@ export class GeckoViewWebViewHistory extends GeckoViewModule {
     for (let i = 0; i < history.count; i++) {
       const entry = history.getEntryAtIndex(i);
       const url = entry.URI?.spec ?? null;
+      const originalUrl = entry.originalURI?.spec ?? url;
       entries.push({
-        url,
-        originalUrl: entry.originalURI?.spec ?? url,
+        url: entry.webViewHistoryUrl ? originalUrl : url,
+        originalUrl,
         title: entry.title,
       });
     }
