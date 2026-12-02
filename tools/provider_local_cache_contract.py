@@ -1,0 +1,102 @@
+"""Validate the local inline-document history-cache reconstruction contract."""
+import re
+
+
+STOCK_PROVIDER = "com.google.android.webview"
+_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,96}\Z")
+
+
+def validate(result, events, extras, original_url):
+    """Return validation errors for an A + ten spacers + back(-10) trial."""
+    errors = []
+    if not isinstance(result, dict) or result.get("status") != "passed":
+        return ["instrumentation did not pass"]
+
+    token = result.get("token")
+    if not isinstance(token, str) or not _TOKEN.fullmatch(token):
+        return ["missing fixture token"]
+    if not isinstance(extras, dict) or not isinstance(extras.get("baseUrl"), str):
+        return ["missing fixture base URL"]
+    base = extras["baseUrl"].rstrip("/")
+    origin_match = re.match(r"^(https?://[^/]+)", base)
+    if not origin_match:
+        return ["invalid fixture base URL"]
+    origin = origin_match.group(1)
+    root = f"{base}/local-content/{token}"
+    start_url = root + "/cache/start/"
+    history_url = root + "/history-cache"
+
+    def observation(label, expected_url, expected_text, app_url):
+        item = result.get(label)
+        if not isinstance(item, dict):
+            errors.append(f"missing {label} observation")
+            return
+        if item.get("url") != app_url or item.get("originalUrl") != original_url:
+            errors.append(f"{label} framework URL mismatch")
+        if item.get("callbackUrl") != expected_url:
+            errors.append(f"{label} callback URL mismatch")
+        document = item.get("document")
+        if not isinstance(document, dict):
+            errors.append(f"missing {label} document observation")
+            return
+        for field in ("href", "url", "baseURI"):
+            if document.get(field) != expected_url:
+                errors.append(f"{label} document {field} mismatch")
+        for field in ("origin", "realmOrigin"):
+            if document.get(field) != origin:
+                errors.append(f"{label} document {field} mismatch")
+        if document.get("text") != expected_text:
+            errors.append(f"{label} document text mismatch")
+        if "imageComplete" in document and document.get("imageComplete") is not False:
+            errors.append(f"{label} unexpectedly reports an image")
+        if "imageNaturalWidth" in document and document.get("imageNaturalWidth") != 0:
+            errors.append(f"{label} unexpectedly reports image pixels")
+
+    observation("cacheInitial", start_url, "cold replay 世界", history_url)
+    for index in range(10):
+        spacer_url = root + f"/cache/spacer-{index}/"
+        observation(f"cacheSpacer{index}", spacer_url, f"spacer {index}", spacer_url)
+    observation("cacheRestored", start_url, "cold replay 世界", history_url)
+
+    initial_state = result.get("cacheInitial", {}).get("cacheState")
+    restored_state = result.get("cacheRestored", {}).get("cacheState")
+    for label, state, initial in (("cacheInitial", initial_state, True),
+                                  ("cacheRestored", restored_state, False)):
+        if not isinstance(state, dict):
+            errors.append(f"missing {label} cache state")
+            continue
+        if not isinstance(state.get("realmId"), str) or not state["realmId"].strip():
+            errors.append(f"{label} realm ID is missing")
+        if not isinstance(state.get("persisted"), bool) or state.get("persisted") is not False:
+            errors.append(f"{label} pageshow must report persisted=false")
+        prior = state.get("priorPagehide")
+        if initial and prior is not None:
+            errors.append("initial document priorPagehide must be null")
+        if not initial and not isinstance(prior, bool):
+            errors.append("restored document priorPagehide must be boolean")
+    if isinstance(initial_state, dict) and isinstance(restored_state, dict):
+        if (isinstance(initial_state.get("realmId"), str)
+                and initial_state.get("realmId") == restored_state.get("realmId")):
+            errors.append("history traversal reused the initial document realm")
+        if (extras.get("expectedProvider") != STOCK_PROVIDER
+                and restored_state.get("priorPagehide") is not True):
+            errors.append("Gecko restored document lacks prior pagehide evidence")
+
+    expected_entries = [{"url": original_url, "originalUrl": original_url} for _ in range(11)]
+    if result.get("history") != {"index": 0, "entries": expected_entries}:
+        errors.append("final history list does not contain the 11 expected entries at index zero")
+
+    expected_callbacks = []
+    phases = [("cacheInitial", start_url)]
+    phases.extend((f"cacheSpacer{index}", root + f"/cache/spacer-{index}/") for index in range(10))
+    phases.append(("cacheRestored", start_url))
+    for phase, callback_url in phases:
+        for kind in ("pageStarted", "pageFinished"):
+            expected_callbacks.append({"phase": phase, "kind": kind, "url": callback_url,
+                                       "owner": True, "onUi": True})
+    if result.get("callbacks") != expected_callbacks:
+        errors.append("page start/finish callbacks differ from the expected UI owner trace")
+
+    if events != []:
+        errors.append("inline cache replay unexpectedly made fixture network requests")
+    return errors

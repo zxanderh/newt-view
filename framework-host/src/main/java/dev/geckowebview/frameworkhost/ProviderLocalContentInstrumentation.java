@@ -37,7 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
-    private boolean checkInlineOriginPolicy, checkInlineMime;
+    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -53,6 +53,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         freshInlineNull = Boolean.parseBoolean(args.getString("freshInlineNull"));
         checkInlineOriginPolicy = Boolean.parseBoolean(args.getString("inlineOriginPolicy"));
         checkInlineMime = Boolean.parseBoolean(args.getString("inlineMime"));
+        checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
         start();
     }
 
@@ -300,6 +301,31 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             "text/html; charset=utf-8", "base64");
     }
 
+    private void captureInlineCache(JSONObject result) throws Exception {
+        String root = base + "/local-content/" + token;
+        String historyUrl = root + "/history-cache";
+        String key = JSONObject.quote("inline-cache-" + token);
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>cold replay 世界</p>"
+            + "<script>window.inlineRealmId=crypto.randomUUID();"
+            + "addEventListener('pageshow',e=>window.inlineFromCache=e.persisted);"
+            + "addEventListener('pagehide',e=>{const key=" + key + ";"
+            + "if(sessionStorage.getItem(key)===null)sessionStorage.setItem(key,JSON.stringify(e.persisted));});</script>";
+        String fields = "realmId:window.inlineRealmId??null,persisted:window.inlineFromCache??null,"
+            + "priorPagehide:JSON.parse(sessionStorage.getItem(" + key + "))";
+        ui(() -> view.getSettings().setDomStorageEnabled(true));
+        JSONObject first = load("cacheInitial", root + "/cache/start/", historyUrl, html);
+        result.put("cacheInitial", first.put("cacheState", observeDocument(fields).getJSONObject("document")));
+        int spacerCount = 10;
+        for (int index = 0; index < spacerCount; index++) {
+            String spacer = root + "/cache/spacer-" + index + "/";
+            String label = "cacheSpacer" + index;
+            result.put(label, load(label, spacer, spacer, "<!doctype html><p id='unicode'>spacer " + index + "</p>"));
+        }
+        JSONObject restored = observeLoad("cacheRestored", () -> view.goBackOrForward(-spacerCount));
+        result.put("cacheRestored", restored.put("cacheState", observeDocument(fields).getJSONObject("document")));
+        result.put("history", readHistory());
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -323,6 +349,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineOriginPolicy(result);
             } else if (checkInlineMime) {
                 captureInlineMime(result);
+            } else if (checkInlineCache) {
+                captureInlineCache(result);
             } else {
                 captureInlinePages(result);
             }

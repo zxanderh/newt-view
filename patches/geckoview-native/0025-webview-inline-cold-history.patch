@@ -1,0 +1,20 @@
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -905,6 +905,17 @@
+       mChannel = nullptr;
+       return nullptr;
+     }
++
++    // The content round trip carries the history entry ID, not the inline
++    // bytes. Recover them from the validated parent entry on a cold replay.
++    if (const auto& page = existingEntry->SharedInfo()->mWebViewInlinePage) {
++      bool sameURI = false;
++      if (NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(aLoadState->URI(),
++                                                          &sameURI)) &&
++          sameURI) {
++        aLoadState->SetInlineWebViewPage(*page);
++      }
++    }
+   }
+
+   if (aLoadState->GetRemoteTypeOverride()) {
