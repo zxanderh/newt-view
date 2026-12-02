@@ -35,6 +35,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
+    private boolean checkInlineOriginPolicy;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -48,6 +49,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         navigateInlineFragments = Boolean.parseBoolean(args.getString("inlineFragments"));
         activateInlineFragment = Boolean.parseBoolean(args.getString("activatedInlineFragments"));
         freshInlineNull = Boolean.parseBoolean(args.getString("freshInlineNull"));
+        checkInlineOriginPolicy = Boolean.parseBoolean(args.getString("inlineOriginPolicy"));
         start();
     }
 
@@ -230,6 +232,47 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         }
     }
 
+    private JSONObject probeOriginPolicy(String label, String baseUrl, JSONObject targets, boolean csp)
+            throws Exception {
+        String policy = csp ? "<meta http-equiv='Content-Security-Policy' "
+            + "content=\"default-src 'none'; script-src 'nonce-inline-probe'; connect-src 'self'\">" : "";
+        String html = "<!doctype html><meta charset='utf-8'>" + policy + "<p id='unicode'>" + label + "</p>"
+            + "<script nonce='inline-probe'>window.inlineCspBlocked=false;"
+            + "document.addEventListener('securitypolicyviolation',e=>{"
+            + "if(e.effectiveDirective==='connect-src')window.inlineCspBlocked=true;});"
+            + "(async()=>{const responses={}; const targets=" + targets + ";"
+            + "for(const [name,url] of Object.entries(targets)){"
+            + "try{const options=name==='preflight'?{headers:{'X-Inline-Origin':'probe'}}:{};"
+            + "const response=await fetch(url,options);"
+            + "responses[name==='preflight'?'allowed':name]=(await response.json()).body;"
+            + "}catch{responses[name==='preflight'?'allowed':name]='blocked';}"
+            + "}window.inlineOriginResponses=responses;})();</script>";
+        JSONObject observation = load(label, baseUrl, baseUrl, html);
+        String fields = "responses:window.inlineOriginResponses??null,cspConnectBlocked:window.inlineCspBlocked===true";
+        long settleDeadline = SystemClock.elapsedRealtime() + remaining(5000);
+        JSONObject evidence;
+        do {
+            evidence = observeDocument(fields).getJSONObject("document");
+            if (evidence.optJSONObject("responses") != null
+                    && (!csp || evidence.optBoolean("cspConnectBlocked"))) break;
+            Thread.sleep(50);
+        } while (SystemClock.elapsedRealtime() < settleDeadline);
+        return observation.put("policy", evidence);
+    }
+
+    private void captureInlineOriginPolicy(JSONObject result) throws Exception {
+        require(httpsBase != null && httpsBase.matches("https://localhost:[0-9]{1,5}"), "Invalid HTTPS fixture base");
+        String path = "/local-content/" + token;
+        String crossOrigin = httpsBase + path + "/origin/";
+        result.put("httpOriginPolicy", probeOriginPolicy("httpOriginPolicy", base + path + "/http-policy/",
+            new JSONObject().put("same", "../origin/same").put("preflight", crossOrigin + "allow")
+                .put("denied", crossOrigin + "deny"), false));
+        result.put("inlineCsp", probeOriginPolicy("inlineCsp", base + path + "/csp-policy/",
+            new JSONObject().put("same", "../origin/same").put("blocked", crossOrigin + "csp-blocked"), true));
+        result.put("opaqueOriginPolicy", probeOriginPolicy("opaqueOriginPolicy", null,
+            new JSONObject().put("allowed", crossOrigin + "allow-null").put("denied", crossOrigin + "deny"), false));
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -249,6 +292,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 result.put("freshNullBase", load("freshNullBase", null, null,
                     "<!doctype html><meta charset='utf-8'><p id='unicode'>fresh null base 世界</p>"));
                 result.put("history", readHistory());
+            } else if (checkInlineOriginPolicy) {
+                captureInlineOriginPolicy(result);
             } else {
                 captureInlinePages(result);
             }

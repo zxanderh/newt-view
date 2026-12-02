@@ -8,6 +8,7 @@ import pathlib
 import re
 import traceback
 
+import provider_local_origin_contract
 import waydroid
 
 PACKAGE = "dev.geckowebview.frameworkhost"
@@ -110,8 +111,14 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         with https_server.local_content_lock:
             events.extend(https_server.local_content_events.get(result.get("token"), []))
     fresh_null = extras.get("freshInlineNull") == "true"
-    errors = validate_fresh_inline_null(result, events) if fresh_null else validate(result, http_events)
-    if not errors and not fresh_null:
+    origin_policy = extras.get("inlineOriginPolicy") == "true"
+    if fresh_null:
+        errors = validate_fresh_inline_null(result, events)
+    elif origin_policy:
+        errors = provider_local_origin_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
+    else:
+        errors = validate(result, http_events)
+    if not errors and not (fresh_null or origin_policy):
         token = result["token"]
         original = ORIGINAL_INLINE_URL
         activated_fragments = extras.get("activatedInlineFragments") == "true"

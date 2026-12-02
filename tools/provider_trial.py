@@ -53,7 +53,7 @@ from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_
 
 ACTIVITY_SCENARIOS = ("profiles", "profile-locks", "prestart", "threads", "lifecycle", "storage", "storage-origins")
 LOCAL_CONTENT_SCENARIOS = ("local-content", "local-content-replay", "local-content-fragments",
-                           "local-content-activated-fragments", "local-content-fresh-null")
+                           "local-content-activated-fragments", "local-content-fresh-null", "local-content-origin-policy")
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
@@ -1136,6 +1136,8 @@ def execute(args, *, device_factory=Device):
                             extras["inlineFragments"] = "true"
                         if scenario == "local-content-activated-fragments":
                             extras["activatedInlineFragments"] = "true"
+                        if scenario == "local-content-origin-policy":
+                            extras["inlineOriginPolicy"] = "true"
                     elif scenario == "redirect-matrix":
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         https_alt_base, https_alt_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))

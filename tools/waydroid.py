@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.parse
 import zipfile
+import local_content_origin_fixture
 import provider_popup_reuse_scenario
 import provider_post_scenario
 from zoneinfo import ZoneInfo
@@ -222,8 +223,15 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                     "events": [dict(event) for event in server.navigation_gate_events
                                if event.get("event", "").startswith("disconnect-")]}
 
+    def do_OPTIONS(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        if not local_content_origin_fixture.handle(self, parsed):
+            self.send_error(501, f"Unsupported method ({self.command!r})")
+
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if local_content_origin_fixture.handle(self, parsed):
+            return
         path = parsed.path
         local = re.fullmatch(r"/local-content/([A-Za-z0-9_-]{1,96})/(.*)", path)
         if local:
