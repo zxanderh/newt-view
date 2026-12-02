@@ -27,6 +27,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final JSONArray callbacks = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
+    private boolean replayInlineHistory;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -36,6 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         provider = args.getString("expectedProvider");
         base = args.getString("baseUrl");
         httpsBase = args.getString("httpsBaseUrl");
+        replayInlineHistory = Boolean.parseBoolean(args.getString("inlineReplay"));
         start();
     }
 
@@ -123,6 +125,10 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         return new JSONObject().put("index", history.getCurrentIndex()).put("entries", entries);
     }
 
+    private void traverse(JSONObject replay, String label, Runnable navigation) throws Exception {
+        replay.put(label, observeLoad(label, navigation).put("history", readHistory()));
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -154,8 +160,16 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 result.put("httpsBaseUrl", httpsBase);
                 result.put("withHttps", load("withHttps", httpsPath + "/base/", httpsPath + "/history-entry", html));
             }
-            synchronized (callbacks) { result.put("callbacks", callbacks); }
             result.put("history", readHistory());
+            if (replayInlineHistory) {
+                JSONObject replay = new JSONObject();
+                result.put("replay", replay);
+                traverse(replay, "backToNull", view::goBack);
+                traverse(replay, "backToHttp", view::goBack);
+                traverse(replay, "forwardToNull", view::goForward);
+                traverse(replay, "forwardToHttps", view::goForward);
+            }
+            synchronized (callbacks) { result.put("callbacks", callbacks); }
             result.put("limitations", "Inline HTTP(S) and null-base document URLs, origins, callbacks and relative PNGs.");
             passed = true;
             result.put("status", "passed");

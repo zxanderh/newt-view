@@ -56,7 +56,7 @@ INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
-    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content",
+    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content", "local-content-replay",
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -1121,9 +1121,11 @@ def execute(args, *, device_factory=Device):
                         report["fixtureOrigin"] = base_url
                     if scenario == "popup-touch":
                         extras["popupInput"] = "touch"
-                    if scenario == "local-content":
+                    if scenario in ("local-content", "local-content-replay"):
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         extras["httpsBaseUrl"] = https_base
+                        if scenario == "local-content-replay":
+                            extras["inlineReplay"] = "true"
                     elif scenario == "redirect-matrix":
                         https_base, https_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
                         https_alt_base, https_alt_server = fixture_stack.enter_context(cookie_policy_tls_fixture.fixtures(device))
@@ -1188,7 +1190,7 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "load-data":
                         baseline_result = run_load_data_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-data")
-                    elif scenario == "local-content":
+                    elif scenario in ("local-content", "local-content-replay"):
                         baseline_result = run_local_content_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-local-content", fixture_server, https_server)
@@ -1315,7 +1317,7 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "load-data":
                     navigation_result = run_load_data_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
-                elif scenario == "local-content":
+                elif scenario in ("local-content", "local-content-replay"):
                     navigation_result = run_local_content_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation",
                         fixture_server, https_server, baseline_result)

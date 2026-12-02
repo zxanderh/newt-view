@@ -93,15 +93,34 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
                     errors.append(f"inline document or relative image did not load: {name}")
                 expected_events.append({"method": "GET", "path": path + "/base/relative.png",
                                         "host": origin.split("://", 1)[1], "referer": url})
-        if result.get("callbacks") != expected_callbacks:
-            errors.append("inline page start/finish trace mismatch")
         if events != expected_events:
             errors.append("inline network trace differs from the expected relative resource loads")
         history_size = 3 if https_server is not None else 2
-        expected_history = {"index": history_size - 1,
-                            "entries": [{"url": original, "originalUrl": original} for _ in range(history_size)]}
+        entries = [{"url": original, "originalUrl": original} for _ in range(history_size)]
+        expected_history = {"index": history_size - 1, "entries": entries}
         if result.get("history") != expected_history:
             errors.append("inline back/forward list URL mismatch")
+        if extras.get("inlineReplay") == "true":
+            steps = {
+                "backToNull": ("nullBase", 1),
+                "backToHttp": ("withBase", 0),
+                "forwardToNull": ("nullBase", 1),
+                "forwardToHttps": ("withHttps", 2),
+            }
+            replay = result.get("replay", {})
+            if set(replay) != steps.keys():
+                errors.append("missing or unexpected inline history traversal")
+            for phase, (target, index) in steps.items():
+                original_observation = result.get(target, {})
+                expected = {**original_observation, "history": {"index": index, "entries": entries}}
+                if replay.get(phase) != expected:
+                    errors.append(f"inline document or history changed during {phase}")
+                for callback in ("pageStarted", "pageFinished"):
+                    expected_callbacks.append({"phase": phase, "kind": callback,
+                                               "url": original_observation.get("callbackUrl"),
+                                               "owner": True, "onUi": True})
+        if result.get("callbacks") != expected_callbacks:
+            errors.append("inline page start/finish trace mismatch")
         if baseline is not None:
             for name in origins:
                 actual = json.dumps(result.get(name), sort_keys=True).replace(token, "<token>")
