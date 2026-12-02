@@ -59,6 +59,7 @@ VERIFIED_HOSTNAME_ERROR_PATCH = "0018-webview-verified-hostname-error.patch"
 SINGLE_WINDOW_PATCH = "0019-webview-single-window.patch"
 STYLE_IMAGE_DEFERRAL_PATCH = "0020-webview-deferred-style-images.patch"
 INLINE_DOCUMENT_PATCH = "0021-webview-inline-documents.patch"
+INLINE_FRAGMENT_HISTORY_PATCH = "0022-webview-inline-fragment-history.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -125,7 +126,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
     for name in (CLEARTEXT_POLICY_PATCH, TLS_POLICY_PATCH, COOKIE_GLOBAL_POLICY_PATCH,
                  COOKIE_THIRD_PARTY_POLICY_PATCH, PRIVATE_PROFILE_LOCK_PATCH, LOAD_ERROR_CHANNEL_PATCH,
                  VERIFIED_HOSTNAME_ERROR_PATCH, SINGLE_WINDOW_PATCH, STYLE_IMAGE_DEFERRAL_PATCH,
-                 INLINE_DOCUMENT_PATCH):
+                 INLINE_DOCUMENT_PATCH, INLINE_FRAGMENT_HISTORY_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

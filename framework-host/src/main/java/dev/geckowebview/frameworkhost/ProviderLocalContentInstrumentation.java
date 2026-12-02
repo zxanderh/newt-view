@@ -23,11 +23,16 @@ import org.json.JSONTokener;
 
 /** Stock-first observations for WebView.loadDataWithBaseURL. */
 public final class ProviderLocalContentInstrumentation extends Instrumentation {
+    private static final String DOCUMENT_FIELDS =
+        "href:location.href,origin:location.origin,realmOrigin:self.origin,"
+            + "baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',"
+            + "imageComplete:!!document.getElementById('relative')?.complete,"
+            + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0";
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONArray callbacks = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
-    private boolean replayInlineHistory;
+    private boolean replayInlineHistory, navigateInlineFragments;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -38,6 +43,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         base = args.getString("baseUrl");
         httpsBase = args.getString("httpsBaseUrl");
         replayInlineHistory = Boolean.parseBoolean(args.getString("inlineReplay"));
+        navigateInlineFragments = Boolean.parseBoolean(args.getString("inlineFragments"));
         start();
     }
 
@@ -84,22 +90,26 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         boolean callbackCompleted = finished.await(remaining(10000), TimeUnit.MILLISECONDS);
         if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
         if (callbackCompleted) Thread.sleep(700);
+        return observeDocument(DOCUMENT_FIELDS)
+            .put("callbackUrl", callbackUrl.get() == null ? JSONObject.NULL : callbackUrl.get());
+    }
+
+    private JSONObject observeDocument(String fields) throws Exception {
         CountDownLatch evaluated = new CountDownLatch(1);
         AtomicReference<String> raw = new AtomicReference<>();
         AtomicReference<String> current = new AtomicReference<>(), original = new AtomicReference<>();
         ui(() -> {
             current.set(view.getUrl());
             original.set(view.getOriginalUrl());
-            view.evaluateJavascript("({href:location.href,origin:location.origin,realmOrigin:self.origin,baseURI:document.baseURI,url:document.URL,text:document.getElementById('unicode')?.textContent||'',imageComplete:!!document.getElementById('relative')?.complete,imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
+            view.evaluateJavascript("({" + fields + "})", value -> {
                 if (Looper.myLooper() != Looper.getMainLooper()) callbackFailure.compareAndSet(null, new AssertionError("Evaluation callback off UI"));
                 raw.set(value); evaluated.countDown();
             });
         });
-        require(evaluated.await(remaining(8000), TimeUnit.MILLISECONDS), "evaluation timed out: " + label);
+        require(evaluated.await(remaining(8000), TimeUnit.MILLISECONDS), "evaluation timed out: " + phase);
         if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
         Object value = new JSONTokener(raw.get()).nextValue();
-        return new JSONObject().put("callbackUrl", callbackUrl.get() == null ? JSONObject.NULL : callbackUrl.get())
-            .put("url", current.get() == null ? JSONObject.NULL : current.get())
+        return new JSONObject().put("url", current.get() == null ? JSONObject.NULL : current.get())
             .put("originalUrl", original.get() == null ? JSONObject.NULL : original.get())
             .put("document", value);
     }
@@ -129,6 +139,21 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         replay.put(label, observeLoad(label, navigation).put("history", readHistory()));
     }
 
+    private void fragment(JSONObject fragments, String label, int changes, Runnable navigation) throws Exception {
+        phase = label;
+        ui(navigation);
+        String fields = DOCUMENT_FIELDS + ",hashChanges:window.inlineHashChanges??null";
+        long settleDeadline = SystemClock.elapsedRealtime() + remaining(3000);
+        do {
+            JSONObject observation = observeDocument(fields);
+            JSONObject document = observation.optJSONObject("document");
+            if (document != null && document.optInt("hashChanges") == changes) break;
+            Thread.sleep(50);
+        } while (SystemClock.elapsedRealtime() < settleDeadline);
+        Thread.sleep(250);
+        fragments.put(label, observeDocument(fields).put("history", readHistory()));
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -151,6 +176,14 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             JSONObject withBase = load("withBase", hostBase, history, html);
             result.put("withBase", withBase);
             result.put("httpReload", observeLoad("httpReload", view::reload));
+            if (navigateInlineFragments) {
+                JSONObject fragments = new JSONObject();
+                result.put("fragments", fragments);
+                fragment(fragments, "addFragment", 1, () -> view.evaluateJavascript(
+                    "window.inlineHashChanges=0;window.addEventListener('hashchange',()=>++window.inlineHashChanges);"
+                        + "location.hash='unicode';", null));
+                fragment(fragments, "backFromFragment", 2, () -> view.evaluateJavascript("history.back()", null));
+            }
 
             String nullHtml = "<!doctype html><meta charset='utf-8'><p id='unicode'>null base 世界</p>";
             result.put("nullBase", load("nullBase", null, null, nullHtml));

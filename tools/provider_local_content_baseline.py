@@ -52,6 +52,29 @@ def validate(result, fixture_events):
     return errors
 
 
+def validate_fragments(result, original):
+    initial = result["withBase"]
+    base = initial["document"]["url"]
+    entries = [{"url": original, "originalUrl": original} for _ in range(2)]
+    phases = (
+        ("addFragment", 1, 1, base + "#unicode", original),
+        ("backFromFragment", 2, 0, base, base),
+    )
+    fragment_observations = result.get("fragments", {})
+    errors, callbacks = [], []
+    for phase, changes, index, url, callback_url in phases:
+        expected = {
+            "url": initial["url"],
+            "originalUrl": original,
+            "document": {**initial["document"], "href": url, "baseURI": url, "url": url, "hashChanges": changes},
+            "history": {"index": index, "entries": entries},
+        }
+        if fragment_observations.get(phase) != expected:
+            errors.append(f"inline fragment URL, history or document mismatch: {phase}")
+        callbacks.append({"phase": phase, "kind": "pageFinished", "url": callback_url, "owner": True, "onUi": True})
+    return errors, callbacks
+
+
 def run_local_content_scenario(device, extras, out, label, http_server, https_server=None, baseline=None):
     result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, 75)
     with http_server.local_content_lock:
@@ -67,6 +90,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         origins = {"withBase": extras["baseUrl"]}
         if "httpReload" in result:
             origins["httpReload"] = extras["baseUrl"]
+        elif extras.get("inlineFragments") == "true":
+            errors.append("missing inline fragment fixture setup")
         origins["nullBase"] = None
         if https_server is not None:
             origins["withHttps"] = extras["httpsBaseUrl"]
@@ -87,6 +112,10 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
             for callback in ("pageStarted", "pageFinished"):
                 expected_callbacks.append({"phase": name, "kind": callback, "url": url,
                                            "owner": True, "onUi": True})
+            if name == "httpReload" and extras.get("inlineFragments") == "true":
+                fragment_errors, fragment_callbacks = validate_fragments(result, original)
+                errors.extend(fragment_errors)
+                expected_callbacks.extend(fragment_callbacks)
             if origin is not None:
                 if (document.get("text") != "café 世界" or document.get("imageComplete") is not True
                         or document.get("imageNaturalWidth") != 1):

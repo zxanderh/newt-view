@@ -737,6 +737,10 @@ public class GeckoSession {
                   permList,
                   message.getBoolean("hasUserGesture"),
                   message.getString("webViewHistoryUrl"));
+              final String fragmentFinishedUrl = message.getString("webViewInlineFragmentFinishedUrl");
+              if (fragmentFinishedUrl != null) {
+                delegate.onWebViewInlineFragmentFinished(GeckoSession.this, fragmentFinishedUrl);
+              }
             }
             delegate.onCanGoBack(GeckoSession.this, message.getBoolean("canGoBack"));
             delegate.onCanGoForward(GeckoSession.this, message.getBoolean("canGoForward"));
@@ -4829,6 +4833,11 @@ public class GeckoSession {
         @NonNull final Boolean hasUserGesture, @Nullable final String historyUrl) {
       onLocationChange(session, url, permissions, hasUserGesture);
     }
+
+    /** Reports a fragment navigation within an inline WebView document. */
+    @UiThread
+    default void onWebViewInlineFragmentFinished(
+        @NonNull final GeckoSession session, @NonNull final String callbackUrl) {}
 
     /**
      * A view has started loading content from the network.

@@ -1,0 +1,87 @@
+--- a/docshell/shistory/SessionHistoryEntry.cpp
++++ b/docshell/shistory/SessionHistoryEntry.cpp
+@@ -14,6 +14,7 @@
+ #include "nsIHttpChannel.h"
+ #include "nsIUploadChannel2.h"
+ #include "nsIXULRuntime.h"
++#include "nsNetUtil.h"
+ #include "nsSHEntryShared.h"
+ #include "nsSHistory.h"
+ #include "nsStreamUtils.h"
+@@ -271,26 +272,47 @@
+       aSaveLayoutStateFlag;
+ }
+
++static const WebViewInlinePage* InlinePageForHistoryURI(
++    const SHEntrySharedParentState& aSharedState, nsIURI* aURI) {
++  const auto& page = aSharedState.mWebViewInlinePage;
++  bool sameURI = false;
++  return page && aURI &&
++                 NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(aURI, &sameURI)) &&
++                 sameURI
++             ? &*page
++             : nullptr;
++}
++
+ void SessionHistoryInfo::GetWebViewHistoryUrl(nsAString& aUrl) const {
+   aUrl.Truncate();
+   if (XRE_IsParentProcess()) {
+-    const auto& page =
+-        static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mWebViewInlinePage;
+-    bool sameURI = false;
+-    if (page && mURI && NS_SUCCEEDED(page->mDocumentURI->Equals(mURI, &sameURI)) &&
+-        sameURI) {
++    const auto& shared = *static_cast<SHEntrySharedParentState*>(mSharedState.Get());
++    if (const auto* page = InlinePageForHistoryURI(shared, mURI)) {
+       aUrl = page->mHistoryUrl;
+     }
++  }
++}
++
++static void RestoreInlineHistoryURIs(SessionHistoryInfo& aInfo,
++                                    const SHEntrySharedParentState& aShared) {
++  // The content process supplies the new location and references the existing
++  // shared state. The parent owns the original URL and the inline recipe.
++  const auto* page = InlinePageForHistoryURI(aShared, aInfo.GetURI());
++  if (!page || aInfo.GetOriginalURI()) {
++    return;
++  }
++  nsCOMPtr<nsIURI> originalURI;
++  if (NS_SUCCEEDED(NS_NewURI(getter_AddRefs(originalURI),
++                             "data:"_ns + page->mMime + ";charset=utf-8;base64,"_ns))) {
++    aInfo.SetOriginalURI(originalURI);
++    aInfo.SetResultPrincipalURI(aInfo.GetURI());
+   }
+ }
+
+ void SessionHistoryInfo::FillLoadInfo(nsDocShellLoadState& aLoadState) const {
+   if (XRE_IsParentProcess()) {
+-    const auto& page =
+-        static_cast<SHEntrySharedParentState*>(mSharedState.Get())->mWebViewInlinePage;
+-    bool sameURI = false;
+-    if (page && mURI && NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(mURI, &sameURI)) &&
+-        sameURI) {
++    const auto& shared = *static_cast<SHEntrySharedParentState*>(mSharedState.Get());
++    if (const auto* page = InlinePageForHistoryURI(shared, mURI)) {
+       aLoadState.SetInlineWebViewPage(*page);
+     }
+   }
+@@ -514,7 +536,9 @@
+       mID(++gEntryID) {}
+
+ SessionHistoryEntry::SessionHistoryEntry(SessionHistoryInfo* aInfo)
+-    : mInfo(MakeUnique<SessionHistoryInfo>(*aInfo)), mID(++gEntryID) {}
++    : mInfo(MakeUnique<SessionHistoryInfo>(*aInfo)), mID(++gEntryID) {
++  RestoreInlineHistoryURIs(*mInfo, *SharedInfo());
++}
+
+ SessionHistoryEntry::SessionHistoryEntry(const SessionHistoryEntry& aEntry)
+     : mInfo(MakeUnique<SessionHistoryInfo>(*aEntry.mInfo)),
+@@ -1493,6 +1517,7 @@
+ void SessionHistoryEntry::SetInfo(SessionHistoryInfo* aInfo) {
+   // FIXME Assert that we're not changing shared state!
+   mInfo = MakeUnique<SessionHistoryInfo>(*aInfo);
++  RestoreInlineHistoryURIs(*mInfo, *SharedInfo());
+ }
+
+ already_AddRefed<nsIURI> SessionHistoryInfo::GetURIOrInheritedForAboutBlank()

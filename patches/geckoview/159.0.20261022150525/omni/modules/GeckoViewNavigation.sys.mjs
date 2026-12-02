@@ -773,7 +773,7 @@ export class GeckoViewNavigation extends GeckoViewModule {
   }
 
   // WebProgress event handler.
-  onLocationChange(aWebProgress, aRequest, aLocationURI) {
+  onLocationChange(aWebProgress, aRequest, aLocationURI, aFlags) {
     debug`onLocationChange`;
 
     let fixedURI = aLocationURI;
@@ -848,6 +848,12 @@ export class GeckoViewNavigation extends GeckoViewModule {
         const entry = history.getEntryAtIndex(history.index);
         if (entry.URI?.equals(aLocationURI) && entry.webViewHistoryUrl) {
           message.webViewHistoryUrl = entry.webViewHistoryUrl;
+          if (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_HASHCHANGE) {
+            const traversing = aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY;
+            message.webViewInlineFragmentFinishedUrl = traversing
+              ? aLocationURI.specIgnoringRef
+              : entry.originalURI?.spec;
+          }
         }
       }
     }

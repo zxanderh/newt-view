@@ -637,6 +637,12 @@ public final class GeckoViewBackend implements InvocationHandler {
                     startHttpNavigation(navigation, webViewClient, uri);
                 }
             }
+            @Override public void onWebViewInlineFragmentFinished(GeckoSession ignored, String callbackUrl) {
+                final WebViewClient client = webViewClient;
+                if (client != null && !firstPageStart && !suppressBootstrapDocument) {
+                    postCallback(() -> client.onPageFinished(host, callbackUrl));
+                }
+            }
             @Override public void onCanGoBack(GeckoSession ignored, boolean value) { canGoBack = value; }
             @Override public void onCanGoForward(GeckoSession ignored, boolean value) { canGoForward = value; }
             @Override public GeckoResult<AllowOrDeny> onLoadRequest(
