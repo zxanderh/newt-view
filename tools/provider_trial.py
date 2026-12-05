@@ -10,6 +10,7 @@ import json
 import os
 import pathlib
 import re
+import secrets
 import shlex
 import signal
 import ssl
@@ -23,6 +24,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import verify_provider_apk
 import waydroid
 import cookie_policy_tls_fixture
+import provider_content_grant_scenario as content_grants
 from provider_process_lifecycle import ProcessLifecycleObserver
 from provider_suffix_scenario import run_suffix_scenario
 from provider_profile_lock_scenario import run_profile_lock_scenario
@@ -72,7 +74,7 @@ INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
-    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", *LOCAL_CONTENT_SCENARIOS,
+    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants", *LOCAL_CONTENT_SCENARIOS,
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -251,19 +253,20 @@ def compare_framework_capture(identity, installed_sha256, inventory_path):
 
 
 def check_host_apks(loader_apk, framework_apk, aapt):
-    results = {}
-    for label, path, expected in (("loader", loader_apk, LOADER_PACKAGE),
-                                  ("framework", framework_apk, FRAMEWORK_PACKAGE)):
-        path = pathlib.Path(path)
-        if not path.is_file():
-            raise RuntimeError(f"Missing {label} test APK: {path}")
-        badging = run([aapt, "dump", "badging", str(path)]).stdout
-        actual = verify_provider_apk.parse_badging_package(badging)
-        if actual != expected:
-            raise RuntimeError(f"Unexpected {label} APK package: expected {expected}, got {actual}")
-        results[label] = {"path": str(path.resolve()), "package": actual,
-                          "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
-    return results
+    return {"loader": check_test_apk(loader_apk, LOADER_PACKAGE, aapt, "loader"),
+            "framework": check_test_apk(framework_apk, FRAMEWORK_PACKAGE, aapt, "framework")}
+
+
+def check_test_apk(path, expected, aapt, label):
+    path = pathlib.Path(path)
+    if not path.is_file():
+        raise RuntimeError(f"Missing {label} test APK: {path}")
+    badging = run([aapt, "dump", "badging", str(path)]).stdout
+    actual = verify_provider_apk.parse_badging_package(badging)
+    if actual != expected:
+        raise RuntimeError(f"Unexpected {label} APK package: expected {expected}, got {actual}")
+    return {"path": str(path.resolve()), "package": actual,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
 
 
 def candidate_local_preflight(candidate_apk, aapt, apksigner, verification):
@@ -925,12 +928,13 @@ def watchdog_lock(state_dir):
 
 
 class Watchdog:
-    def __init__(self, serial, restore_package, state_dir, out, deadline=WATCHDOG_SECONDS):
+    def __init__(self, serial, restore_package, state_dir, out, deadline=WATCHDOG_SECONDS, grant_token=None):
         self.serial = serial
         self.restore_package = restore_package
         self.state_dir = pathlib.Path(state_dir)
         self.out = pathlib.Path(out)
         self.deadline = deadline
+        self.grant_token = grant_token
         self.process = None
 
     @property
@@ -943,13 +947,17 @@ class Watchdog:
         ready_file = self.state_dir / "watchdog.ready"
         ready_file.unlink(missing_ok=True)
         logfile = (self.out / "watchdog.log").open("w")
-        self.process = subprocess.Popen([
+        command = [
             sys.executable, str(pathlib.Path(__file__).resolve()), "--_watchdog",
             "--serial", self.serial, "--restore-package", self.restore_package,
             "--state-dir", str(self.state_dir), "--deadline-seconds", str(self.deadline),
             "--watchdog-ready", str(ready_file),
             "--watchdog-report", str(self.out / "watchdog-result.json"),
-        ], stdin=subprocess.DEVNULL, stdout=logfile, stderr=subprocess.STDOUT, start_new_session=True)
+        ]
+        if self.grant_token is not None:
+            command.extend(["--watchdog-grant-token", self.grant_token])
+        self.process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=logfile,
+                                        stderr=subprocess.STDOUT, start_new_session=True)
         logfile.close()
         ready_deadline = time.monotonic() + startup_timeout
         while time.monotonic() < ready_deadline:
@@ -1015,11 +1023,20 @@ def watchdog_main(args):
             device = Device(args.serial)
             identity = device.identity()
             before = device.provider()
-            result = restore_provider(device, args.restore_package)
-            write_report(args.watchdog_report, {"status": "restored", "device": identity,
-                          "providerBefore": {"package": before["package"], "version": before["version"]},
-                          "restore": result})
-        return 0
+            report = {"status": "restored", "device": identity,
+                      "providerBefore": {"package": before["package"], "version": before["version"]}}
+            try:
+                report["restore"] = restore_provider(device, args.restore_package)
+            except Exception as error:
+                report.update(status="failed", error=str(error))
+            grant_token = getattr(args, "watchdog_grant_token", None)
+            if grant_token is not None:
+                report["contentGrantCleanup"] = cleanup_content_grants(
+                    device, grant_token, pathlib.Path(args.watchdog_report).parent, "watchdog-content-grant-cleanup")
+                if not report["contentGrantCleanup"]["verified"]:
+                    report["status"] = "failed"
+            write_report(args.watchdog_report, report)
+        return int(report["status"] == "failed")
     except Exception as error:
         write_report(args.watchdog_report, {"status": "failed", "error": str(error)})
         return 1
@@ -1031,6 +1048,14 @@ def write_report(path, report):
     path.write_text(json.dumps(report, indent=2) + "\n")
 
 
+def cleanup_content_grants(device, token, out, label):
+    try:
+        result = content_grants.revoke(device, token, out, label)
+        return {"verified": True, "operations": result["attempted"]}
+    except Exception as error:
+        return {"verified": False, "error": str(error)}
+
+
 def execute(args, *, device_factory=Device):
     out = pathlib.Path(args.output) if args.output else ROOT / "artifacts" / (
         "provider-trial-" + datetime.datetime.now(ZoneInfo("America/Phoenix")).strftime("%Y%m%d-%H%M%S-%f"))
@@ -1039,6 +1064,7 @@ def execute(args, *, device_factory=Device):
     report = {"schemaVersion": 1, "status": "failed", "mode": "verify-only",
               "providerSelectionAttempted": False, "providerRestoration": {"required": False}}
     watchdog = None
+    grant_token = None
     device = None
     previous_handler = None
     trial_active = False
@@ -1047,6 +1073,10 @@ def execute(args, *, device_factory=Device):
     return_code = 1
     fixture_stack = contextlib.ExitStack()
     fixture_server = None
+
+    def on_term(_signum, _frame):
+        raise TrialInterrupted("received SIGTERM during provider trial")
+
     try:
         backup = verify_backup(args.backup_manifest, args.backup_archive)
         aapt = verify_provider_apk.resolve_tool("aapt", args.aapt)
@@ -1101,11 +1131,16 @@ def execute(args, *, device_factory=Device):
             if not args.loader_apk or not args.framework_apk:
                 raise RuntimeError("Install modes require --loader-apk and --framework-apk")
             host_apks = check_host_apks(args.loader_apk, args.framework_apk, aapt)
+            if scenario == "local-content-grants":
+                host_apks["externalContent"] = check_test_apk(
+                    args.external_content_apk, content_grants.OWNER, aapt, "external content")
             report["testApks"] = host_apks
             install_records = {}
             provider_guard_active = True
             install_records["provider"] = device.install(args.candidate_apk, out, "provider")
             install_records["loader"] = device.install(args.loader_apk, out, "loader")
+            if "externalContent" in host_apks:
+                install_records["externalContent"] = device.install(args.external_content_apk, out, "external-content")
             install_records["framework"] = device.install(args.framework_apk, out, "framework")
             report["installs"] = install_records
 
@@ -1131,7 +1166,7 @@ def execute(args, *, device_factory=Device):
                 navigation_timeout = 60
                 if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
-                    if scenario not in ("threads", "lifecycle"):
+                    if scenario not in ("threads", "lifecycle", "local-content-grants"):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
@@ -1213,6 +1248,14 @@ def execute(args, *, device_factory=Device):
                         baseline_result = run_local_content_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out,
                             "baseline-local-content", fixture_server, https_server)
+                    elif scenario == "local-content-grants":
+                        previous_handler = signal.signal(signal.SIGTERM, on_term)
+                        grant_token = secrets.token_hex(16)
+                        watchdog = Watchdog(device.serial, provider_before["package"], out / "watchdog-state",
+                                            out, deadline=180, grant_token=grant_token)
+                        report["watchdog"] = watchdog.start()
+                        baseline_result = content_grants.run(device, grant_token,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-local-content")
                     elif scenario == "https-trust":
                         baseline_result = run_https_trust_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server,
@@ -1293,13 +1336,12 @@ def execute(args, *, device_factory=Device):
                     if not baseline_result.get("checks") or not baseline_result.get("passed"):
                         raise RuntimeError("Original-provider scenario baseline failed; candidate not selected")
 
-                def on_term(_signum, _frame):
-                    raise TrialInterrupted("received SIGTERM during provider trial")
-
-                previous_handler = signal.signal(signal.SIGTERM, on_term)
+                if previous_handler is None:
+                    previous_handler = signal.signal(signal.SIGTERM, on_term)
                 trial_active = True
-                watchdog = Watchdog(device.serial, provider_before["package"], out / "watchdog-state", out)
-                report["watchdog"] = watchdog.start()
+                if watchdog is None:
+                    watchdog = Watchdog(device.serial, provider_before["package"], out / "watchdog-state", out)
+                    report["watchdog"] = watchdog.start()
                 report["providerSelectionAttempted"] = True
                 device.set_provider(TARGET_PACKAGE)
                 selected = device.wait_provider(TARGET_PACKAGE)
@@ -1340,6 +1382,9 @@ def execute(args, *, device_factory=Device):
                     navigation_result = run_local_content_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation",
                         fixture_server, https_server, baseline_result)
+                elif scenario == "local-content-grants":
+                    navigation_result = content_grants.run(device, grant_token,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation")
                 elif scenario == "https-trust":
                     navigation_result = run_https_trust_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", https_server, baseline_result,
@@ -1427,6 +1472,15 @@ def execute(args, *, device_factory=Device):
         if isinstance(error, TrialInterrupted):
             report["interrupted"] = True
     finally:
+        cleanup_verified = grant_token is None
+        if grant_token is not None:
+            try:
+                report["contentGrantCleanup"] = cleanup_content_grants(device, grant_token, out, "content-grant-cleanup")
+            except (KeyboardInterrupt, TrialInterrupted):
+                report["contentGrantCleanup"] = {"verified": False, "error": "interrupted during grant cleanup"}
+            cleanup_verified = report["contentGrantCleanup"]["verified"]
+            if not cleanup_verified:
+                report["status"] = "failed"
         should_restore = trial_active or provider_guard_active
         if should_restore and device is not None and "providerBefore" in report:
             try:
@@ -1448,7 +1502,7 @@ def execute(args, *, device_factory=Device):
                                                           "package": current["package"], "version": current["version"]}
                     restore_verified = True
                 (out / "provider-after-restore.txt").write_text(device.provider()["dump"])
-                if watchdog is not None and restore_verified:
+                if watchdog is not None and restore_verified and cleanup_verified:
                     try:
                         report["watchdogCancellation"] = watchdog.cancel_after_verified_restore()
                         if not report["watchdogCancellation"].get("cancelled"):
@@ -1506,6 +1560,8 @@ def build_parser():
     parser.add_argument("--candidate-apk", type=pathlib.Path)
     parser.add_argument("--loader-apk", type=pathlib.Path)
     parser.add_argument("--framework-apk", type=pathlib.Path)
+    parser.add_argument("--external-content-apk", type=pathlib.Path,
+        default=ROOT / "external-host-b/build/outputs/apk/debug/external-host-b-debug.apk")
     parser.add_argument("--serial")
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--backup-manifest", type=pathlib.Path,
@@ -1523,6 +1579,7 @@ def build_parser():
     parser.add_argument("--deadline-seconds", type=float, default=WATCHDOG_SECONDS, help=argparse.SUPPRESS)
     parser.add_argument("--watchdog-report", type=pathlib.Path, help=argparse.SUPPRESS)
     parser.add_argument("--watchdog-ready", type=pathlib.Path, help=argparse.SUPPRESS)
+    parser.add_argument("--watchdog-grant-token", help=argparse.SUPPRESS)
     return parser
 
 

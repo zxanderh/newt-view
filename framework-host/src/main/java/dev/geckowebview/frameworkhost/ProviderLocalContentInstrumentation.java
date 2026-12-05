@@ -3,6 +3,8 @@ package dev.geckowebview.frameworkhost;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,7 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONArray callbacks = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
-    private String provider, base, httpsBase, token, phase;
+    private String provider, base, httpsBase, token, phase, externalContentToken;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
     private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkContentUri, checkContentAccess;
     private long deadline;
@@ -56,6 +58,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
+        externalContentToken = args.getString("externalContentToken");
         start();
     }
 
@@ -376,6 +379,47 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             .put("image", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH)));
     }
 
+    private boolean hasReadGrant(String uri) {
+        return getTargetContext().checkUriPermission(Uri.parse(uri), android.os.Process.myPid(),
+            android.os.Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void captureExternalContent(JSONObject result) throws Exception {
+        require(externalContentToken.matches("[0-9a-f]{32}"), "Invalid external fixture token");
+        String owner = "content://dev.geckowebview.externalhostb.";
+        Uri control = Uri.parse(owner + "inlinefixturecontrol");
+        String directory = owner + "inlinefixtures/grant/" + externalContentToken + "/page/";
+        String page = directory + "index.html", image = directory + "relative.png";
+        require(!hasReadGrant(page) && !hasReadGrant(image), "Fixture grants already present");
+
+        JSONObject observations = new JSONObject();
+        result.put("phases", observations);
+        try {
+            for (String action : new String[] {"page", "both", "revoke"}) {
+                Bundle reply = getTargetContext().getContentResolver().call(control, action, externalContentToken, null);
+                JSONObject grant = new JSONObject(reply.getString("result"));
+                JSONObject observation = new JSONObject().put("grant", grant);
+                observations.put(action, observation);
+                require("passed".equals(grant.optString("status")), "External fixture grant operation failed");
+                observation.put("pageGrant", hasReadGrant(page)).put("imageGrant", hasReadGrant(image));
+                ui(() -> {
+                    WebView previous = view;
+                    previous.setWebViewClient(null);
+                    view = new WebView(activity);
+                    view.getSettings().setJavaScriptEnabled(true);
+                    activity.setContentView(view);
+                    activity.webView = view;
+                    previous.destroy();
+                });
+                observation.put("externalContent", observeLoad(action, () -> view.loadUrl(page)));
+            }
+        } finally {
+            Bundle reply = getTargetContext().getContentResolver().call(control, "revoke", externalContentToken, null);
+            result.put("grantCleanup", new JSONObject(reply.getString("result")));
+            require(!hasReadGrant(page) && !hasReadGrant(image), "Unable to revoke fixture grants");
+        }
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -384,7 +428,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         try {
             require(provider != null && WebView.getCurrentWebViewPackage() != null
                 && provider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
-            require(base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid fixture base");
+            require(externalContentToken != null || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
+                "Invalid fixture base");
             token = UUID.randomUUID().toString();
             result.put("token", token).put("baseUrl", base);
             activity = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -405,6 +450,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureContentUri(result);
             } else if (checkContentAccess) {
                 captureContentAccess(result);
+            } else if (externalContentToken != null) {
+                captureExternalContent(result);
             } else {
                 captureInlinePages(result);
             }

@@ -1,0 +1,95 @@
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -88,12 +88,16 @@
+   rv = uri->GetSpec(spec);
+   NS_ENSURE_SUCCESS(rv, rv);
+
+-  bool isReadable = GeckoViewContentInputStream::isReadable(spec);
+-  if (!isReadable) {
++  const bool webViewRequest = IsMarkedWebViewRequest(this);
++  if (webViewRequest) {
++    if (!java::ContentInputStream::IsReadPermissionGranted(
++            jni::StringParam(spec))) {
++      return NS_ERROR_FILE_ACCESS_DENIED;
++    }
++  } else if (!GeckoViewContentInputStream::isReadable(spec)) {
+     return NS_ERROR_FILE_NOT_FOUND;
+   }
+
+-  const bool webViewRequest = IsMarkedWebViewRequest(this);
+   using Allow = GeckoViewContentInputStream::Allow;
+   nsCOMPtr<nsIInputStream> inputStream;
+   rv = GeckoViewContentInputStream::GetInstance(
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -196,7 +196,7 @@
+   auto* context = mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
+   if (GeckoViewContentChannel::WebViewContentAccessDenied(context)) {
+     rv = NS_ERROR_FILE_ACCESS_DENIED;
+-    return false;
++    return true;
+   }
+   if (GeckoViewContentChannel::HasWebViewEmbedder(context) &&
+       loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE &&
+@@ -211,14 +211,16 @@
+                                                      uri)) {
+       rv = GeckoViewContentChannel::MarkWebViewRequest(channel);
+       if (NS_FAILED(rv)) {
+-        return false;
++        return true;
+       }
+     }
+   }
+
+   rv = channel->AsyncOpen(this);
+   if (MOZ_UNLIKELY(NS_FAILED(rv))) {
+-    return false;
++    // A valid request can fail to open, for example if Android denies a URI
++    // grant. The child receives OnAsyncOpenFailed without losing its process.
++    return true;
+   }
+
+   mChannel = channel;
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/ContentInputStream.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/ContentInputStream.java
+@@ -138,12 +138,28 @@
+     }
+   }
+
++  private static boolean hasReadPermission(final @NonNull Context context, final @NonNull Uri uri) {
++    return belongsToCurrentApplication(context, uri)
++        || isExported(context, uri)
++        || wasGrantedPermission(context, uri);
++  }
++
++  @WrapForJNI
++  @AnyThread
++  private static boolean isReadPermissionGranted(final @NonNull String uri) {
++    try {
++      return hasReadPermission(GeckoAppShell.getApplicationContext(), Uri.parse(uri));
++    } catch (final RuntimeException error) {
++      Log.d(LOGTAG, "Cannot check content URI permission", error);
++      return false;
++    }
++  }
++
+   @WrapForJNI
+   @AnyThread
+   private static boolean isReadable(final @NonNull String aUri) {
+     final Uri uri = Uri.parse(aUri);
+     final Context context = GeckoAppShell.getApplicationContext();
+-
+     try {
+       // The check for this criteria is based on recommendations in
+       // https://developer.android.com/privacy-and-security/risks/content-resolver#mitigations_2
+@@ -151,9 +167,7 @@
+       // 1. If URI targets our app (belongsToCurrentApplication)
+       // 2. OR if targeted provider is exported (isExported)
+       // 3. OR if granted explicit permission (wasGrantedPermission)
+-      if (belongsToCurrentApplication(context, uri)
+-          || isExported(context, uri)
+-          || wasGrantedPermission(context, uri)) {
++      if (hasReadPermission(context, uri)) {
+         final ContentResolver cr = context.getContentResolver();
+         if (cr == null) {
+           Log.e(LOGTAG, "No content resolver");

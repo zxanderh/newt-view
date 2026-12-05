@@ -304,6 +304,23 @@ class ProviderTrialTests(unittest.TestCase):
             self.assertEqual(device.current["package"], "com.google.android.webview")
             self.assertTrue(args.watchdog_ready.is_file())
 
+    def test_watchdog_retries_grant_cleanup_even_if_provider_restore_fails(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = pathlib.Path(temporary)
+            device = FakeDevice(fail_restore=True)
+            args = SimpleNamespace(state_dir=directory / "state", deadline_seconds=0,
+                                   serial=device.serial, restore_package="com.google.android.webview",
+                                   watchdog_ready=directory / "ready", watchdog_report=directory / "report.json",
+                                   watchdog_grant_token="0" * 32)
+            with (mock.patch.object(trial, "Device", return_value=device),
+                  mock.patch.object(trial, "cleanup_content_grants", return_value={"verified": True}) as cleanup):
+                self.assertEqual(trial.watchdog_main(args), 1)
+            cleanup.assert_called_once_with(device, args.watchdog_grant_token, directory,
+                                            "watchdog-content-grant-cleanup")
+            result = json.loads(args.watchdog_report.read_text())
+            self.assertEqual(result["error"], "simulated rollback failure")
+            self.assertTrue(result["contentGrantCleanup"]["verified"])
+
     def test_signer_and_installed_path_parsers_are_strict(self):
         output = "Signer #1 certificate SHA-256 digest: AA:bb:01\nSigner #2 certificate SHA-256 digest: 00:22\n"
         self.assertEqual(trial.parse_signer_digests(output), ["00:22", "aa:bb:01"])

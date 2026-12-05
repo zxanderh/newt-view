@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="dev.geckowebview.externalhostb.CONTROL_CONTENT_FIXTURE" />
+    <queries><package android:name="dev.geckowebview.externalhostb" /></queries>
     <application android:label="Gecko provider contract host" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="true" android:networkSecurityConfig="${frameworkHostNetworkSecurityConfig}" android:allowBackup="false">
         <activity android:name=".HttpHostActivity" android:exported="false" />
         <activity android:name=".OriginStorageActivity" android:process=":origin_storage" android:exported="true" />

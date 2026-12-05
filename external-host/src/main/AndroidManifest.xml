@@ -1,9 +1,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <permission android:name="${applicationId}.CONTROL_CONTENT_FIXTURE" android:protectionLevel="signature" />
     <uses-permission android:name="android.permission.INTERNET" />
     <queries><package android:name="dev.geckowebview.engineprobe" /></queries>
     <application android:label="External Gecko host feasibility probe" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="true">
         <activity android:name=".ExternalActivity" android:exported="true" />
+        <provider android:name=".ContentFixtureProvider"
+            android:authorities="${applicationId}.inlinefixtures"
+            android:exported="false" android:grantUriPermissions="true" />
+        <provider android:name=".ContentFixtureControlProvider"
+            android:authorities="${applicationId}.inlinefixturecontrol"
+            android:exported="true" android:permission="${applicationId}.CONTROL_CONTENT_FIXTURE" />
     </application>
     <instrumentation android:name="dev.geckowebview.testing.ProbeInstrumentation" android:targetPackage="${applicationId}" />
+    <instrumentation android:name="dev.geckowebview.externalhost.ContentFixtureGrantInstrumentation" android:targetPackage="${applicationId}" />
 </manifest>
 
