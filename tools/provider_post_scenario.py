@@ -7,7 +7,10 @@ import urllib.parse
 BODY = bytes([0, 1, 0x7f, 0x80, 0xff, 0x26, 0x3d, 0x0a, 0x0d])
 EMPTY_HASH = hashlib.sha256(b'').hexdigest()
 BODY_HASH = hashlib.sha256(BODY).hexdigest()
-CASES = ('direct', 'empty', 'redirect302', 'redirect307')
+CASES = ('direct', 'empty', 'redirect301', 'redirect302', 'redirect303', 'redirect307', 'redirect308')
+REDIRECT_STATUS = {'redirect301': 301, 'redirect302': 302, 'redirect303': 303,
+                   'redirect307': 307, 'redirect308': 308}
+PRESERVE_POST = frozenset(('redirect307', 'redirect308'))
 
 
 def initialize(server):
@@ -40,8 +43,8 @@ def handle(handler, parsed, method):
              'contentType': handler.headers.get('Content-Type')}
     with handler.server.post_probe_lock:
         handler.server.post_probe_events.setdefault(token, []).append(event)
-    if hop == 'start' and case in ('redirect302', 'redirect307'):
-        handler.send_response(302 if case == 'redirect302' else 307)
+    if hop == 'start' and case in REDIRECT_STATUS:
+        handler.send_response(REDIRECT_STATUS[case])
         query = urllib.parse.urlencode({'token': token, 'case': case, 'hop': 'final'})
         handler.send_header('Location', '/post-probe?' + query)
         handler.send_header('Content-Length', '0')
@@ -65,7 +68,7 @@ def validate(result, events, base):
             'sha256': EMPTY_HASH if case == 'empty' else BODY_HASH,
             'contentType': 'application/x-www-form-urlencoded'})
         if case.startswith('redirect'):
-            preserved = case == 'redirect307'
+            preserved = case in PRESERVE_POST
             expected.append({'case': case, 'hop': 'final', 'method': 'POST' if preserved else 'GET',
                 'length': len(BODY) if preserved else 0, 'sha256': BODY_HASH if preserved else EMPTY_HASH,
                 'contentType': 'application/x-www-form-urlencoded' if preserved else None})

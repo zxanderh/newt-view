@@ -23,7 +23,7 @@ class PostScenarioTests(unittest.TestCase):
                 'sha256': post.EMPTY_HASH if case == 'empty' else post.BODY_HASH,
                 'contentType': 'application/x-www-form-urlencoded'})
             if case.startswith('redirect'):
-                keep = case == 'redirect307'
+                keep = case in post.PRESERVE_POST
                 events.append({'case': case, 'hop': 'final', 'method': 'POST' if keep else 'GET',
                     'length': len(post.BODY) if keep else 0, 'sha256': post.BODY_HASH if keep else post.EMPTY_HASH,
                     'contentType': 'application/x-www-form-urlencoded' if keep else None})
@@ -54,6 +54,19 @@ class PostScenarioTests(unittest.TestCase):
             with server.post_probe_lock: row = server.post_probe_events['probe'][0]
             self.assertEqual(row['sha256'], post.BODY_HASH)
             self.assertNotIn('body', row)
+
+            for case, status in post.REDIRECT_STATUS.items():
+                conn = http.client.HTTPConnection('127.0.0.1', server.server_port, timeout=5)
+                path = f'/post-probe?token=probe&case={case}&hop=start'
+                conn.request('POST', path, body=post.BODY,
+                             headers={'Content-Type': 'application/x-www-form-urlencoded'})
+                response = conn.getresponse()
+                self.assertEqual(response.status, status, case)
+                self.assertEqual(response.getheader('Location'), path.replace('hop=start', 'hop=final'), case)
+                response.read(); conn.close()
+            with server.post_probe_lock:
+                recorded = server.post_probe_events['probe']
+            self.assertEqual([row['case'] for row in recorded], ['redirect307', *post.REDIRECT_STATUS])
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=5)
 

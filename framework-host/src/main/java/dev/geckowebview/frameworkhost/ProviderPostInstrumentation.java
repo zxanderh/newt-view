@@ -77,7 +77,8 @@ public final class ProviderPostInstrumentation extends Instrumentation {
             token = UUID.randomUUID().toString();
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = host.webView;
-            for (String name : new String[] {"direct", "empty", "redirect302", "redirect307", "nonNetwork"}) navigate(name);
+            for (String name : new String[] {"direct", "empty", "redirect301", "redirect302",
+                    "redirect303", "redirect307", "redirect308", "nonNetwork"}) navigate(name);
             passed = true; result.put("status", "passed");
         } catch (Throwable e) { try { result.put("status", "failed").put("detail", android.util.Log.getStackTraceString(e)); } catch (Exception ignored) { } }
         finally {
