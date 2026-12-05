@@ -2,7 +2,6 @@
 """Capture stock loadDataWithBaseURL behavior without changing provider selection."""
 import argparse
 import datetime
-import hashlib
 import json
 import pathlib
 import re
@@ -16,6 +15,7 @@ import waydroid
 
 PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = PACKAGE + "/.ProviderLocalContentInstrumentation"
+ANDROID_RESOURCE_COMPONENT = PACKAGE + "/.ProviderAndroidResourceInstrumentation"
 ORIGINAL_INLINE_URL = "data:text/html;charset=utf-8;base64,"
 
 
@@ -217,6 +217,29 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     return result
 
 
+def validate_android_resources(result):
+    if not result.get("passed"):
+        return [result.get("detail", "Android resource instrumentation did not pass")]
+    errors = []
+    cases = result.get("cases", {})
+    for name, url, body in (
+        ("asset", "file:///android_asset/p07/page/index.html", "Android asset fixture 世界"),
+        ("resource", "file:///android_res/raw/p07_resource_page.html", "Android resource fixture 世界"),
+    ):
+        for setting in ("Default", "FileAccessDisabled"):
+            label = name + setting
+            item = cases.get(label, {})
+            document = item.get("document") or {}
+            if (item.get("terminalKind") != "pageFinished" or item.get("inputUrl") != url
+                    or item.get("url") != url or item.get("originalUrl") != url or document.get("text") != body
+                    or document.get("imageNaturalWidth") != 1 or document.get("imageComplete") is not True
+                    or any(document.get(key) != url for key in ("href", "baseURI", "documentUrl"))):
+                errors.append(f"{label} did not load the packaged page and image at the original URL")
+            if item.get("requests") != []:
+                errors.append(f"{label} reached the app interception callback")
+    return errors
+
+
 def main():
     import provider_trial as trial
 
@@ -224,6 +247,7 @@ def main():
     parser.add_argument("--serial")
     parser.add_argument("--apk", type=pathlib.Path, default=trial.ROOT / "framework-host/build/outputs/apk/debug/framework-host-debug.apk")
     parser.add_argument("--output", type=pathlib.Path)
+    parser.add_argument("--android-resources", action="store_true", help="Observe packaged assets and resources")
     args = parser.parse_args()
     out = args.output or trial.ROOT / "artifacts" / ("local-content-stock-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     out.mkdir(parents=True, exist_ok=False)
@@ -243,13 +267,20 @@ def main():
         if not trial.provider_settled(before, "com.google.android.webview"):
             raise RuntimeError("A settled Google WebView provider is required for stock capture")
         report["providerBefore"] = before
-        report["apkSha256"] = hashlib.sha256(args.apk.read_bytes()).hexdigest()
+        aapt = trial.verify_provider_apk.resolve_tool("aapt", None)
+        report["apkSha256"] = trial.check_test_apk(args.apk, PACKAGE, aapt, "framework")["sha256"]
         report["install"] = device.install(args.apk, out, "framework-host")
-        with waydroid.fixtures(device) as (base, server):
-            result = run_local_content_scenario(device, {"expectedProvider": before["package"],
-                "baseUrl": base}, out, "local-content", server)
-        errors = result["checks"]["inlineContent"]["errors"]
-        report.update(observations=result, fixtureEvents=result["fixtureEvents"], validationErrors=errors)
+        if args.android_resources:
+            result = device.run_instrumentation(PACKAGE, ANDROID_RESOURCE_COMPONENT,
+                {"expectedProvider": before["package"]}, out, "android-resources", timeout=65)
+            errors = validate_android_resources(result)
+        else:
+            with waydroid.fixtures(device) as (base, server):
+                result = run_local_content_scenario(device, {"expectedProvider": before["package"],
+                    "baseUrl": base}, out, "local-content", server)
+            errors = result["checks"]["inlineContent"]["errors"]
+            report["fixtureEvents"] = result["fixtureEvents"]
+        report.update(observations=result, validationErrors=errors)
         if errors:
             raise RuntimeError("Stock local-content capture is incomplete: " + "; ".join(errors))
         report["status"] = "recorded"

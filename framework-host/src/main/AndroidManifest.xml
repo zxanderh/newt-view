@@ -35,6 +35,7 @@
     <instrumentation android:name=".ProviderHeaderRedirectInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock header redirect observations" />
     <instrumentation android:name=".ProviderImageLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework image lifecycle observations" />
     <instrumentation android:name=".ProviderLocalContentInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock local content observations" />
+    <instrumentation android:name=".ProviderAndroidResourceInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock Android resource observations" />
     <instrumentation android:name=".ProviderHistoryInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework history navigation checks" />
     <instrumentation android:name=".ProviderSavedStateInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework saved state observations" />
     <instrumentation android:name=".ProviderJavascriptUrlInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework javascript URL observations" />
