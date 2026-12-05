@@ -39,7 +39,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase, externalContentToken;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
-    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkInlineCacheHttps;
+    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkInlineCacheHttps, checkInlineCacheNull;
     private boolean checkContentUri, checkContentAccess;
     private long deadline;
     private HostActivity activity;
@@ -58,6 +58,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineMime = Boolean.parseBoolean(args.getString("inlineMime"));
         checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
         checkInlineCacheHttps = Boolean.parseBoolean(args.getString("inlineCacheHttps"));
+        checkInlineCacheNull = Boolean.parseBoolean(args.getString("inlineCacheNull"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
         externalContentToken = args.getString("externalContentToken");
@@ -321,6 +322,31 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         captureInlineCache(result, root);
     }
 
+    private void captureInlineCacheNull(JSONObject result) throws Exception {
+        String root = base + "/local-content/" + token;
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>cold replay 世界</p>"
+            + "<script>window.inlineRealmId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);"
+            + "addEventListener('pageshow',e=>window.inlineFromCache=e.persisted);</script>";
+        String fields = "realmId:window.inlineRealmId??null,persisted:window.inlineFromCache??null,"
+            + "secureContext:window.isSecureContext";
+        JSONObject initial = load("cacheNullInitial", null, null, html);
+        result.put("cacheNullInitial", initial.put("cacheState", observeDocument(fields).getJSONObject("document")));
+        String spacer = root + "/cache/spacer-0/";
+        result.put("cacheNullWarmSpacer0", load("cacheNullWarmSpacer0", spacer, spacer,
+            "<!doctype html><p id='unicode'>spacer 0</p>"));
+        JSONObject warm = observeLoad("cacheNullWarmBack", () -> view.goBackOrForward(-1));
+        result.put("cacheNullWarmBack", warm.put("cacheState", observeDocument(fields).getJSONObject("document")));
+        result.put("cacheNullWarmForward", observeLoad("cacheNullWarmForward", () -> view.goBackOrForward(1)));
+        for (int index = 1; index < 10; index++) {
+            spacer = root + "/cache/spacer-" + index + "/";
+            String label = "cacheNullSpacer" + index;
+            result.put(label, load(label, spacer, spacer, "<!doctype html><p id='unicode'>spacer " + index + "</p>"));
+        }
+        JSONObject restored = observeLoad("cacheNullRestored", () -> view.goBackOrForward(-10));
+        result.put("cacheNullRestored", restored.put("cacheState", observeDocument(fields).getJSONObject("document")));
+        result.put("cacheNullHistory", readHistory());
+    }
+
     private void captureInlineCache(JSONObject result, String root) throws Exception {
         String historyUrl = root + "/history-cache";
         String key = JSONObject.quote("inline-cache-" + token);
@@ -445,7 +471,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 && provider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
             require(externalContentToken != null || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
                 "Invalid fixture base");
-            require(!(checkInlineCache && checkInlineCacheHttps), "Choose only one inline-cache origin");
+            require((checkInlineCache ? 1 : 0) + (checkInlineCacheHttps ? 1 : 0) + (checkInlineCacheNull ? 1 : 0) <= 1,
+                "Choose only one inline-cache origin");
             if (checkInlineCacheHttps) {
                 require(httpsBase != null && httpsBase.matches("https://localhost:[0-9]{1,5}"),
                     "Invalid HTTPS fixture base for cache replay");
@@ -464,6 +491,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineOriginPolicy(result);
             } else if (checkInlineMime) {
                 captureInlineMime(result);
+            } else if (checkInlineCacheNull) {
+                captureInlineCacheNull(result);
             } else if (checkInlineCacheHttps) {
                 captureInlineCacheHttps(result);
             } else if (checkInlineCache) {

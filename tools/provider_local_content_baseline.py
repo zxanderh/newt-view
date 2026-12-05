@@ -116,7 +116,7 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     fresh_null = extras.get("freshInlineNull") == "true"
     origin_policy = extras.get("inlineOriginPolicy") == "true"
     mime_probe = extras.get("inlineMime") == "true"
-    cache_probe = extras.get("inlineCache") == "true" or extras.get("inlineCacheHttps") == "true"
+    cache_probe = any(extras.get(key) == "true" for key in ("inlineCache", "inlineCacheHttps", "inlineCacheNull"))
     content_uri = extras.get("contentUri") == "true"
     content_access = extras.get("contentAccess") == "true"
     if fresh_null:
@@ -125,6 +125,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_origin_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif mime_probe:
         errors = provider_local_mime_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
+    elif extras.get("inlineCacheNull") == "true":
+        errors = provider_local_cache_contract.validate_null(result, events, ORIGINAL_INLINE_URL, baseline)
     elif cache_probe:
         errors = provider_local_cache_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif content_uri:

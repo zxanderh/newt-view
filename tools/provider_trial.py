@@ -64,6 +64,7 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
     "local-content-cache-https": "inlineCacheHttps",
+    "local-content-cache-null": "inlineCacheNull",
     "local-content-uri": "contentUri",
     "local-content-access": "contentAccess",
 }

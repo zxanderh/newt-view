@@ -106,3 +106,43 @@ def validate(result, events, extras, original_url):
     if events != []:
         errors.append("inline cache replay unexpectedly made fixture network requests")
     return errors
+
+
+def validate_null(result, events, original_url, baseline=None):
+    if not result.get("passed"):
+        return [result.get("detail", "null-base cache instrumentation did not pass")]
+    errors = []
+    states = []
+    blank = "about:blank"
+    document = {"href": blank, "baseURI": blank, "url": blank, "origin": "null", "realmOrigin": "null",
+                "text": "cold replay 世界", "imageComplete": False, "imageNaturalWidth": 0}
+    for label in ("cacheNullInitial", "cacheNullWarmBack", "cacheNullRestored"):
+        item = result.get(label, {})
+        state = item.get("cacheState", {})
+        states.append(state)
+        if (item.get("document") != document or item.get("url") != blank
+                or item.get("originalUrl") != original_url or item.get("callbackUrl") != blank):
+            errors.append(f"{label} null-base URL, origin or payload mismatch")
+        if (not isinstance(state.get("realmId"), str) or not state["realmId"]
+                or not isinstance(state.get("persisted"), bool) or not isinstance(state.get("secureContext"), bool)):
+            errors.append(f"{label} lost document identity or lifecycle evidence")
+        if baseline is not None and state.get("secureContext") != baseline[label]["cacheState"]["secureContext"]:
+            errors.append(f"{label} secure context differs from stock")
+    initial, warm, cold = states
+    if initial.get("persisted") is not False or cold.get("persisted") is not False:
+        errors.append("fresh and cold null-base documents must report pageshow.persisted=false")
+    if baseline is not None and (warm.get("persisted") is not True or warm.get("realmId") != initial.get("realmId")):
+        errors.append("warm control did not establish Gecko's cached null-base realm before eviction")
+    if cold.get("realmId") in (initial.get("realmId"), warm.get("realmId")):
+        errors.append("cold replay reused a previous null-base realm")
+    expected_entry = {"url": original_url, "originalUrl": original_url}
+    if result.get("cacheNullHistory") != {"index": 0, "entries": [expected_entry] * 11}:
+        errors.append("null-base replay did not return to the first of 11 inline history entries")
+    callbacks = [event.get("kind") for event in result.get("callbacks", [])
+                 if event.get("phase") == "cacheNullRestored" and event.get("url") == blank
+                 and event.get("onUi") is True and event.get("owner") is True]
+    if callbacks != ["pageStarted", "pageFinished"]:
+        errors.append("cold null-base replay did not report the expected UI callback pair")
+    if events:
+        errors.append("null-base replay unexpectedly made a fixture request")
+    return errors
