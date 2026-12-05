@@ -192,6 +192,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
         server.image_lifecycle_events = {}
         server.load_headers_lock = threading.Lock()
         server.load_headers_requests = {}
+        server.load_header_status_lock = threading.Lock()
+        server.load_header_status_requests = {}
         server.header_redirect_study_lock = threading.Lock()
         server.header_redirect_study_requests = {}
         server.navigation_gate_lock = threading.RLock()
@@ -406,6 +408,34 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
             else:
                 echo = html.escape(json.dumps({"method": self.command, "headers": list(self.headers.raw_items())}))
                 self._send(200, f"<!doctype html><title>Headers {case}</title><pre id='headers'>{echo}</pre>".encode())
+            return
+        if path == "/load-header-status":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "case", "status", "hop"}
+                    or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["case"][0] not in ("xprobe", "xempty")
+                    or params["status"][0] not in ("301", "303", "307", "308")
+                    or params["hop"][0] not in ("start", "final")):
+                self._send(400, b"Invalid load header status fixture arguments")
+                return
+            token, case, status, hop = (params[key][0] for key in ("token", "case", "status", "hop"))
+            response_status = int(status) if hop == "start" else 200
+            with self.server.load_header_status_lock:
+                self.server.load_header_status_requests.setdefault(token, []).append({
+                    "path": path, "case": case, "status": int(status), "hop": hop, "method": self.command,
+                    "responseStatus": response_status, "host": self.headers.get("Host"),
+                    "headers": list(self.headers.raw_items())})
+            if hop == "start":
+                query = urllib.parse.urlencode({"token": token, "case": case, "status": status, "hop": "final"})
+                self.send_response(response_status)
+                self.send_header("Location", "/load-header-status?" + query)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                echo = html.escape(json.dumps({"method": self.command, "headers": list(self.headers.raw_items())}))
+                self._send(200, f"<!doctype html><title>Header status {status} {case}</title><pre id='headers'>{echo}</pre>".encode())
             return
         if path == "/settings-phase":
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

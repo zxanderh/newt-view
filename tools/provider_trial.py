@@ -48,7 +48,7 @@ from provider_popup_scenario import run_popup_scenario
 from provider_popup_reuse_scenario import run_popup_reuse_scenario
 from provider_load_data_scenario import run_load_data_scenario
 from provider_local_content_baseline import run_local_content_scenario
-from provider_load_headers_scenario import run_load_headers_scenario
+from provider_load_headers_scenario import run_load_headers_scenario, run_redirect_header_status_scenario
 from provider_post_scenario import run_post_scenario
 from provider_dom_storage_scenario import run_dom_storage_scenario
 from provider_image_lifecycle_scenario import run_image_lifecycle_scenario, run_css_images_scenario
@@ -76,7 +76,7 @@ INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
-    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants", *LOCAL_CONTENT_SCENARIOS,
+    "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants", "redirect-header-status", *LOCAL_CONTENT_SCENARIOS,
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -1295,6 +1295,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "load-headers":
                         baseline_result = run_load_headers_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-load-headers", fixture_server)
+                    elif scenario == "redirect-header-status":
+                        baseline_result = run_redirect_header_status_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-redirect-header-status", fixture_server)
                     elif scenario == "post-url":
                         baseline_result = run_post_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-post-url", fixture_server)
@@ -1423,6 +1426,9 @@ def execute(args, *, device_factory=Device):
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "load-headers":
                     navigation_result = run_load_headers_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "redirect-header-status":
+                    navigation_result = run_redirect_header_status_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "post-url":
                     navigation_result = run_post_scenario(device,

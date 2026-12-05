@@ -4,10 +4,13 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import urllib.parse
 
 FRAMEWORK_PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = FRAMEWORK_PACKAGE + "/dev.geckowebview.frameworkhost.ProviderLoadHeadersInstrumentation"
 PHASES = {"custom", "sibling", "next", "redirect", "reload"}
+STATUS_CODES = (301, 303, 307, 308)
+STATUS_CASES = ("xprobe", "xempty")
 
 
 def selected(headers):
@@ -100,5 +103,131 @@ def run_load_headers_scenario(device, extras, out, label, fixture_server, baseli
     result["checksPassed"] = not errors and not differences
     result["passed"] = bool(result.get("passed")) and not errors and not differences
     if not result["passed"]: result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def _status_headers(headers):
+    if not isinstance(headers, list):
+        return None
+    values = {"x-probe-header": [], "x-empty-probe": []}
+    for pair in headers:
+        if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                or not all(isinstance(part, str) for part in pair)):
+            return None
+        name, value = pair
+        if name.lower() in values:
+            values[name.lower()].append(value)
+    return values
+
+
+def validate_redirect_header_status(result, base_url, entries, baseline=None):
+    """Check same-origin GET header forwarding across 301/303/307/308."""
+    errors, differences = [], []
+    token = result.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        return ["missing or invalid token"], differences
+    if result.get("status") != "passed":
+        errors.append("status instrumentation did not pass")
+    base = base_url.rstrip("/")
+
+    expected_keys = [(status, case) for status in STATUS_CODES for case in STATUS_CASES]
+    observations = result.get("statusObservations")
+    if (not isinstance(observations, list) or len(observations) != len(expected_keys)
+            or any(not isinstance(item, dict) for item in observations)
+            or [(item.get("status"), item.get("case")) for item in observations] != expected_keys):
+        errors.append("redirect status observation inventory mismatch")
+    else:
+        for item in observations:
+            status, case = item["status"], item["case"]
+            final_url = (f"{base}/load-header-status?token={token}&case={case}"
+                         f"&status={status}&hop=final")
+            observation = item.get("observation")
+            if (not isinstance(observation, dict) or observation.get("url") != final_url
+                    or not isinstance(observation.get("echo"), dict)
+                    or observation["echo"].get("method") != "GET"):
+                errors.append(f"invalid final document observation: {status}/{case}")
+
+    expected_request_keys = [(status, case, hop) for status, case in expected_keys
+                             for hop in ("start", "final")]
+    actual_keys = [(row.get("status"), row.get("case"), row.get("hop"))
+                   for row in entries if isinstance(row, dict)] if isinstance(entries, list) else []
+    if actual_keys != expected_request_keys:
+        errors.append("redirect status fixture request sequence mismatch")
+    if isinstance(entries, list):
+        expected_host = urllib.parse.urlsplit(base).netloc
+        for row in entries:
+            if not isinstance(row, dict):
+                errors.append("malformed redirect status request"); continue
+            status, case, hop = row.get("status"), row.get("case"), row.get("hop")
+            if (row.get("path") != "/load-header-status" or row.get("method") != "GET"
+                    or row.get("responseStatus") != (status if hop == "start" else 200)
+                    or row.get("host") != expected_host):
+                errors.append(f"invalid redirect status request: {status}/{case}/{hop}")
+                continue
+            got = _status_headers(row.get("headers"))
+            expected_value = f"status-{status}" if case == "xprobe" else ""
+            name = "x-probe-header" if case == "xprobe" else "x-empty-probe"
+            if got is None:
+                errors.append(f"invalid raw headers: {status}/{case}/{hop}")
+            elif hop == "start" and got[name] != [expected_value]:
+                errors.append(f"app header missing on initial request: {status}/{case}")
+
+    if isinstance(observations, list) and isinstance(entries, list):
+        by_key = {(row.get("status"), row.get("case"), row.get("hop")): row for row in entries
+                  if isinstance(row, dict)}
+        for item in observations:
+            if not isinstance(item, dict):
+                continue
+            key = (item.get("status"), item.get("case"))
+            observation = item.get("observation")
+            echo = observation.get("echo") if isinstance(observation, dict) else None
+            final = by_key.get((*key, "final"))
+            if not isinstance(echo, dict) or final is None:
+                continue
+            echoed = _status_headers(echo.get("headers"))
+            actual = _status_headers(final.get("headers"))
+            if echoed is None or actual is None or echoed != actual:
+                errors.append(f"final document header echo mismatch: {key[0]}/{key[1]}")
+
+    callback_phases = {f"status-{status}-{case}" for status, case in expected_keys}
+    callbacks = result.get("events")
+    if (not isinstance(callbacks, list)
+            or any(not isinstance(event, dict) or event.get("owner") is not True
+                   or event.get("onUi") is not True for event in callbacks)
+            or not callback_phases.issubset({event.get("phase") for event in callbacks
+                                             if isinstance(event, dict)})):
+        errors.append("missing status probe page callback owner/thread evidence")
+
+    if baseline is not None:
+        baseline_rows = baseline.get("fixtureEvents") if isinstance(baseline, dict) else None
+        if not isinstance(baseline_rows, list):
+            errors.append("stock redirect status request trace missing")
+        else:
+            def normalized(rows):
+                return [(row.get("status"), row.get("case"), row.get("hop"), row.get("method"),
+                         row.get("responseStatus"), _status_headers(row.get("headers")))
+                        for row in rows if isinstance(row, dict)]
+            expected_trace, candidate_trace = normalized(baseline_rows), normalized(entries)
+            if expected_trace != candidate_trace:
+                differences.append({"field": "redirectStatusRequestTrace",
+                                    "baseline": expected_trace, "candidate": candidate_trace})
+    return errors, differences
+
+
+def run_redirect_header_status_scenario(device, extras, out, label, fixture_server, baseline=None):
+    """Collect and compare the bounded status probe without changing the default load-headers run."""
+    args = {**extras, "redirectStatusProbe": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=90)
+    with fixture_server.load_header_status_lock:
+        entries = list(fixture_server.load_header_status_requests.get(result.get("token"), []))
+    errors, differences = validate_redirect_header_status(result, extras["baseUrl"], entries, baseline)
+    result["fixtureEvents"] = entries
+    result["checks"] = {"redirectHeaderStatus": {"passed": not errors and not differences, "errors": errors}}
+    result["headerDifferences"] = differences
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences
+    if not result["passed"]:
+        result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

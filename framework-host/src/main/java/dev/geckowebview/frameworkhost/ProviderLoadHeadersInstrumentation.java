@@ -23,16 +23,21 @@ import org.json.JSONTokener;
 public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONObject observations = new JSONObject();
+    private final JSONArray statusObservations = new JSONArray();
     private final JSONArray events = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String base, provider, token, phase;
+    private boolean statusProbe;
     private long deadline;
     private HostActivity host;
     private WebView first, sibling;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); start(); }
+    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); start(); }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private static void require(boolean test, String message) { if (!test) throw new AssertionError(message); }
     private String url(String name) { return base + "/load-headers?token=" + token + "&case=" + name; }
+    private String statusUrl(String name, int status, String hop) {
+        return base + "/load-header-status?token=" + token + "&case=" + name + "&status=" + status + "&hop=" + hop;
+    }
     private void ui(Runnable action) throws Exception {
         CountDownLatch done = new CountDownLatch(1); AtomicReference<Throwable> failure = new AtomicReference<>();
         main.post(() -> { try { action.run(); } catch (Throwable error) { failure.set(error); } finally { done.countDown(); } });
@@ -72,6 +77,24 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
         Object text = new JSONTokener(raw.get()).nextValue();
         return new JSONObject().put("url", current.get()).put("echo", new JSONObject(String.valueOf(text)));
     }
+    private void runRedirectStatusProbe() throws Exception {
+        for (int status : new int[] {301, 303, 307, 308}) {
+            for (String name : new String[] {"xprobe", "xempty"}) {
+                phase = "status-" + status + "-" + name;
+                String start = statusUrl(name, status, "start");
+                String target = statusUrl(name, status, "final");
+                Map<String, String> headers = new LinkedHashMap<>();
+                headers.put("X-Probe-Header", "status-" + status);
+                if ("xempty".equals(name)) {
+                    headers.clear();
+                    headers.put("X-Empty-Probe", "");
+                }
+                navigate(first, target, () -> first.loadUrl(start, headers));
+                statusObservations.put(new JSONObject().put("case", name).put("status", status)
+                    .put("observation", sample(first, target)));
+            }
+        }
+    }
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 65000;
         Bundle bundle = new Bundle(); JSONObject output = new JSONObject(); boolean passed = false;
@@ -82,26 +105,33 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
             token = UUID.randomUUID().toString();
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             first = host.webView;
-            ui(() -> { sibling = new WebView(host); first.getSettings().setJavaScriptEnabled(true); sibling.getSettings().setJavaScriptEnabled(true); });
-            phase = "custom";
-            Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "original");
-            navigate(first, url("custom"), () -> { first.loadUrl(url("custom"), headers); headers.put("X-Probe-Header", "mutated"); headers.put("X-Late-Header", "late"); });
-            observations.put("custom", sample(first, url("custom")));
-            phase = "sibling"; navigate(sibling, url("sibling"), () -> sibling.loadUrl(url("sibling")));
-            observations.put("sibling", sample(sibling, url("sibling")));
-            phase = "next"; navigate(first, url("next"), () -> first.loadUrl(url("next")));
-            observations.put("next", sample(first, url("next")));
-            phase = "redirect";
-            Map<String, String> redirectHeaders = new LinkedHashMap<>(); redirectHeaders.put("X-Probe-Header", "redirect-value");
-            navigate(first, url("redirect-final"), () -> first.loadUrl(url("redirect"), redirectHeaders));
-            observations.put("redirect", sample(first, url("redirect-final")));
-            phase = "reload"; navigate(first, url("redirect-final"), first::reload);
-            observations.put("reload", sample(first, url("redirect-final")));
+            ui(() -> { first.getSettings().setJavaScriptEnabled(true); if (!statusProbe) sibling = new WebView(host); if (sibling != null) sibling.getSettings().setJavaScriptEnabled(true); });
+            if (statusProbe) {
+                runRedirectStatusProbe();
+            } else {
+                phase = "custom";
+                Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "original");
+                navigate(first, url("custom"), () -> { first.loadUrl(url("custom"), headers); headers.put("X-Probe-Header", "mutated"); headers.put("X-Late-Header", "late"); });
+                observations.put("custom", sample(first, url("custom")));
+                phase = "sibling"; navigate(sibling, url("sibling"), () -> sibling.loadUrl(url("sibling")));
+                observations.put("sibling", sample(sibling, url("sibling")));
+                phase = "next"; navigate(first, url("next"), () -> first.loadUrl(url("next")));
+                observations.put("next", sample(first, url("next")));
+                phase = "redirect";
+                Map<String, String> redirectHeaders = new LinkedHashMap<>(); redirectHeaders.put("X-Probe-Header", "redirect-value");
+                navigate(first, url("redirect-final"), () -> first.loadUrl(url("redirect"), redirectHeaders));
+                observations.put("redirect", sample(first, url("redirect-final")));
+                phase = "reload"; navigate(first, url("redirect-final"), first::reload);
+                observations.put("reload", sample(first, url("redirect-final")));
+            }
             passed = true; output.put("status", "passed");
         } catch (Throwable error) { try { output.put("status", "failed").put("detail", android.util.Log.getStackTraceString(error)); } catch (Exception ignored) { } }
         finally {
             try { output.put("token", token).put("observations", observations); synchronized (events) { output.put("events", events); }
-                output.put("limitations", "Ordinary custom header GETs only; invalid headers, security restrictions and POST are untested."); } catch (Exception ignored) { }
+                if (statusProbe) output.put("statusObservations", statusObservations);
+                output.put("limitations", statusProbe
+                    ? "Same-origin GET redirects with X-Probe-Header and an empty custom header at 301/303/307/308 only."
+                    : "Ordinary custom header GETs only; invalid headers, security restrictions and POST are untested."); } catch (Exception ignored) { }
             if (host != null) try { ui(() -> { if (sibling != null) sibling.destroy(); host.finish(); }); } catch (Exception ignored) { }
             bundle.putString("result", output.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, bundle);
         }
