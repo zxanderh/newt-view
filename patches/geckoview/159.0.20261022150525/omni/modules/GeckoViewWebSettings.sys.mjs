@@ -82,6 +82,9 @@ export class GeckoViewWebSettings extends GeckoViewModule {
       }
       top.webViewReuseTopLevelWindow = data.reuseTopLevelWindow;
     }
+    if (typeof data.allowContentAccess === "boolean") {
+      this.browser.setAttribute("geckoview-android-webview-content", String(data.allowContentAccess));
+    }
     top.textZoom = data.textZoom / 100;
     if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;
     if (typeof data.domStorageEnabled === "boolean") top.webViewLocalStorageEnabled = data.domStorageEnabled;

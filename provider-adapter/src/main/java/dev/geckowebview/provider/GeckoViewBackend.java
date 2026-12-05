@@ -683,7 +683,11 @@ public final class GeckoViewBackend implements InvocationHandler {
                     startHttpNavigation(navigation, client, uri);
                 }
                 if (client != null) {
-                    final int code = webViewErrorCode(error.code);
+                    final boolean contentAccessDenied = topLevel && uri != null && uri.startsWith("content:")
+                        && error.code == WebRequestError.ERROR_FILE_ACCESS_DENIED
+                        && WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy();
+                    final long failedGeneration = navigationGeneration;
+                    final int code = contentAccessDenied ? WebViewClient.ERROR_UNKNOWN : webViewErrorCode(error.code);
                     final String description = error.getMessage();
                     final GeckoSession.NavigationDelegate.LoadRequest loadRequest = lastLoadRequest;
                     if (uri == null) {
@@ -707,8 +711,12 @@ public final class GeckoViewBackend implements InvocationHandler {
                         };
                         postCallback(() -> {
                             if (requestMatches && !owns(navigation)) return;
+                            if (contentAccessDenied && failedGeneration != navigationGeneration) return;
                             client.onReceivedError(host, request, resourceError);
-                            if (requestMatches && owns(navigation)) client.onPageFinished(host, uri);
+                            if ((requestMatches && owns(navigation))
+                                    || (contentAccessDenied && failedGeneration == navigationGeneration)) {
+                                client.onPageFinished(host, uri);
+                            }
                         });
                     }
                 }

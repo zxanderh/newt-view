@@ -1,20 +1,23 @@
 """Assertions for app-owned content URIs and the ordinary-page denial control."""
 
 AUTHORITY = "dev.geckowebview.frameworkhost.inlinefixtures"
+PAGE = f"content://{AUTHORITY}/page/index.html"
+
+
+def content_observation():
+    return {"url": PAGE, "originalUrl": PAGE, "callbackUrl": PAGE,
+            "document": {"href": PAGE, "url": PAGE, "baseURI": PAGE, "origin": "content://",
+                         "realmOrigin": "null", "text": "content provider 世界",
+                         "imageComplete": True, "imageNaturalWidth": 1}}
 
 
 def validate(result, events, extras):
     if result.get("status") != "passed":
         return ["instrumentation did not pass"]
-    url = f"content://{AUTHORITY}/page/index.html"
-    expected = {"url": url, "originalUrl": url, "callbackUrl": url,
-                "document": {"href": url, "url": url, "baseURI": url, "origin": "content://",
-                             "realmOrigin": "null", "text": "content provider 世界",
-                             "imageComplete": True, "imageNaturalWidth": 1}}
     errors = []
-    if result.get("contentUri") != expected:
+    if result.get("contentUri") != content_observation():
         errors.append("app-owned content document URL, origin, body or relative image mismatch")
-    if result.get("history") != {"index": 0, "entries": [{"url": url, "originalUrl": url}]}:
+    if result.get("history") != {"index": 0, "entries": [{"url": PAGE, "originalUrl": PAGE}]}:
         errors.append("app-owned content history mismatch")
     opens = result.get("providerOpens", {})
     if any(not isinstance(opens.get(key), int) or opens[key] < 1 for key in ("page", "image")):
@@ -31,7 +34,7 @@ def validate(result, events, extras):
         errors.append("HTTP document did not deny the app-owned content image")
 
     callbacks = [{"phase": phase, "kind": kind, "url": address, "owner": True, "onUi": True}
-                 for phase, address in (("contentUri", url), ("blockedContentImage", blocked))
+                 for phase, address in (("contentUri", PAGE), ("blockedContentImage", blocked))
                  for kind in ("pageStarted", "pageFinished")]
     if result.get("callbacks") != callbacks:
         errors.append("content URI callback trace mismatch")
@@ -39,4 +42,33 @@ def validate(result, events, extras):
                         "host": origin.split("://", 1)[1], "referer": None}]
     if events != expected_events:
         errors.append("content URI or network denial requests differ")
+    return errors
+
+
+def validate_access(result, events):
+    if result.get("status") != "passed":
+        return ["instrumentation did not pass"]
+    errors = []
+    if (result.get("initialAllowContentAccess") is not True
+            or result.get("disabledAllowContentAccess") is not False
+            or result.get("siblingAllowContentAccess") is not True
+            or result.get("enabledAllowContentAccess") is not True):
+        errors.append("content access getter or sibling settings mismatch")
+    denied = result.get("contentDenied", {})
+    if (result.get("deniedContentOpens") != 0 or denied.get("url") != PAGE
+            or denied.get("originalUrl") != PAGE or denied.get("callbackUrl") != PAGE
+            or denied.get("document", {}).get("text") != ""):
+        errors.append("disabled content load opened the provider or reported the wrong result")
+    opens = result.get("enabledContentOpens", {})
+    if (result.get("contentEnabled") != content_observation()
+            or any(not isinstance(opens.get(key), int) or opens[key] < 1 for key in ("page", "image"))):
+        errors.append("content load was not restored after re-enabling access")
+    callbacks = [{"phase": phase, "kind": kind, "url": PAGE, "owner": True, "onUi": True}
+                 for phase, kinds in (("contentDenied", ("pageStarted", "pageError:-1", "pageFinished")),
+                                      ("contentEnabled", ("pageStarted", "pageFinished")))
+                 for kind in kinds]
+    if result.get("callbacks") != callbacks:
+        errors.append("content access callback trace mismatch")
+    if events:
+        errors.append("content access test unexpectedly made a fixture network request")
     return errors

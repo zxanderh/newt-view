@@ -1,0 +1,60 @@
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.h
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.h
+@@ -15,6 +15,7 @@
+  public:
+   explicit GeckoViewContentChannel(nsIURI* aUri);
+   static bool HasWebViewEmbedder(mozilla::dom::BrowsingContext* aContext);
++  static bool WebViewContentAccessDenied(mozilla::dom::BrowsingContext* aContext);
+   static bool SameContentAuthority(nsIURI* aDocumentURI, nsIURI* aTargetURI);
+   static nsresult MarkWebViewRequest(nsIChannel* aChannel);
+   static bool IsMarkedWebViewRequest(nsIChannel* aChannel);
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -26,6 +26,18 @@
+   dom::Element* embedder = aContext->GetEmbedderElement();
+   RefPtr<nsAtom> name = NS_Atomize("geckoview-android-webview-content"_ns);
+   return embedder && embedder->HasAttr(kNameSpaceID_None, name);
++}
++
++bool GeckoViewContentChannel::WebViewContentAccessDenied(
++    dom::BrowsingContext* aContext) {
++  if (!aContext) {
++    return false;
++  }
++  dom::Element* embedder = aContext->Top()->GetEmbedderElement();
++  RefPtr<nsAtom> name = NS_Atomize("geckoview-android-webview-content"_ns);
++  nsAutoString access;
++  return embedder && embedder->GetAttr(kNameSpaceID_None, name, access) &&
++         access.EqualsLiteral("false");
+ }
+
+ static nsCString ContentAuthority(nsIURI* aURI) {
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -194,6 +194,10 @@
+   // Never trust a renderer's claimed document URI or app authorization.
+   // Bind an image load to the current top document of the actual tab actor.
+   auto* context = mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
++  if (GeckoViewContentChannel::WebViewContentAccessDenied(context)) {
++    rv = NS_ERROR_FILE_ACCESS_DENIED;
++    return false;
++  }
+   if (GeckoViewContentChannel::HasWebViewEmbedder(context) &&
+       loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE &&
+       loadInfo->GetBrowsingContextID() == context->Id()) {
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -981,6 +981,13 @@
+   }
+
+ #ifdef MOZ_WIDGET_ANDROID
++  if (aLoadState->URI()->SchemeIs("content") &&
++      GeckoViewContentChannel::WebViewContentAccessDenied(documentContext)) {
++    *aRv = NS_ERROR_FILE_ACCESS_DENIED;
++    mParentChannelListener = nullptr;
++    mChannel = nullptr;
++    return nullptr;
++  }
+   // Only a validated chrome-initiated document load can opt out of Gecko's
+   // ordinary PDF-only content channel. Android permissions still gate open.
+   if (aLoadState->URI()->SchemeIs("content") &&

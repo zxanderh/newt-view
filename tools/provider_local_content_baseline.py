@@ -118,6 +118,7 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     mime_probe = extras.get("inlineMime") == "true"
     cache_probe = extras.get("inlineCache") == "true"
     content_uri = extras.get("contentUri") == "true"
+    content_access = extras.get("contentAccess") == "true"
     if fresh_null:
         errors = validate_fresh_inline_null(result, events)
     elif origin_policy:
@@ -128,9 +129,11 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_cache_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif content_uri:
         errors = provider_local_content_uri_contract.validate(result, events, extras)
+    elif content_access:
+        errors = provider_local_content_uri_contract.validate_access(result, events)
     else:
         errors = validate(result, http_events)
-    if not errors and not (fresh_null or origin_policy or mime_probe or cache_probe or content_uri):
+    if not errors and not (fresh_null or origin_policy or mime_probe or cache_probe or content_uri or content_access):
         token = result["token"]
         original = ORIGINAL_INLINE_URL
         activated_fragments = extras.get("activatedInlineFragments") == "true"

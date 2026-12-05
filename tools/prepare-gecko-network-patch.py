@@ -64,6 +64,7 @@ INLINE_FRAGMENT_TRAVERSAL_PATCH = "0023-webview-inline-fragment-traversal.patch"
 INLINE_MIME_PATCH = "0024-webview-inline-mime.patch"
 INLINE_COLD_HISTORY_PATCH = "0025-webview-inline-cold-history.patch"
 CONTENT_URI_PATCH = "0026-webview-content-uri.patch"
+CONTENT_ACCESS_PATCH = "0027-webview-content-access.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -86,6 +87,7 @@ def capabilities_source(native_metadata: dict | None) -> str:
     third_party_cookie_policy = "true" if COOKIE_THIRD_PARTY_POLICY_PATCH in patches else "false"
     single_window = "true" if SINGLE_WINDOW_PATCH in patches else "false"
     inline_documents = "true" if INLINE_DOCUMENT_PATCH in patches else "false"
+    content_access = "true" if CONTENT_ACCESS_PATCH in patches else "false"
     # Callers use methods, so javac cannot inline a public constant from another AAR.
     return f'''package org.mozilla.geckoview;
 
@@ -106,6 +108,7 @@ public final class WebViewEmbeddingCapabilities {{
     public static boolean hasNativeThirdPartyCookiePolicy() {{ return {third_party_cookie_policy}; }}
     public static boolean hasNativeSingleWindowReuse() {{ return {single_window}; }}
     public static boolean hasNativeInlineDocuments() {{ return {inline_documents}; }}
+    public static boolean hasNativeContentAccessPolicy() {{ return {content_access}; }}
     public static boolean hasNativeRedirectHeaders() {{ return nativeRedirectHeaders; }}
     public static boolean hasNativeEmptyPost() {{ return nativeEmptyPost; }}
     public static void enableNativeNetworkPolicy() {{ {enable_network_policy} }}
@@ -131,7 +134,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
                  COOKIE_THIRD_PARTY_POLICY_PATCH, PRIVATE_PROFILE_LOCK_PATCH, LOAD_ERROR_CHANNEL_PATCH,
                  VERIFIED_HOSTNAME_ERROR_PATCH, SINGLE_WINDOW_PATCH, STYLE_IMAGE_DEFERRAL_PATCH,
                  INLINE_DOCUMENT_PATCH, INLINE_FRAGMENT_HISTORY_PATCH, INLINE_FRAGMENT_TRAVERSAL_PATCH,
-                 INLINE_MIME_PATCH, INLINE_COLD_HISTORY_PATCH, CONTENT_URI_PATCH):
+                 INLINE_MIME_PATCH, INLINE_COLD_HISTORY_PATCH, CONTENT_URI_PATCH, CONTENT_ACCESS_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

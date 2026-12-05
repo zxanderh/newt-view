@@ -121,7 +121,8 @@ export class GeckoViewNavigation extends GeckoViewModule {
   onInitBrowser() {
     this.window.browserDOMWindow = this;
     if (this.settings.webViewInitialSettings) {
-      this.browser.setAttribute("geckoview-android-webview-content", "true");
+      const allowed = this.settings.webViewInitialSettings.allowContentAccess !== false;
+      this.browser.setAttribute("geckoview-android-webview-content", String(allowed));
     }
 
     debug`sessionContextId=${this.settings.sessionContextId}`;

@@ -37,7 +37,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String provider, base, httpsBase, token, phase;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
-    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkContentUri;
+    private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkContentUri, checkContentAccess;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -55,6 +55,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineMime = Boolean.parseBoolean(args.getString("inlineMime"));
         checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
+        checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
         start();
     }
 
@@ -341,6 +342,40 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         result.put("blockedProviderOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH));
     }
 
+    private void captureContentAccess(JSONObject result) throws Exception {
+        AtomicReference<Boolean> initial = new AtomicReference<>(), disabled = new AtomicReference<>();
+        AtomicReference<Boolean> enabled = new AtomicReference<>(), siblingDefault = new AtomicReference<>();
+        ui(() -> {
+            initial.set(view.getSettings().getAllowContentAccess());
+            view.getSettings().setAllowContentAccess(false);
+            disabled.set(view.getSettings().getAllowContentAccess());
+            WebView sibling = new WebView(activity);
+            try {
+                siblingDefault.set(sibling.getSettings().getAllowContentAccess());
+            } finally {
+                sibling.destroy();
+            }
+        });
+        result.put("initialAllowContentAccess", initial.get()).put("disabledAllowContentAccess", disabled.get())
+            .put("siblingAllowContentAccess", siblingDefault.get());
+
+        String uri = InlineFixtureContentProvider.PAGE_URI.toString();
+        InlineFixtureContentProvider.resetOpenCounts();
+        result.put("contentDenied", observeLoad("contentDenied", () -> view.loadUrl(uri)));
+        result.put("deniedContentOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.PAGE_PATH)
+            + InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH));
+
+        ui(() -> {
+            view.getSettings().setAllowContentAccess(true);
+            enabled.set(view.getSettings().getAllowContentAccess());
+        });
+        result.put("enabledAllowContentAccess", enabled.get());
+        result.put("contentEnabled", observeLoad("contentEnabled", () -> view.loadUrl(uri)));
+        result.put("enabledContentOpens", new JSONObject()
+            .put("page", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.PAGE_PATH))
+            .put("image", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH)));
+    }
+
     @Override public void onStart() {
         deadline = SystemClock.elapsedRealtime() + 55000;
         Bundle output = new Bundle();
@@ -368,6 +403,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineCache(result);
             } else if (checkContentUri) {
                 captureContentUri(result);
+            } else if (checkContentAccess) {
+                captureContentAccess(result);
             } else {
                 captureInlinePages(result);
             }

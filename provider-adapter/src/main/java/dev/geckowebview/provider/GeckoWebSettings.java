@@ -15,6 +15,7 @@ public final class GeckoWebSettings extends WebSettings {
     private boolean loadsImages = true;
     private boolean domStorageEnabled;
     private boolean supportMultipleWindows;
+    private boolean allowContentAccess = true;
     private volatile PluginState pluginState = PluginState.OFF;
     private volatile GeckoResult<Void> pendingApply;
 
@@ -70,6 +71,9 @@ public final class GeckoWebSettings extends WebSettings {
         if (WebViewEmbeddingCapabilities.hasNativeSingleWindowReuse()) {
             data.putBoolean("reuseTopLevelWindow", !supportMultipleWindows);
         }
+        if (WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy()) {
+            data.putBoolean("allowContentAccess", allowContentAccess);
+        }
         return data;
     }
 
@@ -88,7 +92,10 @@ public final class GeckoWebSettings extends WebSettings {
     }
 
     @Override public boolean enableSmoothTransition() { throw unsupported("enableSmoothTransition"); }
-    @Override public boolean getAllowContentAccess() { throw unsupported("getAllowContentAccess"); }
+    @Override public boolean getAllowContentAccess() {
+        if (!WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy()) throw unsupported("getAllowContentAccess");
+        return allowContentAccess;
+    }
     @Override public boolean getAllowFileAccess() { throw unsupported("getAllowFileAccess"); }
     @Override public boolean getAllowFileAccessFromFileURLs() { throw unsupported("getAllowFileAccessFromFileURLs"); }
     @Override public boolean getAllowUniversalAccessFromFileURLs() { throw unsupported("getAllowUniversalAccessFromFileURLs"); }
@@ -127,7 +134,11 @@ public final class GeckoWebSettings extends WebSettings {
     @Override public String getUserAgentString() {
         return userAgentOverride == null ? GeckoSession.getDefaultUserAgent() : userAgentOverride;
     }
-    @Override public void setAllowContentAccess(boolean value) { throw unsupported("setAllowContentAccess"); }
+    @Override public void setAllowContentAccess(boolean value) {
+        if (!WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy()) throw unsupported("setAllowContentAccess");
+        allowContentAccess = value;
+        updateContentSettings();
+    }
     @Override public void setAllowFileAccess(boolean value) { throw unsupported("setAllowFileAccess"); }
     @Override public void setAllowFileAccessFromFileURLs(boolean value) { throw unsupported("setAllowFileAccessFromFileURLs"); }
     @Override public void setAllowUniversalAccessFromFileURLs(boolean value) { throw unsupported("setAllowUniversalAccessFromFileURLs"); }

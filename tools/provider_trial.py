@@ -62,6 +62,7 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
     "local-content-uri": "contentUri",
+    "local-content-access": "contentAccess",
 }
 LOCAL_CONTENT_TLS_SCENARIOS = {
     "local-content", "local-content-replay", "local-content-fragments",
