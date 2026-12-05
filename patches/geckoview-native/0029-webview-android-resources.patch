@@ -1,0 +1,628 @@
+--- a/caps/nsScriptSecurityManager.cpp
++++ b/caps/nsScriptSecurityManager.cpp
+@@ -3,6 +3,9 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+ #include "nsScriptSecurityManager.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#endif
+
+ #include <stdint.h>
+
+@@ -416,6 +419,21 @@
+   // its loadingPrincipal.
+   OriginAttributes attrs = loadInfo->GetOriginAttributes();
+
++#ifdef MOZ_WIDGET_ANDROID
++  using Channel = GeckoViewContentChannel;
++  if (Channel::GetAndroidResource(uri) != Channel::AndroidResource::None &&
++      Channel::IsMarkedWebViewRequest(aChannel)) {
++    // Android WebView's packaged files have an opaque realm. Keep the file
++    // URI as its precursor so secure-context checks use the real document.
++    nsCOMPtr<nsIPrincipal> precursor =
++        BasePrincipal::CreateContentPrincipal(uri, attrs);
++    nsCOMPtr<nsIURI> opaque = NullPrincipal::CreateURI(
++        precursor, &loadInfo->GetSandboxedNullPrincipalID());
++    *aPrincipal = NullPrincipal::Create(attrs, opaque).take();
++    return *aPrincipal ? NS_OK : NS_ERROR_FAILURE;
++  }
++#endif
++
+   // If the URI is supposed to inherit the security context of whoever loads it,
+   // we shouldn't make a content principal for it, so instead return a null
+   // principal.
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -444,6 +444,18 @@
+   return static_cast<WindowGlobalParent*>(GetCurrentWindowContext());
+ }
+
++#ifdef MOZ_WIDGET_ANDROID
++bool CanonicalBrowsingContext::TakeWebViewAndroidResourcePrincipal(
++    nsIPrincipal* aPrincipal) {
++  if (!mPendingWebViewAndroidResourcePrincipal ||
++      !mPendingWebViewAndroidResourcePrincipal->Equals(aPrincipal)) {
++    return false;
++  }
++  mPendingWebViewAndroidResourcePrincipal = nullptr;
++  return true;
++}
++#endif
++
+ WindowGlobalParent* CanonicalBrowsingContext::GetParentWindowContext() {
+   return static_cast<WindowGlobalParent*>(
+       BrowsingContext::GetParentWindowContext());
+--- a/docshell/base/CanonicalBrowsingContext.h
++++ b/docshell/base/CanonicalBrowsingContext.h
+@@ -106,6 +106,9 @@
+
+   // The current active WindowGlobal.
+   WindowGlobalParent* GetCurrentWindowGlobal() const;
++#ifdef MOZ_WIDGET_ANDROID
++  bool TakeWebViewAndroidResourcePrincipal(nsIPrincipal* aPrincipal);
++#endif
+
+   // Same as the methods on `BrowsingContext`, but with the types already cast
+   // to the parent process type.
+@@ -788,6 +791,9 @@
+
+   // https://html.spec.whatwg.org/#concept-internal-location-ancestor-origin-objects-list
+   nsTArray<nsCOMPtr<nsIPrincipal>> mPossiblyRedactedAncestorOriginsList;
++#ifdef MOZ_WIDGET_ANDROID
++  nsCOMPtr<nsIPrincipal> mPendingWebViewAndroidResourcePrincipal;
++#endif
+ };
+
+ }  // namespace dom
+--- a/dom/base/Location.cpp
++++ b/dom/base/Location.cpp
+@@ -346,12 +346,17 @@
+   }
+
+ #ifdef MOZ_WIDGET_ANDROID
+-  if (uri->SchemeIs("content")) {
++  using Channel = GeckoViewContentChannel;
++  const bool androidResource =
++      Channel::GetAndroidResource(uri) != Channel::AndroidResource::None;
++  if (uri->SchemeIs("content") || androidResource) {
+     Document* doc = mInnerWindow ? mInnerWindow->GetExtantDoc() : nullptr;
+-    if (doc && GeckoViewContentChannel::IsMarkedWebViewRequest(doc->GetChannel())) {
+-      // WebView exposes the content scheme in Location while the realm's
+-      // origin serialization remains opaque.
+-      aOrigin.AssignLiteral("content://");
++    if (doc && Channel::IsMarkedWebViewRequest(doc->GetChannel())) {
++      if (androidResource) {
++        aOrigin.AssignLiteral("file://");
++      } else {
++        aOrigin.AssignLiteral("content://");
++      }
+       return;
+     }
+   }
+--- a/dom/ipc/WindowGlobalParent.cpp
++++ b/dom/ipc/WindowGlobalParent.cpp
+@@ -246,6 +246,12 @@
+   // `gWindowContexts`.
+   WindowContext::Init();
+
++#ifdef MOZ_WIDGET_ANDROID
++  mIsWebViewAndroidResourceDocument =
++      BrowsingContext()->TakeWebViewAndroidResourcePrincipal(
++          DocumentPrincipal());
++#endif
++
+   // Determine which content process the window global is coming from.
+   dom::ContentParentId processId(0);
+   ContentParent* cp = nullptr;
+--- a/dom/ipc/WindowGlobalParent.h
++++ b/dom/ipc/WindowGlobalParent.h
+@@ -136,6 +136,11 @@
+   int32_t WebViewThirdPartyCookiePolicy() const {
+     return mWebViewThirdPartyCookiePolicy;
+   }
++#ifdef MOZ_WIDGET_ANDROID
++  bool IsWebViewAndroidResourceDocument() const {
++    return mIsWebViewAndroidResourceDocument;
++  }
++#endif
+
+   nsIPrincipal* DocumentPartitionedPrincipal() {
+     return mDocumentPartitionedPrincipal;
+@@ -538,6 +543,9 @@
+
+   nsCOMPtr<nsIURI> mDocumentURI;
+   int32_t mWebViewThirdPartyCookiePolicy = 0;
++#ifdef MOZ_WIDGET_ANDROID
++  bool mIsWebViewAndroidResourceDocument = false;
++#endif
+   Maybe<nsString> mDocumentTitle;
+
+   RefPtr<WindowGlobalParent> mStaticCloneOf;
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1640,21 +1640,29 @@
+     // is set within the loadInfo, then CheckLoadURIWithPrincipal is performed
+     // within nsCorsListenerProxy
+ #ifdef MOZ_WIDGET_ANDROID
+-    // A passive image from the same Android content authority may pass the
+-    // scheme check when the requester is a WebView content document.
+-    // The parent channel authenticates the tab and checks Android URI access.
+-    if (uri->SchemeIs("content") &&
+-        loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE) {
++    // A WebView document may load a passive image from the same Android
++    // content authority or packaged resource root. The parent authenticates
++    // the current document and enforces the Android access checks.
++    using Channel = GeckoViewContentChannel;
++    const auto resource = Channel::GetAndroidResource(uri);
++    const bool androidResource = resource != Channel::AndroidResource::None;
++    if ((uri->SchemeIs("content") || androidResource) &&
++        loadInfo->GetExternalContentPolicyType() ==
++            ExtContentPolicy::TYPE_IMAGE) {
+       if (XRE_IsParentProcess()) {
+-        if (GeckoViewContentChannel::IsMarkedWebViewRequest(aChannel)) {
++        if (Channel::IsMarkedWebViewRequest(aChannel)) {
+           return NS_OK;
+         }
+       } else {
+         RefPtr<Document> document;
+         loadInfo->GetLoadingDocument(getter_AddRefs(document));
+-        if (document && GeckoViewContentChannel::IsMarkedWebViewRequest(document->GetChannel()) &&
+-            GeckoViewContentChannel::SameContentAuthority(document->GetDocumentURI(), uri)) {
+-          return NS_OK;
++        if (document &&
++            Channel::IsMarkedWebViewRequest(document->GetChannel())) {
++          auto* source = document->GetDocumentURI();
++          if (androidResource ? resource == Channel::GetAndroidResource(source)
++                              : Channel::SameContentAuthority(source, uri)) {
++            return NS_OK;
++          }
+         }
+       }
+     }
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -8,6 +8,8 @@
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Element.h"
+ #include "nsAtom.h"
++#include "nsIMIMEService.h"
++#include "nsServiceManagerUtils.h"
+ #include "nsIWritablePropertyBag2.h"
+ #include "nsIPropertyBag2.h"
+
+@@ -18,6 +20,34 @@
+   SetOriginalURI(aURI);
+ }
+
++GeckoViewContentChannel::AndroidResource
++GeckoViewContentChannel::GetAndroidResource(nsIURI* aURI, nsACString* aPath) {
++  if (!aURI || !aURI->SchemeIs("file") ||
++      !StringBeginsWith(aURI->GetSpecOrDefault(), "file:///"_ns)) {
++    return AndroidResource::None;
++  }
++
++  nsAutoCString path;
++  if (NS_FAILED(aURI->GetFilePath(path))) {
++    return AndroidResource::None;
++  }
++  constexpr auto assetPrefix = "/android_asset/"_ns;
++  constexpr auto resourcePrefix = "/android_res/"_ns;
++  if (StringBeginsWith(path, assetPrefix)) {
++    if (aPath) {
++      aPath->Assign(Substring(path, assetPrefix.Length()));
++    }
++    return AndroidResource::Asset;
++  }
++  if (StringBeginsWith(path, resourcePrefix)) {
++    if (aPath) {
++      aPath->Assign(Substring(path, resourcePrefix.Length()));
++    }
++    return AndroidResource::Resource;
++  }
++  return AndroidResource::None;
++}
++
+ bool GeckoViewContentChannel::HasWebViewEmbedder(
+     dom::BrowsingContext* aContext) {
+   if (!aContext || !aContext->IsTopContent()) {
+@@ -84,6 +114,21 @@
+   nsresult rv = GetURI(getter_AddRefs(uri));
+   NS_ENSURE_SUCCESS(rv, NS_ERROR_MALFORMED_URI);
+
++  nsAutoCString path;
++  auto resource = GetAndroidResource(uri, &path);
++  if (resource != AndroidResource::None) {
++    if (!IsMarkedWebViewRequest(this)) {
++      return NS_ERROR_FILE_ACCESS_DENIED;
++    }
++    nsCOMPtr<nsIMIMEService> mime = do_GetService("@mozilla.org/mime;1");
++    nsAutoCString type;
++    if (mime && NS_SUCCEEDED(mime->GetTypeFromURI(uri, type))) {
++      MOZ_TRY(SetContentType(type));
++    }
++    return GeckoViewInputStream::OpenAndroidResource(
++        resource == AndroidResource::Asset, path, aResult);
++  }
++
+   nsAutoCString spec;
+   rv = uri->GetSpec(spec);
+   NS_ENSURE_SUCCESS(rv, rv);
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.h
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.h
+@@ -14,8 +14,12 @@
+ class GeckoViewContentChannel : public nsBaseChannel {
+  public:
+   explicit GeckoViewContentChannel(nsIURI* aUri);
++  enum class AndroidResource { None, Asset, Resource };
++  static AndroidResource GetAndroidResource(nsIURI* aURI,
++                                            nsACString* aPath = nullptr);
+   static bool HasWebViewEmbedder(mozilla::dom::BrowsingContext* aContext);
+-  static bool WebViewContentAccessDenied(mozilla::dom::BrowsingContext* aContext);
++  static bool WebViewContentAccessDenied(
++      mozilla::dom::BrowsingContext* aContext);
+   static bool SameContentAuthority(nsIURI* aDocumentURI, nsIURI* aTargetURI);
+   static nsresult MarkWebViewRequest(nsIChannel* aChannel);
+   static bool IsMarkedWebViewRequest(nsIChannel* aChannel);
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -160,8 +160,10 @@
+   });
+
+   nsCOMPtr<nsIURI> uri = ipc::DeserializeURI(aArgs.uri());
+-
+-  if (!uri || !uri->SchemeIs("content")) {
++  using Channel = GeckoViewContentChannel;
++  const auto resource = Channel::GetAndroidResource(uri);
++  const bool androidResource = resource != Channel::AndroidResource::None;
++  if (!uri || (!uri->SchemeIs("content") && !androidResource)) {
+     rv = NS_ERROR_UNKNOWN_PROTOCOL;
+     return false;
+   }
+@@ -193,8 +195,10 @@
+
+   // Never trust a renderer's claimed document URI or app authorization.
+   // Bind an image load to the current top document of the actual tab actor.
+-  auto* context = mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
+-  if (GeckoViewContentChannel::WebViewContentAccessDenied(context)) {
++  auto* context =
++      mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
++  if (!androidResource &&
++      GeckoViewContentChannel::WebViewContentAccessDenied(context)) {
+     rv = NS_ERROR_FILE_ACCESS_DENIED;
+     return true;
+   }
+@@ -206,12 +210,18 @@
+         window->GetBrowserParent() == mBrowserParent &&
+         window->GetContentParent() ==
+             static_cast<dom::ContentParent*>(Manager()->Manager()) &&
+-        window->InnerWindowId() == loadInfo->GetInnerWindowID() &&
+-        GeckoViewContentChannel::SameContentAuthority(window->GetDocumentURI(),
+-                                                     uri)) {
+-      rv = GeckoViewContentChannel::MarkWebViewRequest(channel);
+-      if (NS_FAILED(rv)) {
+-        return true;
++        window->InnerWindowId() == loadInfo->GetInnerWindowID()) {
++      bool allowed =
++          androidResource
++              ? window->IsWebViewAndroidResourceDocument() &&
++                    Channel::GetAndroidResource(window->GetDocumentURI()) ==
++                        resource
++              : Channel::SameContentAuthority(window->GetDocumentURI(), uri);
++      if (allowed) {
++        rv = Channel::MarkWebViewRequest(channel);
++        if (NS_FAILED(rv)) {
++          return true;
++        }
+       }
+     }
+   }
+--- a/mobile/android/components/geckoview/GeckoViewInputStream.cpp
++++ b/mobile/android/components/geckoview/GeckoViewInputStream.cpp
+@@ -12,6 +12,20 @@
+ NS_IMPL_ISUPPORTS(GeckoViewInputStream, nsIInputStream,
+                   nsIAndroidContentInputStream);
+
++nsresult GeckoViewInputStream::OpenAndroidResource(bool aAsset,
++                                                   const nsACString& aPath,
++                                                   nsIInputStream** aResult) {
++  auto stream = java::GeckoViewInputStream::OpenAndroidResource(
++      aAsset, jni::StringParam(aPath));
++  if (!stream) {
++    return NS_ERROR_FILE_NOT_FOUND;
++  }
++  RefPtr<GeckoViewInputStream> input =
++      new GeckoViewInputStream(std::move(stream));
++  input.forget(aResult);
++  return NS_OK;
++}
++
+ NS_IMETHODIMP
+ GeckoViewInputStream::Init(nsIURI* aUri) {
+   nsAutoCString scheme;
+--- a/mobile/android/components/geckoview/GeckoViewInputStream.h
++++ b/mobile/android/components/geckoview/GeckoViewInputStream.h
+@@ -17,6 +17,8 @@
+   NS_DECL_NSIANDROIDCONTENTINPUTSTREAM
+
+   GeckoViewInputStream() = default;
++  static nsresult OpenAndroidResource(bool aAsset, const nsACString& aPath,
++                                      nsIInputStream** aResult);
+
+   bool IsClosed() const;
+
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoViewInputStream.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoViewInputStream.java
+@@ -4,14 +4,21 @@
+
+ package org.mozilla.geckoview;
+
++import android.content.Context;
++import android.content.ContextWrapper;
++import android.content.res.Resources;
++import android.net.Uri;
+ import android.util.Log;
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.NonNull;
++import androidx.annotation.Nullable;
+ import java.io.IOException;
+ import java.io.InputStream;
+ import java.nio.ByteBuffer;
+ import java.nio.channels.Channels;
+ import java.nio.channels.ReadableByteChannel;
++import java.util.Locale;
++import org.mozilla.gecko.GeckoAppShell;
+ import org.mozilla.gecko.annotation.WrapForJNI;
+
+ /** This class provides a Gecko nsIInputStream wrapper for a Java {@link InputStream}. */
+@@ -29,6 +36,149 @@
+   private int mSize;
+
+   /**
++   * Open an app-owned Android asset/resource for the Android WebView compatibility channel.
++   * The caller supplies the encoded URI path after /android_asset/ or /android_res/.
++   */
++  @WrapForJNI
++  private static @Nullable GeckoViewInputStream openAndroidResource(
++      final boolean asset, final @NonNull String path) {
++    if (path == null || path.isEmpty() || path.indexOf('?') >= 0 || path.indexOf('#') >= 0) {
++      return null;
++    }
++
++    final Context wrappedContext = GeckoAppShell.getApplicationContext();
++    if (!(wrappedContext instanceof ContextWrapper)) {
++      Log.w(LOGTAG, "Cannot resolve host app context for Android resource");
++      return null;
++    }
++    final Context hostContext = ((ContextWrapper) wrappedContext).getBaseContext();
++    if (hostContext == null || wrappedContext.getPackageName() == null
++        || !wrappedContext.getPackageName().equals(hostContext.getPackageName())
++        || wrappedContext.getApplicationInfo().uid != hostContext.getApplicationInfo().uid) {
++      Log.w(LOGTAG, "Refusing Android resource from a different app context");
++      return null;
++    }
++
++    final String[] segments = decodePath(path);
++    if (segments == null) {
++      Log.w(LOGTAG, "Refusing malformed Android resource path");
++      return null;
++    }
++
++    InputStream input = null;
++    try {
++      if (asset) {
++        final StringBuilder relative = new StringBuilder();
++        for (final String segment : segments) {
++          if (relative.length() > 0) relative.append('/');
++          relative.append(segment);
++        }
++        input = hostContext.getAssets().open(relative.toString());
++      } else {
++        if (segments.length != 2) {
++          return null;
++        }
++        final String type = segments[0];
++        final String file = segments[1];
++        if (!isResourceIdentifier(type)) {
++          return null;
++        }
++        final int dot = file.lastIndexOf('.');
++        final String name = dot < 0 ? file : file.substring(0, dot);
++        final String extension = dot < 0 ? null : file.substring(dot + 1);
++        if (!isResourceIdentifier(name)
++            || (extension != null && !isResourceExtension(extension))) {
++          return null;
++        }
++        final Resources resources = hostContext.getResources();
++        final String packageName = hostContext.getPackageName();
++        final int resourceId = resources.getIdentifier(name, type, packageName);
++        if (resourceId == 0) {
++          return null;
++        }
++        input = resources.openRawResource(resourceId);
++      }
++
++      final GeckoViewInputStream result = new GeckoViewInputStream();
++      result.setInputStream(input);
++      return result;
++    } catch (final IOException | Resources.NotFoundException | SecurityException error) {
++      Log.w(LOGTAG, "Cannot open app-owned Android resource", error);
++      if (input != null) {
++        try {
++          input.close();
++        } catch (final IOException closeError) {
++          Log.w(LOGTAG, "Cannot close rejected Android resource", closeError);
++        }
++      }
++      return null;
++    }
++  }
++
++  /** Decode URL path segments while preventing encoded path-boundary traversal. */
++  private static @Nullable String[] decodePath(final @NonNull String encodedPath) {
++    if (encodedPath.startsWith("/") || encodedPath.endsWith("/")) {
++      return null;
++    }
++    final String[] encodedSegments = encodedPath.split("/", -1);
++    final String[] decodedSegments = new String[encodedSegments.length];
++    for (int i = 0; i < encodedSegments.length; i++) {
++      final String segment = encodedSegments[i];
++      if (segment.isEmpty() || containsUnsafeEscape(segment)) {
++        return null;
++      }
++      for (int j = 0; j < segment.length(); j++) {
++        if (segment.charAt(j) == '%') {
++          if (j + 2 >= segment.length() || hexValue(segment.charAt(j + 1)) < 0
++              || hexValue(segment.charAt(j + 2)) < 0) {
++            return null;
++          }
++          j += 2;
++        }
++      }
++      final String decoded = Uri.decode(segment);
++      if (decoded.isEmpty() || ".".equals(decoded) || "..".equals(decoded)
++          || decoded.indexOf('/') >= 0 || decoded.indexOf('\\') >= 0
++          || decoded.indexOf('\0') >= 0) {
++        return null;
++      }
++      decodedSegments[i] = decoded;
++    }
++    return decodedSegments;
++  }
++
++  private static boolean containsUnsafeEscape(final String segment) {
++    final String lower = segment.toLowerCase(Locale.ROOT);
++    return lower.contains("%2f") || lower.contains("%5c") || lower.contains("%2e")
++        || lower.contains("%00");
++  }
++
++  private static int hexValue(final char value) {
++    if (value >= '0' && value <= '9') return value - '0';
++    if (value >= 'a' && value <= 'f') return value - 'a' + 10;
++    if (value >= 'A' && value <= 'F') return value - 'A' + 10;
++    return -1;
++  }
++
++  private static boolean isResourceIdentifier(final String value) {
++    if (value.isEmpty() || value.charAt(0) < 'a' || value.charAt(0) > 'z') return false;
++    for (int i = 1; i < value.length(); i++) {
++      final char c = value.charAt(i);
++      if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
++    }
++    return true;
++  }
++
++  private static boolean isResourceExtension(final String value) {
++    if (value.isEmpty()) return false;
++    for (int i = 0; i < value.length(); i++) {
++      final char c = value.charAt(i);
++      if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))) return false;
++    }
++    return true;
++  }
++
++  /**
+    * Set an input stream.
+    *
+    * @param is the {@link InputStream} to set.
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -988,14 +988,20 @@
+     mChannel = nullptr;
+     return nullptr;
+   }
+-  // Only a validated chrome-initiated document load can opt out of Gecko's
+-  // ordinary PDF-only content channel. Android permissions still gate open.
+-  if (aLoadState->URI()->SchemeIs("content") &&
++  // Only a validated chrome-initiated top-level load can use the WebView
++  // content or packaged Android resource stream.
++  const bool androidResource =
++      GeckoViewContentChannel::GetAndroidResource(aLoadState->URI()) !=
++      GeckoViewContentChannel::AndroidResource::None;
++  if ((aLoadState->URI()->SchemeIs("content") || androidResource) &&
+       GeckoViewContentChannel::HasWebViewEmbedder(documentContext) &&
+       aLoadState->TriggeringPrincipal() &&
+       aLoadState->TriggeringPrincipal()->IsSystemPrincipal() &&
+       !aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL) &&
+       aLoadState->GetEffectiveTriggeringRemoteType().IsNotRemote()) {
++    if (androidResource) {
++      aLoadInfo->ResetSandboxedNullPrincipalID();
++    }
+     *aRv = GeckoViewContentChannel::MarkWebViewRequest(mChannel);
+     if (NS_FAILED(*aRv)) {
+       mParentChannelListener = nullptr;
+@@ -3076,6 +3082,27 @@
+     return NS_ERROR_UNEXPECTED;
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  if (mIsDocumentLoad &&
++      GeckoViewContentChannel::HasWebViewEmbedder(loadingContext)) {
++    loadingContext->mPendingWebViewAndroidResourcePrincipal = nullptr;
++    if (GeckoViewContentChannel::IsMarkedWebViewRequest(mChannel)) {
++      nsCOMPtr<nsIURI> uri;
++      nsresult status = NS_ERROR_FAILURE;
++      mChannel->GetURI(getter_AddRefs(uri));
++      mChannel->GetStatus(&status);
++      if (NS_SUCCEEDED(status) &&
++          GeckoViewContentChannel::GetAndroidResource(uri) !=
++              GeckoViewContentChannel::AndroidResource::None) {
++        nsContentUtils::GetSecurityManager()->GetChannelResultPrincipal(
++            mChannel,
++            getter_AddRefs(
++                loadingContext->mPendingWebViewAndroidResourcePrincipal));
++      }
++    }
++  }
++#endif
++
+   if (AppShutdown::IsInOrBeyond(ShutdownPhase::AppShutdownConfirmed)) {
+     Cancel(NS_ERROR_ILLEGAL_DURING_SHUTDOWN,
+            "Aborting OnStartRequest after shutdown started."_ns);
+--- a/netwerk/protocol/file/nsFileProtocolHandler.cpp
++++ b/netwerk/protocol/file/nsFileProtocolHandler.cpp
+@@ -11,6 +11,11 @@
+ #include "nsNetUtil.h"
+ #include "nsStandardURL.h"
+ #include "nsURLHelper.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#  include "mozilla/net/GeckoViewContentChannelChild.h"
++#  include "nsXULAppAPI.h"
++#endif
+
+ // URL file handling, copied and modified from
+ // xpfe/components/bookmarks/src/nsBookmarksService.cpp
+@@ -167,8 +172,6 @@
+                                   nsIChannel** result) {
+   nsresult rv;
+
+-  RefPtr<nsFileChannel> chan = new nsFileChannel(uri);
+-
+   // file URLs with hostnames should be considered an error
+   // Before bug 1507354 file URLs ignored the host part. So we intentionally
+   // fail the channel if the file URL has a host to prevent any security issues
+@@ -180,6 +183,23 @@
+     return NS_ERROR_FAILURE;
+   }
+
++#ifdef MOZ_WIDGET_ANDROID
++  if (GeckoViewContentChannel::GetAndroidResource(uri) !=
++      GeckoViewContentChannel::AndroidResource::None) {
++    RefPtr<nsBaseChannel> channel;
++    if (XRE_IsParentProcess()) {
++      channel = new GeckoViewContentChannel(uri);
++    } else {
++      channel = new mozilla::net::GeckoViewContentChannelChild(uri);
++    }
++    MOZ_TRY(channel->SetLoadInfo(aLoadInfo));
++    channel.forget(result);
++    return NS_OK;
++  }
++#endif
++
++  RefPtr<nsFileChannel> chan = new nsFileChannel(uri);
++
+   // set the loadInfo on the new channel ; must do this
+   // before calling Init() on it, since it needs the load
+   // info be already set.

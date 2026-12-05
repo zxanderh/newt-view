@@ -242,6 +242,23 @@ def validate_android_resources(result):
     return errors
 
 
+def run_android_resource_scenario(device, extras, out, label, baseline=None):
+    evidence = device.run_instrumentation(PACKAGE, ANDROID_RESOURCE_COMPONENT, extras, out, label, timeout=65)
+    errors = validate_android_resources(evidence)
+    if baseline is not None and not errors:
+        if evidence.get("callbacks") != baseline.get("callbacks"):
+            errors.append("Android resource callbacks differ from stock")
+        for name, case in evidence["cases"].items():
+            stock = baseline["cases"].get(name, {})
+            for field in ("document", "history", "terminalKind", "requests"):
+                if case.get(field) != stock.get(field):
+                    errors.append(f"{name} {field} differs from stock")
+    report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
+              "checks": {"androidResources": {"passed": not errors, "errors": errors}}}
+    (out / f"{label}-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
 def main():
     import provider_trial as trial
 
