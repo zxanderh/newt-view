@@ -63,12 +63,13 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-origin-policy": "inlineOriginPolicy",
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
+    "local-content-cache-https": "inlineCacheHttps",
     "local-content-uri": "contentUri",
     "local-content-access": "contentAccess",
 }
 LOCAL_CONTENT_TLS_SCENARIOS = {
     "local-content", "local-content-replay", "local-content-fragments",
-    "local-content-activated-fragments", "local-content-origin-policy",
+    "local-content-activated-fragments", "local-content-origin-policy", "local-content-cache-https",
 }
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",

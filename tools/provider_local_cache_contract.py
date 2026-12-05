@@ -15,9 +15,13 @@ def validate(result, events, extras, original_url):
     token = result.get("token")
     if not isinstance(token, str) or not _TOKEN.fullmatch(token):
         return ["missing fixture token"]
-    if not isinstance(extras, dict) or not isinstance(extras.get("baseUrl"), str):
+    if not isinstance(extras, dict):
         return ["missing fixture base URL"]
-    base = extras["baseUrl"].rstrip("/")
+    use_https = extras.get("inlineCacheHttps") == "true"
+    base_key = "httpsBaseUrl" if use_https else "baseUrl"
+    if not isinstance(extras.get(base_key), str):
+        return ["missing fixture base URL"]
+    base = extras[base_key].rstrip("/")
     origin_match = re.match(r"^(https?://[^/]+)", base)
     if not origin_match:
         return ["invalid fixture base URL"]
@@ -69,6 +73,8 @@ def validate(result, events, extras, original_url):
             errors.append(f"{label} realm ID is missing")
         if not isinstance(state.get("persisted"), bool) or state.get("persisted") is not False:
             errors.append(f"{label} pageshow must report persisted=false")
+        if use_https and state.get("secureContext") is not True:
+            errors.append(f"{label} HTTPS document is not a secure context")
         prior = state.get("priorPagehide")
         if initial and prior is not None:
             errors.append("initial document priorPagehide must be null")

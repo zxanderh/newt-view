@@ -116,7 +116,7 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     fresh_null = extras.get("freshInlineNull") == "true"
     origin_policy = extras.get("inlineOriginPolicy") == "true"
     mime_probe = extras.get("inlineMime") == "true"
-    cache_probe = extras.get("inlineCache") == "true"
+    cache_probe = extras.get("inlineCache") == "true" or extras.get("inlineCacheHttps") == "true"
     content_uri = extras.get("contentUri") == "true"
     content_access = extras.get("contentAccess") == "true"
     if fresh_null:
