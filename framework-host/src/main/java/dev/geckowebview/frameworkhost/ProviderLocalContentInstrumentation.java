@@ -40,6 +40,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private String provider, base, httpsBase, token, phase, externalContentToken;
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
     private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkInlineCacheHttps, checkInlineCacheNull;
+    private boolean checkInlineHistoryApi;
     private boolean checkContentUri, checkContentAccess;
     private long deadline;
     private HostActivity activity;
@@ -59,6 +60,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineCache = Boolean.parseBoolean(args.getString("inlineCache"));
         checkInlineCacheHttps = Boolean.parseBoolean(args.getString("inlineCacheHttps"));
         checkInlineCacheNull = Boolean.parseBoolean(args.getString("inlineCacheNull"));
+        checkInlineHistoryApi = Boolean.parseBoolean(args.getString("inlineHistoryApi"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
         externalContentToken = args.getString("externalContentToken");
@@ -347,6 +349,57 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         result.put("cacheNullHistory", readHistory());
     }
 
+    private void captureInlineHistoryApi(JSONObject result) throws Exception {
+        String root = base + "/local-content/" + token + "/history-api/";
+        String path = root.substring(base.length());
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>history API 世界</p>"
+            + "<script>window.inlineHistoryEvents=[];addEventListener('popstate',e=>window.inlineHistoryEvents.push("
+            + "{type:'popstate',state:e.state,href:location.href}));</script>";
+        result.put("inlineHistoryInitial", load("inlineHistoryInitial", root, root + "start", html)
+            .put("history", readHistory()));
+        captureInlineHistoryStep(result, "inlineHistoryReplace", "history.replaceState({step:'replace'},'',"
+            + JSONObject.quote(path + "replaced?step=replace") + ")", "replace", "replaced?step=replace");
+        captureInlineHistoryStep(result, "inlineHistoryPush", "history.pushState({step:'push'},'',"
+            + JSONObject.quote(path + "pushed?step=push") + ")", "push", "pushed?step=push");
+        captureInlineHistoryStep(result, "inlineHistoryBack", "history.back()", "replace", path);
+        result.put("inlineHistoryApiEvents", observeDocument("events:window.inlineHistoryEvents||[]")
+            .getJSONObject("document").getJSONArray("events"));
+        result.put("inlineHistoryApiHistory", readHistory());
+        JSONArray apiCallbacks = new JSONArray();
+        synchronized (callbacks) {
+            for (int index = 0; index < callbacks.length(); index++) {
+                JSONObject callback = callbacks.getJSONObject(index);
+                if (callback.optString("phase").startsWith("inlineHistory")) apiCallbacks.put(callback);
+            }
+        }
+        result.put("inlineHistoryApiCallbacks", apiCallbacks);
+    }
+
+    private void captureInlineHistoryStep(JSONObject result, String label, String action, String state, String path)
+            throws Exception {
+        phase = label;
+        CountDownLatch evaluated = new CountDownLatch(1);
+        ui(() -> view.evaluateJavascript(action, ignored -> evaluated.countDown()));
+        require(evaluated.await(remaining(3000), TimeUnit.MILLISECONDS), "history API action timed out: " + label);
+        String fields = "href:location.href,url:document.URL,state:history.state,"
+            + "events:window.inlineHistoryEvents||[],text:document.getElementById('unicode')?.textContent||''";
+        JSONObject observation = null;
+        boolean settled = false;
+        long settleBy = SystemClock.elapsedRealtime() + remaining(3000);
+        do {
+            observation = observeDocument(fields);
+            JSONObject document = observation.optJSONObject("document");
+            if (document != null && state.equals(document.optJSONObject("state") == null ? null
+                    : document.optJSONObject("state").optString("step"))
+                    && document.optString("url").endsWith(path)) {
+                settled = true;
+                break;
+            }
+            Thread.sleep(50);
+        } while (SystemClock.elapsedRealtime() < settleBy);
+        result.put(label, observation.put("stateObserved", settled).put("history", readHistory()));
+    }
+
     private void captureInlineCache(JSONObject result, String root) throws Exception {
         String historyUrl = root + "/history-cache";
         String key = JSONObject.quote("inline-cache-" + token);
@@ -473,6 +526,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 "Invalid fixture base");
             require((checkInlineCache ? 1 : 0) + (checkInlineCacheHttps ? 1 : 0) + (checkInlineCacheNull ? 1 : 0) <= 1,
                 "Choose only one inline-cache origin");
+            require(!checkInlineHistoryApi || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
+                "Inline history API requires the HTTP fixture base");
             if (checkInlineCacheHttps) {
                 require(httpsBase != null && httpsBase.matches("https://localhost:[0-9]{1,5}"),
                     "Invalid HTTPS fixture base for cache replay");
@@ -493,6 +548,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineMime(result);
             } else if (checkInlineCacheNull) {
                 captureInlineCacheNull(result);
+            } else if (checkInlineHistoryApi) {
+                captureInlineHistoryApi(result);
             } else if (checkInlineCacheHttps) {
                 captureInlineCacheHttps(result);
             } else if (checkInlineCache) {

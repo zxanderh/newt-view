@@ -61,6 +61,7 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-activated-fragments": "activatedInlineFragments",
     "local-content-fresh-null": "freshInlineNull",
     "local-content-origin-policy": "inlineOriginPolicy",
+    "local-content-history-api": "inlineHistoryApi",
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
     "local-content-cache-https": "inlineCacheHttps",

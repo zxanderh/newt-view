@@ -105,6 +105,35 @@ def validate_fragments(result, original, *, activated=False):
     return errors, callbacks
 
 
+def validate_history_api(result, events, base, baseline=None):
+    if not result.get("passed"):
+        return [result.get("detail", "inline History API instrumentation did not pass")]
+    errors = []
+    root = f"{base}/local-content/{result['token']}/history-api/"
+    for label, step in (("inlineHistoryReplace", "replace"), ("inlineHistoryPush", "push"),
+                        ("inlineHistoryBack", "replace")):
+        item = result.get(label, {})
+        document = item.get("document") or {}
+        path = "replaced" if step == "replace" else "pushed"
+        url = root if label == "inlineHistoryBack" else root + f"{path}?step={step}"
+        if (item.get("stateObserved") is not True or document.get("url") != url or document.get("href") != url
+                or document.get("state") != {"step": step} or document.get("text") != "history API 世界"):
+            errors.append(f"{label} did not preserve the inline payload and selected state")
+    if result.get("inlineHistoryApiEvents") != [
+            {"href": root, "state": {"step": "replace"}, "type": "popstate"}]:
+        errors.append("inline History API popstate trace mismatch")
+    if events:
+        errors.append("inline History API made a fixture request")
+    if baseline is not None:
+        for key in ("inlineHistoryInitial", "inlineHistoryReplace", "inlineHistoryPush", "inlineHistoryBack",
+                    "inlineHistoryApiHistory", "callbacks"):
+            actual = json.dumps(result.get(key), sort_keys=True).replace(result["token"], "<token>")
+            expected = json.dumps(baseline.get(key), sort_keys=True).replace(baseline["token"], "<token>")
+            if actual != expected:
+                errors.append(f"{key} differs from stock")
+    return errors
+
+
 def run_local_content_scenario(device, extras, out, label, http_server, https_server=None, baseline=None):
     result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, 75)
     with http_server.local_content_lock:
@@ -115,6 +144,7 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
             events.extend(https_server.local_content_events.get(result.get("token"), []))
     fresh_null = extras.get("freshInlineNull") == "true"
     origin_policy = extras.get("inlineOriginPolicy") == "true"
+    history_api = extras.get("inlineHistoryApi") == "true"
     mime_probe = extras.get("inlineMime") == "true"
     cache_probe = any(extras.get(key) == "true" for key in ("inlineCache", "inlineCacheHttps", "inlineCacheNull"))
     content_uri = extras.get("contentUri") == "true"
@@ -123,6 +153,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = validate_fresh_inline_null(result, events)
     elif origin_policy:
         errors = provider_local_origin_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
+    elif history_api:
+        errors = validate_history_api(result, events, extras["baseUrl"], baseline)
     elif mime_probe:
         errors = provider_local_mime_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif extras.get("inlineCacheNull") == "true":
@@ -135,7 +167,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_content_uri_contract.validate_access(result, events)
     else:
         errors = validate(result, http_events)
-    if not errors and not (fresh_null or origin_policy or mime_probe or cache_probe or content_uri or content_access):
+    if not errors and not (fresh_null or origin_policy or history_api or mime_probe or cache_probe
+                           or content_uri or content_access):
         token = result["token"]
         original = ORIGINAL_INLINE_URL
         activated_fragments = extras.get("activatedInlineFragments") == "true"
