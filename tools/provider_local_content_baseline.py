@@ -16,6 +16,7 @@ import waydroid
 PACKAGE = "dev.geckowebview.frameworkhost"
 COMPONENT = PACKAGE + "/.ProviderLocalContentInstrumentation"
 ANDROID_RESOURCE_COMPONENT = PACKAGE + "/.ProviderAndroidResourceInstrumentation"
+FILE_ACCESS_COMPONENT = PACKAGE + "/.ProviderFileAccessInstrumentation"
 ORIGINAL_INLINE_URL = "data:text/html;charset=utf-8;base64,"
 
 
@@ -288,6 +289,47 @@ def run_android_resource_scenario(device, extras, out, label, baseline=None):
                     errors.append(f"{name} {field} differs from stock")
     report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
               "checks": {"androidResources": {"passed": not errors, "errors": errors}}}
+    (out / f"{label}-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
+def run_file_access_scenario(device, extras, out, label, baseline=None):
+    evidence = device.run_instrumentation(PACKAGE, FILE_ACCESS_COMPONENT, extras, out, label, timeout=60)
+    errors = []
+    if not evidence.get("passed") or evidence.get("fixtureRemoved") is not True:
+        errors.append(evidence.get("detail", "file-access instrumentation did not finish and clean up"))
+    uri, target = evidence.get("fixtureUri"), evidence.get("targetSdk")
+    if not isinstance(target, int) or not isinstance(uri, str) or not uri.startswith("file:///"):
+        errors.append("file fixture identity or target SDK missing")
+    else:
+        for key, enabled in (("fileDefault", False), ("fileEnabledSetting", True), ("fileDisabledAgainSetting", False)):
+            expected = {"before": target < 30, "after": enabled, "setter": "returned"}
+            if evidence.get(key) != expected:
+                errors.append(f"{key} did not report the expected setting and target SDK default")
+        for phase in ("fileDisabled", "fileEnabled", "fileDisabledAgain"):
+            item = evidence.get(phase, {})
+            document = item.get("document") or {}
+            callbacks = [event for event in evidence.get("callbacks", []) if event.get("phase") == phase]
+            original_urls = (uri,) if phase == "fileEnabled" else (uri, None)
+            if (item.get("url") != uri or item.get("originalUrl") not in original_urls or not callbacks
+                    or any(event.get("url") != uri or event.get("owner") is not True
+                           or event.get("onUi") is not True for event in callbacks)):
+                errors.append(f"{phase} did not retain the file URI and owning UI callbacks")
+            kinds = [event.get("kind", "") for event in callbacks]
+            if phase == "fileEnabled":
+                if (document.get("text") != "app file access 世界" or document.get("imageNaturalWidth") != 1
+                        or document.get("href") != uri or document.get("origin") != "file://"
+                        or kinds != ["pageStarted", "pageFinished"]):
+                    errors.append("enabled file access did not load the app's page and relative image")
+            elif (document.get("text") == "app file access 世界" or document.get("imageNaturalWidth") != 0
+                    or not any(kind.startswith("pageError:") for kind in kinds)):
+                errors.append(f"{phase} did not deny the app file")
+            if baseline is not None:
+                stock_kinds = [event["kind"] for event in baseline["callbacks"] if event["phase"] == phase]
+                if kinds != stock_kinds:
+                    errors.append(f"{phase} callback sequence differs from stock")
+    report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
+              "checks": {"fileAccess": {"passed": not errors, "errors": errors}}}
     (out / f"{label}-contract.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
 

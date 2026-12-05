@@ -47,7 +47,7 @@ from provider_http_auth_scenario import run_http_auth_scenario
 from provider_popup_scenario import run_popup_scenario
 from provider_popup_reuse_scenario import run_popup_reuse_scenario
 from provider_load_data_scenario import run_load_data_scenario
-from provider_local_content_baseline import run_android_resource_scenario, run_local_content_scenario
+from provider_local_content_baseline import run_android_resource_scenario, run_file_access_scenario, run_local_content_scenario
 from provider_load_headers_scenario import run_load_headers_scenario, run_redirect_header_status_scenario
 from provider_post_scenario import run_post_scenario
 from provider_dom_storage_scenario import run_dom_storage_scenario
@@ -78,7 +78,7 @@ INSTRUMENTATION_SCENARIOS = (
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
-    "android-resources", "redirect-header-status", *LOCAL_CONTENT_SCENARIOS,
+    "android-resources", "file-access", "redirect-header-status", *LOCAL_CONTENT_SCENARIOS,
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -1170,7 +1170,7 @@ def execute(args, *, device_factory=Device):
                 navigation_timeout = 60
                 if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
-                    if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources"):
+                    if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources", "file-access"):
                         base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
@@ -1263,6 +1263,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "android-resources":
                         baseline_result = run_android_resource_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-android-resources")
+                    elif scenario == "file-access":
+                        baseline_result = run_file_access_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-file-access")
                     elif scenario == "https-trust":
                         baseline_result = run_https_trust_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server,
@@ -1397,6 +1400,9 @@ def execute(args, *, device_factory=Device):
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation")
                 elif scenario == "android-resources":
                     navigation_result = run_android_resource_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "file-access":
+                    navigation_result = run_file_access_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "https-trust":
                     navigation_result = run_https_trust_scenario(device,
