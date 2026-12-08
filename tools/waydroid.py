@@ -409,6 +409,37 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                 echo = html.escape(json.dumps({"method": self.command, "headers": list(self.headers.raw_items())}))
                 self._send(200, f"<!doctype html><title>Headers {case}</title><pre id='headers'>{echo}</pre>".encode())
             return
+        if path == "/load-header-image":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "hop"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["hop"][0] not in ("main", "start", "final")):
+                self._send(400, b"Invalid load header image arguments")
+                return
+            token, hop = params["token"][0], params["hop"][0]
+            response_status = 302 if hop == "start" else 200
+            with self.server.load_headers_lock:
+                self.server.load_headers_requests.setdefault(token, []).append({
+                    "path": path, "case": "image-" + hop, "hop": hop, "method": self.command,
+                    "responseStatus": response_status, "host": self.headers.get("Host"),
+                    "headers": list(self.headers.raw_items())})
+            if hop == "start":
+                query = urllib.parse.urlencode({"token": token, "hop": "final"})
+                self.send_response(response_status)
+                self.send_header("Location", "/load-header-image?" + query)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif hop == "final":
+                png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000b49444154789c636000020000050001a5f645400000000049454e44ae426082")
+                self._send(200, png, content_type="image/png")
+            else:
+                echo = html.escape(json.dumps({"method": self.command, "headers": list(self.headers.raw_items())}))
+                image = html.escape("/load-header-image?" + urllib.parse.urlencode({"token": token, "hop": "start"}), quote=True)
+                body = ("<!doctype html><title>Header image redirect</title><pre id='headers'>" + echo
+                    + "</pre><img id='redirected' src='" + image + "'>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            return
         if path == "/load-header-status":
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "case", "status", "hop"}

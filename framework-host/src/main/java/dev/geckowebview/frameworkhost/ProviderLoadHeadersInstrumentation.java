@@ -24,20 +24,22 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final JSONObject observations = new JSONObject();
     private final JSONArray statusObservations = new JSONArray();
+    private final JSONObject imageObservation = new JSONObject();
     private final JSONArray events = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String base, provider, token, phase;
-    private boolean statusProbe;
+    private boolean statusProbe, imageProbe;
     private long deadline;
     private HostActivity host;
     private WebView first, sibling;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); start(); }
+    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); imageProbe = Boolean.parseBoolean(args.getString("headerImageProbe")); start(); }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private static void require(boolean test, String message) { if (!test) throw new AssertionError(message); }
     private String url(String name) { return base + "/load-headers?token=" + token + "&case=" + name; }
     private String statusUrl(String name, int status, String hop) {
         return base + "/load-header-status?token=" + token + "&case=" + name + "&status=" + status + "&hop=" + hop;
     }
+    private String imageUrl(String hop) { return base + "/load-header-image?token=" + token + "&hop=" + hop; }
     private void ui(Runnable action) throws Exception {
         CountDownLatch done = new CountDownLatch(1); AtomicReference<Throwable> failure = new AtomicReference<>();
         main.post(() -> { try { action.run(); } catch (Throwable error) { failure.set(error); } finally { done.countDown(); } });
@@ -77,6 +79,27 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
         Object text = new JSONTokener(raw.get()).nextValue();
         return new JSONObject().put("url", current.get()).put("echo", new JSONObject(String.valueOf(text)));
     }
+    private JSONObject sampleRedirectedImage(String expected) throws Exception {
+        final long end = Math.min(deadline, SystemClock.elapsedRealtime() + 12000);
+        while (SystemClock.elapsedRealtime() < end) {
+            CountDownLatch done = new CountDownLatch(1); AtomicReference<String> raw = new AtomicReference<>();
+            AtomicReference<String> current = new AtomicReference<>();
+            ui(() -> { current.set(first.getUrl()); first.evaluateJavascript(
+                "(()=>{let i=document.getElementById('redirected');return JSON.stringify({echo:JSON.parse(document.getElementById('headers').textContent),imageComplete:i.complete,imageWidth:i.naturalWidth})})()",
+                value -> { if (Looper.myLooper() != Looper.getMainLooper()) callbackFailure.compareAndSet(null, new AssertionError("Wrong evaluation callback thread")); raw.set(value); done.countDown(); }); });
+            require(done.await(remaining(5000), TimeUnit.MILLISECONDS), "Image observation timed out");
+            if (callbackFailure.get() != null) throw new RuntimeException(callbackFailure.get());
+            Object parsed = new JSONTokener(raw.get()).nextValue();
+            JSONObject state = new JSONObject(String.valueOf(parsed));
+            if (state.optBoolean("imageComplete")) {
+                require(expected.equals(current.get()), "Unexpected image document URL");
+                return new JSONObject().put("url", current.get()).put("echo", state.getJSONObject("echo"))
+                    .put("imageComplete", state.getBoolean("imageComplete")).put("imageWidth", state.getInt("imageWidth"));
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Redirected image did not complete");
+    }
     private void runRedirectStatusProbe() throws Exception {
         for (int status : new int[] {301, 303, 307, 308}) {
             for (String name : new String[] {"xprobe", "xempty"}) {
@@ -106,7 +129,12 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             first = host.webView;
             ui(() -> { first.getSettings().setJavaScriptEnabled(true); if (!statusProbe) sibling = new WebView(host); if (sibling != null) sibling.getSettings().setJavaScriptEnabled(true); });
-            if (statusProbe) {
+            if (imageProbe) {
+                phase = "image-main";
+                Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "image-main");
+                navigate(first, imageUrl("main"), () -> first.loadUrl(imageUrl("main"), headers));
+                imageObservation.put("document", sampleRedirectedImage(imageUrl("main")));
+            } else if (statusProbe) {
                 runRedirectStatusProbe();
             } else {
                 phase = "custom";
@@ -129,7 +157,10 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
         finally {
             try { output.put("token", token).put("observations", observations); synchronized (events) { output.put("events", events); }
                 if (statusProbe) output.put("statusObservations", statusObservations);
-                output.put("limitations", statusProbe
+                if (imageProbe) output.put("imageObservation", imageObservation);
+                output.put("limitations", imageProbe
+                    ? "App-directed GET header isolation on the main document and both same-origin image redirect hops only."
+                    : statusProbe
                     ? "Same-origin GET redirects with X-Probe-Header and an empty custom header at 301/303/307/308 only."
                     : "Ordinary custom header GETs only; invalid headers, security restrictions and POST are untested."); } catch (Exception ignored) { }
             if (host != null) try { ui(() -> { if (sibling != null) sibling.destroy(); host.finish(); }); } catch (Exception ignored) { }
