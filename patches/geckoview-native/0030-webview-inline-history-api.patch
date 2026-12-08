@@ -1,0 +1,151 @@
+--- a/docshell/base/nsDocShell.cpp
++++ b/docshell/base/nsDocShell.cpp
+@@ -7966,6 +7966,20 @@
+                                                                aNewURI);
+ }
+
++static already_AddRefed<nsIChannel> GetWebViewInlineDocumentChannel(
++    Document* aDocument) {
++  nsCOMPtr<nsIChannel> channel = aDocument->GetChannel();
++  nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(channel);
++  bool inlineDocument = false;
++  if (!properties ||
++      NS_FAILED(properties->GetPropertyAsBool(u"webViewInlineDocument"_ns,
++                                              &inlineDocument)) ||
++      !inlineDocument) {
++    return nullptr;
++  }
++  return channel.forget();
++}
++
+ nsresult nsDocShell::HandleSameDocumentNavigation(
+     nsDocShellLoadState* aLoadState, SameDocumentNavigationState& aState,
+     bool& aSameDocument) {
+@@ -7993,29 +8007,15 @@
+             ("Upgraded URI to %s", newURI->GetSpecOrDefault().get()));
+   }
+
+-  // Inline WebView entries created by fragment navigation share the app's
+-  // original document URL. History traversal changes the active entry while
+-  // displaying that URL. Keep the location change tied to the live channel.
+-  bool previousEntryHasRef = false;
+-  if (aState.mHistoryNavBetweenSameDoc) {
+-    (void)mActiveEntry->GetURI()->GetHasRef(&previousEntryHasRef);
+-  }
++  // Traversal changes the inline entry and its state while displaying the
++  // app's original document URL. Keep the location tied to the live channel.
+   nsCOMPtr<nsIChannel> inlineHistoryChannel;
+-  if (aState.mHistoryNavBetweenSameDoc && aState.mSameExceptHashes &&
+-      (aState.mNewURIHasRef || aState.mCurrentURIHasRef ||
+-       previousEntryHasRef)) {
+-    nsCOMPtr<nsIChannel> channel = doc->GetChannel();
+-    nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(channel);
+-    bool inlineDocument = false;
+-    if (properties &&
+-        NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewInlineDocument"_ns,
+-                                                  &inlineDocument)) &&
+-        inlineDocument) {
++  if (aState.mHistoryNavBetweenSameDoc) {
++    nsCOMPtr<nsIChannel> channel = GetWebViewInlineDocumentChannel(doc);
++    if (channel) {
+       nsCOMPtr<nsIURI> base;
+       MOZ_TRY(channel->GetURI(getter_AddRefs(base)));
+-      bool sameBase = false;
+-      if (base && NS_SUCCEEDED(base->EqualsExceptRef(newURI, &sameBase)) &&
+-          sameBase) {
++      if (WebViewInlinePage::MatchesHistoryURI(base, newURI)) {
+         inlineHistoryChannel = channel;
+         newURI = base;
+         MOZ_TRY(newURI->GetRef(aState.mNewHash));
+@@ -9326,19 +9326,18 @@
+
+   nsCOMPtr<nsIChannel> channel;
+   if (inlinePage) {
+-    bool sameDocumentURI = false;
+     if (!XRE_IsParentProcess() || !aBrowsingContext->IsTopContent() ||
+         aBrowsingContext->GetBrowserId() != inlinePage->mBrowserId ||
+-        NS_FAILED(inlinePage->mDocumentURI->EqualsExceptRef(aLoadState->URI(),
+-                                                          &sameDocumentURI)) ||
+-        !sameDocumentURI) {
++        !WebViewInlinePage::MatchesHistoryURI(inlinePage->mDocumentURI,
++                                              aLoadState->URI())) {
+       aRv = NS_ERROR_DOM_SECURITY_ERR;
+       return false;
+     }
+   }
+   aRv = CreateRealChannelForDocument(
+-      getter_AddRefs(channel), aLoadState->URI(), aLoadInfo, aCallbacks,
+-      aLoadFlags, srcdoc, aLoadState->BaseURI(),
++      getter_AddRefs(channel),
++      inlinePage ? inlinePage->mDocumentURI.get() : aLoadState->URI(),
++      aLoadInfo, aCallbacks, aLoadFlags, srcdoc, aLoadState->BaseURI(),
+       inlinePage ? inlinePage->mHtml : VoidString(),
+       inlinePage ? inlinePage->mMime : EmptyCString());
+   NS_ENSURE_SUCCESS(aRv, false);
+@@ -11271,7 +11270,9 @@
+   // can't load into a docshell that is being destroyed.
+   if (!aEqualURIs && !mIsBeingDestroyed) {
+     aDocument->SetDocumentURI(aNewURI);
+-    SetCurrentURI(aNewURI, nullptr, /* aFireLocationChange */ true,
++    nsCOMPtr<nsIChannel> inlineChannel =
++        GetWebViewInlineDocumentChannel(aDocument);
++    SetCurrentURI(aNewURI, inlineChannel, /* aFireLocationChange */ true,
+                   /* aIsInitialAboutBlank */ false,
+                   GetSameDocumentNavigationFlags(aNewURI));
+
+--- a/docshell/shistory/SessionHistoryEntry.cpp
++++ b/docshell/shistory/SessionHistoryEntry.cpp
+@@ -272,13 +272,23 @@
+       aSaveLayoutStateFlag;
+ }
+
++bool WebViewInlinePage::MatchesHistoryURI(nsIURI* aDocument, nsIURI* aEntry) {
++  if (!aDocument || !aEntry) {
++    return false;
++  }
++  bool sameURI = false;
++  if (NS_SUCCEEDED(aDocument->EqualsExceptRef(aEntry, &sameURI)) && sameURI) {
++    return true;
++  }
++  return net::SchemeIsHttpOrHttps(aDocument) &&
++         net::SchemeIsHttpOrHttps(aEntry) &&
++         NS_SecurityCompareURIs(aDocument, aEntry, true);
++}
++
+ static const WebViewInlinePage* InlinePageForHistoryURI(
+     const SHEntrySharedParentState& aSharedState, nsIURI* aURI) {
+   const auto& page = aSharedState.mWebViewInlinePage;
+-  bool sameURI = false;
+-  return page && aURI &&
+-                 NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(aURI, &sameURI)) &&
+-                 sameURI
++  return page && WebViewInlinePage::MatchesHistoryURI(page->mDocumentURI, aURI)
+              ? &*page
+              : nullptr;
+ }
+--- a/docshell/shistory/nsSHEntryShared.h
++++ b/docshell/shistory/nsSHEntryShared.h
+@@ -92,6 +92,8 @@
+  * process.
+  */
+ struct WebViewInlinePage {
++  static bool MatchesHistoryURI(nsIURI* aDocument, nsIURI* aEntry);
++
+   nsCOMPtr<nsIURI> mDocumentURI;
+   uint64_t mBrowserId;
+   nsString mHtml;
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -912,10 +912,8 @@
+     // The content round trip carries the history entry ID, not the inline
+     // bytes. Recover them from the validated parent entry on a cold replay.
+     if (const auto& page = existingEntry->SharedInfo()->mWebViewInlinePage) {
+-      bool sameURI = false;
+-      if (NS_SUCCEEDED(page->mDocumentURI->EqualsExceptRef(aLoadState->URI(),
+-                                                          &sameURI)) &&
+-          sameURI) {
++      if (WebViewInlinePage::MatchesHistoryURI(page->mDocumentURI,
++                                               aLoadState->URI())) {
+         aLoadState->SetInlineWebViewPage(*page);
+       }
+     }

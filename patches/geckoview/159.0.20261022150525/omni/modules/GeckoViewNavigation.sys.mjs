@@ -851,12 +851,17 @@ export class GeckoViewNavigation extends GeckoViewModule {
       if (history?.index >= 0) {
         const entry = history.getEntryAtIndex(history.index);
         const traversing = aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY;
-        const inlineTraversal = inlineLoad && traversing &&
+        const inlineSameDocument = inlineLoad &&
           (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT);
+        const inlineTraversal = inlineSameDocument && traversing;
+        // The parent owns the shared inline entry and the restored base URI.
+        // Compare origins when traversal restores the base across a path edit.
+        const inlineBase = inlineTraversal && aRequest.URI?.equals(aLocationURI) &&
+          entry.URI?.prePath === aLocationURI.prePath;
         if (entry.webViewHistoryUrl && (entry.URI?.equals(aLocationURI) ||
-            (inlineTraversal && entry.URI?.equalsExceptRef(aLocationURI)))) {
+            inlineBase)) {
           message.webViewHistoryUrl = entry.webViewHistoryUrl;
-          if (inlineTraversal || (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_HASHCHANGE)) {
+          if (inlineSameDocument || (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_HASHCHANGE)) {
             message.webViewInlineFragmentFinishedUrl = traversing
               ? aLocationURI.specIgnoringRef
               : entry.originalURI?.spec;
