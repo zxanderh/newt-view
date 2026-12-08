@@ -318,3 +318,88 @@ def run_header_image_redirect_scenario(device, extras, out, label, fixture_serve
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
+
+
+def validate_header_worker_redirect(result, base_url, entries, baseline=None):
+    """Check app-header scope across a worker script and its redirected fetch."""
+    errors, differences = [], []
+    token = result.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        return ["missing or invalid fixture token"], differences
+    if result.get("status") != "passed":
+        errors.append("worker header instrumentation did not pass")
+    base = base_url.rstrip("/")
+    main_url = f"{base}/load-header-worker?token={token}&hop=main"
+    observation = result.get("workerObservation")
+    document = observation.get("document") if isinstance(observation, dict) else None
+    echo = document.get("echo") if isinstance(document, dict) else None
+    if (not isinstance(document, dict) or document.get("url") != main_url
+            or document.get("workerDone") is not True
+            or document.get("workerBody") != "worker redirect 世界"
+            or not isinstance(echo, dict) or echo.get("method") != "GET"):
+        errors.append("main document or worker body observation is invalid")
+
+    expected_hops = ["main", "script", "start", "final"]
+    expected_statuses = [200, 200, 302, 200]
+    if not isinstance(entries, list) or len(entries) != len(expected_hops):
+        errors.append("worker redirect fixture request inventory mismatch")
+        entries = entries if isinstance(entries, list) else []
+    host = urllib.parse.urlsplit(base).netloc
+    trace = []
+    for index, row in enumerate(entries):
+        if not isinstance(row, dict):
+            errors.append("malformed worker redirect request")
+            continue
+        hop = expected_hops[index] if index < len(expected_hops) else None
+        status = expected_statuses[index] if index < len(expected_statuses) else None
+        headers = selected(row.get("headers"))
+        if (row.get("path") != "/load-header-worker" or row.get("method") != "GET"
+                or row.get("host") != host or row.get("hop") != hop
+                or row.get("responseStatus") != status or headers is None):
+            errors.append(f"invalid worker redirect request: {row.get('hop')}")
+            continue
+        expected_probe = ["worker-main"] if hop == "main" else []
+        if headers["x-probe-header"] != expected_probe or headers["x-late-header"]:
+            errors.append(f"app header leaked or missing at worker hop: {hop}")
+        trace.append({"hop": hop, "method": "GET", "responseStatus": status, "headers": headers})
+
+    if isinstance(echo, dict):
+        echoed = selected(echo.get("headers"))
+        if echoed is None or not entries or not isinstance(entries[0], dict) or echoed != selected(entries[0].get("headers")):
+            errors.append("main document echo does not match its request headers")
+    callbacks = result.get("events")
+    if (not isinstance(callbacks, list)
+            or not any(isinstance(event, dict) and event.get("phase") == "worker-main"
+                       and event.get("url") == main_url and event.get("owner") is True
+                       and event.get("onUi") is True for event in callbacks)):
+        errors.append("missing owning UI callback for main document")
+
+    if baseline is not None:
+        old_rows = baseline.get("fixtureEvents") if isinstance(baseline, dict) else None
+        if not isinstance(old_rows, list):
+            errors.append("stock worker redirect fixture trace missing")
+        else:
+            normalized = [{"hop": row.get("hop"), "method": row.get("method"),
+                "responseStatus": row.get("responseStatus"), "headers": selected(row.get("headers"))}
+                for row in old_rows if isinstance(row, dict) and row.get("path") == "/load-header-worker"]
+            if normalized != trace:
+                differences.append({"field": "workerRedirectRequestTrace", "baseline": normalized, "candidate": trace})
+    return errors, differences
+
+
+def run_header_worker_redirect_scenario(device, extras, out, label, fixture_server, baseline=None):
+    """Run the isolated app-header versus worker-request probe."""
+    args = {**extras, "headerWorkerProbe": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=90)
+    with fixture_server.load_headers_lock:
+        entries = list(fixture_server.load_headers_requests.get(result.get("token"), []))
+    errors, differences = validate_header_worker_redirect(result, extras["baseUrl"], entries, baseline)
+    result["fixtureEvents"] = entries
+    result["checks"] = {"headerWorkerRedirect": {"passed": not errors and not differences, "errors": errors}}
+    result["headerDifferences"] = differences
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences
+    if not result["passed"]:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result

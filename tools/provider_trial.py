@@ -50,6 +50,7 @@ from provider_load_data_scenario import run_load_data_scenario
 from provider_local_content_baseline import run_android_resource_scenario, run_file_access_scenario, run_local_content_scenario
 from provider_load_headers_scenario import (
     run_header_image_redirect_scenario,
+    run_header_worker_redirect_scenario,
     run_load_headers_scenario,
     run_redirect_header_status_scenario,
 )
@@ -82,7 +83,7 @@ INSTRUMENTATION_SCENARIOS = (
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
-    "android-resources", "file-access", "redirect-header-status", "redirect-header-image", "post-url-https",
+    "android-resources", "file-access", "redirect-header-status", "redirect-header-image", "redirect-header-worker", "post-url-https",
     *LOCAL_CONTENT_SCENARIOS,
 )
 
@@ -1315,6 +1316,9 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "redirect-header-image":
                         baseline_result = run_header_image_redirect_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-redirect-header-image", fixture_server)
+                    elif scenario == "redirect-header-worker":
+                        baseline_result = run_header_worker_redirect_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-redirect-header-worker", fixture_server)
                     elif scenario in ("post-url", "post-url-https"):
                         baseline_result = run_post_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-post-url", fixture_server)
@@ -1455,6 +1459,9 @@ def execute(args, *, device_factory=Device):
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "redirect-header-image":
                     navigation_result = run_header_image_redirect_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
+                elif scenario == "redirect-header-worker":
+                    navigation_result = run_header_worker_redirect_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario in ("post-url", "post-url-https"):
                     navigation_result = run_post_scenario(device,

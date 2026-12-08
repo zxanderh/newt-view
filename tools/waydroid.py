@@ -440,6 +440,43 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                     + "</pre><img id='redirected' src='" + image + "'>").encode()
                 self._send(200, body, content_type="text/html; charset=utf-8")
             return
+        if path == "/load-header-worker":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "hop"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["hop"][0] not in ("main", "script", "start", "final")):
+                self._send(400, b"Invalid load header worker arguments")
+                return
+            token, hop = params["token"][0], params["hop"][0]
+            response_status = 302 if hop == "start" else 200
+            with self.server.load_headers_lock:
+                self.server.load_headers_requests.setdefault(token, []).append({
+                    "path": path, "case": "worker-" + hop, "hop": hop, "method": self.command,
+                    "responseStatus": response_status, "host": self.headers.get("Host"),
+                    "headers": list(self.headers.raw_items())})
+            if hop == "start":
+                query = urllib.parse.urlencode({"token": token, "hop": "final"})
+                self.send_response(response_status)
+                self.send_header("Location", "/load-header-worker?" + query)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            elif hop == "final":
+                self._send(200, "worker redirect 世界".encode("utf-8"), content_type="text/plain; charset=utf-8")
+            elif hop == "script":
+                query = urllib.parse.urlencode({"token": token, "hop": "start"})
+                script = ("fetch('/load-header-worker?" + query + "').then(r=>r.text())"
+                    ".then(value=>postMessage(value)).catch(()=>postMessage('worker fetch failed'));")
+                self._send(200, script.encode("utf-8"), content_type="application/javascript; charset=utf-8")
+            else:
+                echo = html.escape(json.dumps({"method": self.command, "headers": list(self.headers.raw_items())}))
+                script = json.dumps("/load-header-worker?" + urllib.parse.urlencode({"token": token, "hop": "script"}))
+                body = ("<!doctype html><title>Header worker redirect</title><pre id='headers'>" + echo
+                    + "</pre><script>window.workerResult={done:false};const w=new Worker(" + script
+                    + ");w.onmessage=e=>window.workerResult={done:true,body:e.data};"
+                    + "w.onerror=()=>window.workerResult={done:true,body:'worker script failed'};</script>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            return
         if path == "/load-header-status":
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "case", "status", "hop"}
