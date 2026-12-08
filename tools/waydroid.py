@@ -965,6 +965,76 @@ run();
                         "event": "client-disconnected" if disconnected else "responded",
                         "time": time.monotonic()})
             return
+        if path == "/load-header-gated-redirect":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token"} or len(params["token"]) != 1
+                    or self._navigation_gate(params["token"][0]) is None):
+                self._send(400, b"Missing or invalid header redirect gate token")
+                return
+            token = params["token"][0]
+            lock = self.server.navigation_gate_lock
+            with lock:
+                if token in self.server.navigation_gates:
+                    self.server.navigation_gate_events.append({"token": token, "event": "duplicate", "time": time.monotonic()})
+                    self._send(409, b"Header redirect gate token already used")
+                    return
+                state = {"token": token, "arrived": False, "released": False, "timedOut": False,
+                         "responseComplete": False, "clientDisconnected": False,
+                         "responseCompleteEvent": threading.Event(),
+                         "createdAt": time.monotonic(), "releasedAt": None}
+                self.server.navigation_gates[token] = {"event": threading.Event(), "state": state}
+            with self.server.load_headers_lock:
+                self.server.load_headers_requests.setdefault(token, []).append({
+                    "path": path, "case": "cancel-source", "method": "GET", "hop": "source",
+                    "responseStatus": 302, "host": self.headers.get("Host"),
+                    "headers": list(self.headers.raw_items())})
+            with lock:
+                state["arrived"] = True
+                self.server.navigation_gate_events.append({"token": token, "event": "arrived", "time": state["createdAt"]})
+            released = self.server.navigation_gates[token]["event"].wait(NAVIGATION_GATE_MAX_WAIT_SECONDS)
+            with lock:
+                state["released"] = released
+                state["timedOut"] = not released
+                state["releasedAt"] = time.monotonic()
+                self.server.navigation_gate_events.append({
+                    "token": token, "event": "released" if released else "timeout", "time": state["releasedAt"]})
+            disconnected = False
+            try:
+                query = urllib.parse.urlencode({"token": token})
+                self.send_response(302)
+                self.send_header("Location", "/load-header-redirect-target?" + query)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            except OSError:
+                disconnected = True
+            finally:
+                with lock:
+                    state["clientDisconnected"] = disconnected
+                    state["responseComplete"] = True
+                    state["responseCompleteEvent"].set()
+                    self.server.navigation_gate_events.append({
+                        "token": token, "event": "client-disconnected" if disconnected else "responded",
+                        "time": time.monotonic()})
+            return
+        if path in ("/load-header-replacement", "/load-header-redirect-target"):
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token"} or len(params["token"]) != 1
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])):
+                self._send(400, b"Invalid header cancellation fixture arguments")
+                return
+            token = params["token"][0]
+            target = path == "/load-header-redirect-target"
+            with self.server.load_headers_lock:
+                self.server.load_headers_requests.setdefault(token, []).append({
+                    "path": path, "case": "cancel-target" if target else "replacement",
+                    "method": "GET", "hop": "target" if target else "replacement",
+                    "responseStatus": 200, "host": self.headers.get("Host"),
+                    "headers": list(self.headers.raw_items())})
+            title, text = (("Stale redirect target", "stale-redirect-target") if target
+                           else ("Header replacement", "header-replacement"))
+            self._send(200, f"<!doctype html><title>{title}</title><p>{text}</p>".encode())
+            return
         if path == "/navigation/disconnect":
             token = self._navigation_gate(urllib.parse.parse_qs(parsed.query).get("token", [""])[0])
             if token is None:

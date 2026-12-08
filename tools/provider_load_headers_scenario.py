@@ -403,3 +403,107 @@ def run_header_worker_redirect_scenario(device, extras, out, label, fixture_serv
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result
+
+
+def validate_header_redirect_cancellation(result, base_url, entries, gate_state, gate_events, baseline=None):
+    """Check that releasing a held app-header redirect cannot beat replacement navigation."""
+    errors, differences = [], []
+    token = result.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        return ["missing or invalid fixture token"], differences
+    if result.get("status") != "passed":
+        errors.append("header redirect cancellation instrumentation did not pass")
+    base = base_url.rstrip("/")
+    source_url = f"{base}/load-header-gated-redirect?token={token}"
+    replacement_url = f"{base}/load-header-replacement?token={token}"
+    observation = result.get("cancellationObservation")
+    if (not isinstance(observation, dict) or observation.get("sourceUrl") != source_url
+            or observation.get("replacementUrl") != replacement_url
+            or observation.get("finalUrl") != replacement_url
+            or observation.get("finalTitle") != "Header replacement"
+            or observation.get("gateResponse") not in ("responded", "disconnected")):
+        errors.append("replacement did not remain current after releasing the held redirect")
+
+    if not isinstance(entries, list) or len(entries) != 2:
+        errors.append("cancellation fixture must contain only source and replacement requests")
+        entries = entries if isinstance(entries, list) else []
+    expected = [("/load-header-gated-redirect", "source", 302, ["pending-redirect"]),
+                ("/load-header-replacement", "replacement", 200, [])]
+    trace = []
+    host = urllib.parse.urlsplit(base).netloc
+    for index, row in enumerate(entries):
+        if not isinstance(row, dict):
+            errors.append("malformed cancellation fixture request")
+            continue
+        spec = expected[index] if index < len(expected) else (None, None, None, None)
+        headers = selected(row.get("headers"))
+        path, hop, status, probe = spec
+        if (row.get("path") != path or row.get("hop") != hop or row.get("method") != "GET"
+                or row.get("responseStatus") != status or row.get("host") != host or headers is None):
+            errors.append(f"invalid cancellation request: {row.get('path')}")
+            continue
+        if headers["x-probe-header"] != probe or headers["x-late-header"]:
+            errors.append(f"app header missing from source or leaked to replacement: {hop}")
+        trace.append({"path": path, "hop": hop, "method": "GET", "responseStatus": status,
+                      "headers": headers})
+
+    if (not isinstance(gate_state, dict) or gate_state.get("arrived") is not True
+            or gate_state.get("released") is not True or gate_state.get("timedOut") is not False
+            or gate_state.get("responseComplete") is not True):
+        errors.append("held redirect source was not explicitly released and completed")
+    expected_gate_events = {"arrived", "release-requested", "released"}
+    observed_gate_events = ({event.get("event") for event in gate_events if isinstance(event, dict)}
+                            if isinstance(gate_events, list) else set())
+    if (not expected_gate_events.issubset(observed_gate_events)
+            or not observed_gate_events.intersection({"responded", "client-disconnected"})):
+        errors.append("redirect gate event sequence incomplete")
+
+    callbacks = result.get("events")
+    if (not isinstance(callbacks, list)
+            or not any(isinstance(event, dict) and event.get("phase") == "cancellation-replacement"
+                       and event.get("url") == replacement_url and event.get("owner") is True
+                       and event.get("onUi") is True for event in callbacks)):
+        errors.append("missing owning UI callback for replacement page")
+
+    if baseline is not None:
+        baseline_rows = baseline.get("fixtureEvents") if isinstance(baseline, dict) else None
+        if not isinstance(baseline_rows, list):
+            errors.append("stock cancellation fixture trace missing")
+        else:
+            old = [{"path": row.get("path"), "hop": row.get("hop"), "method": row.get("method"),
+                    "responseStatus": row.get("responseStatus"), "headers": selected(row.get("headers"))}
+                   for row in baseline_rows if isinstance(row, dict)
+                   and row.get("path") in ("/load-header-gated-redirect", "/load-header-replacement",
+                                            "/load-header-redirect-target")]
+            if old != trace:
+                differences.append({"field": "headerRedirectCancellationTrace", "baseline": old,
+                                    "candidate": trace})
+    return errors, differences
+
+
+def run_header_redirect_cancellation_scenario(device, extras, out, label, fixture_server, baseline=None):
+    """Run stop/replace while a same-origin app-header redirect response is held."""
+    args = {**extras, "headerRedirectCancellationProbe": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=90)
+    token = result.get("token")
+    with fixture_server.load_headers_lock:
+        entries = list(fixture_server.load_headers_requests.get(token, []))
+    with fixture_server.navigation_gate_lock:
+        gate = fixture_server.navigation_gates.get(token)
+        gate_state = ({key: value for key, value in gate["state"].items()
+                       if key != "responseCompleteEvent"} if gate else None)
+        gate_events = [dict(event) for event in fixture_server.navigation_gate_events
+                       if event.get("token") == token]
+    errors, differences = validate_header_redirect_cancellation(
+        result, extras["baseUrl"], entries, gate_state, gate_events, baseline)
+    result["fixtureEvents"] = entries
+    result["navigationGate"] = {"state": gate_state, "events": gate_events}
+    result["checks"] = {"headerRedirectCancellation": {
+        "passed": not errors and not differences, "errors": errors}}
+    result["headerDifferences"] = differences
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and not errors and not differences
+    if not result["passed"]:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result

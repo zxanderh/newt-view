@@ -9,6 +9,9 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -26,14 +29,15 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     private final JSONArray statusObservations = new JSONArray();
     private final JSONObject imageObservation = new JSONObject();
     private final JSONObject workerObservation = new JSONObject();
+    private final JSONObject cancellationObservation = new JSONObject();
     private final JSONArray events = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String base, provider, token, phase;
-    private boolean statusProbe, imageProbe, workerProbe;
+    private boolean statusProbe, imageProbe, workerProbe, cancellationProbe;
     private long deadline;
     private HostActivity host;
     private WebView first, sibling;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); imageProbe = Boolean.parseBoolean(args.getString("headerImageProbe")); workerProbe = Boolean.parseBoolean(args.getString("headerWorkerProbe")); start(); }
+    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); imageProbe = Boolean.parseBoolean(args.getString("headerImageProbe")); workerProbe = Boolean.parseBoolean(args.getString("headerWorkerProbe")); cancellationProbe = Boolean.parseBoolean(args.getString("headerRedirectCancellationProbe")); start(); }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private static void require(boolean test, String message) { if (!test) throw new AssertionError(message); }
     private String url(String name) { return base + "/load-headers?token=" + token + "&case=" + name; }
@@ -42,6 +46,7 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     }
     private String imageUrl(String hop) { return base + "/load-header-image?token=" + token + "&hop=" + hop; }
     private String workerUrl(String hop) { return base + "/load-header-worker?token=" + token + "&hop=" + hop; }
+    private String cancellationUrl(String path) { return base + path + "?token=" + token; }
     private void ui(Runnable action) throws Exception {
         CountDownLatch done = new CountDownLatch(1); AtomicReference<Throwable> failure = new AtomicReference<>();
         main.post(() -> { try { action.run(); } catch (Throwable error) { failure.set(error); } finally { done.countDown(); } });
@@ -124,6 +129,68 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
         }
         throw new AssertionError("Dedicated worker redirect fetch did not complete");
     }
+    private String fixtureGet(String path) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
+        connection.setConnectTimeout(1000); connection.setReadTimeout(1000);
+        try {
+            require(connection.getResponseCode() == 200, "Fixture control request failed: " + path);
+            ByteArrayOutputStream body = new ByteArrayOutputStream();
+            byte[] buffer = new byte[128]; int count;
+            while ((count = connection.getInputStream().read(buffer)) != -1) body.write(buffer, 0, count);
+            return body.toString("UTF-8").trim();
+        } finally { connection.disconnect(); }
+    }
+    private void releaseCancellationGate() throws Exception {
+        final long end = Math.min(deadline, SystemClock.elapsedRealtime() + 4000);
+        while (SystemClock.elapsedRealtime() < end) {
+            String status = fixtureGet("/navigation/gate-status?token=" + token);
+            String response = fixtureGet("/navigation/gate-release?token=" + token);
+            if (!"unknown".equals(response)) return;
+            if (!"pending".equals(status)) return;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Unable to release held redirect source");
+    }
+    private String waitForGateResponse() throws Exception {
+        final long end = Math.min(deadline, SystemClock.elapsedRealtime() + 5000);
+        while (SystemClock.elapsedRealtime() < end) {
+            String status = fixtureGet("/navigation/gate-status?token=" + token);
+            if ("responded".equals(status) || "disconnected".equals(status)) return status;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Held redirect source did not complete its response attempt");
+    }
+    private void runHeaderRedirectCancellationProbe() throws Exception {
+        String source = cancellationUrl("/load-header-gated-redirect");
+        String replacement = cancellationUrl("/load-header-replacement");
+        try {
+            phase = "cancellation-source";
+            Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "pending-redirect");
+            ui(() -> first.loadUrl(source, headers));
+            final long end = Math.min(deadline, SystemClock.elapsedRealtime() + 4500);
+            boolean arrived = false;
+            while (SystemClock.elapsedRealtime() < end) {
+                if ("arrived".equals(fixtureGet("/navigation/gate-status?token=" + token))) {
+                    arrived = true; break;
+                }
+                Thread.sleep(50);
+            }
+            require(arrived, "Header redirect source did not reach the holding fixture");
+            phase = "cancellation-replacement";
+            navigate(first, replacement, () -> { first.stopLoading(); first.loadUrl(replacement); });
+        } finally {
+            // Always let the held response finish, even when the probe fails.
+            releaseCancellationGate();
+        }
+        String gateResponse = waitForGateResponse();
+        Thread.sleep(500);
+        AtomicReference<String> current = new AtomicReference<>(), title = new AtomicReference<>();
+        ui(() -> { current.set(first.getUrl()); title.set(first.getTitle()); });
+        require(replacement.equals(current.get()) && "Header replacement".equals(title.get()),
+            "Released stale redirect replaced the app's replacement page");
+        cancellationObservation.put("sourceUrl", source).put("replacementUrl", replacement)
+            .put("finalUrl", current.get()).put("finalTitle", title.get()).put("gateResponse", gateResponse);
+    }
     private void runRedirectStatusProbe() throws Exception {
         for (int status : new int[] {301, 303, 307, 308}) {
             for (String name : new String[] {"xprobe", "xempty"}) {
@@ -158,6 +225,8 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
                 Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "image-main");
                 navigate(first, imageUrl("main"), () -> first.loadUrl(imageUrl("main"), headers));
                 imageObservation.put("document", sampleRedirectedImage(imageUrl("main")));
+            } else if (cancellationProbe) {
+                runHeaderRedirectCancellationProbe();
             } else if (workerProbe) {
                 phase = "worker-main";
                 Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "worker-main");
@@ -188,7 +257,10 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
                 if (statusProbe) output.put("statusObservations", statusObservations);
                 if (imageProbe) output.put("imageObservation", imageObservation);
                 if (workerProbe) output.put("workerObservation", workerObservation);
-                output.put("limitations", workerProbe
+                if (cancellationProbe) output.put("cancellationObservation", cancellationObservation);
+                output.put("limitations", cancellationProbe
+                    ? "Stop and replacement while an app-header redirect response is held before its 302 only."
+                    : workerProbe
                     ? "App-directed GET header isolation from a same-origin dedicated worker script and redirected fetch only."
                     : imageProbe
                     ? "App-directed GET header isolation on the main document and both same-origin image redirect hops only."
