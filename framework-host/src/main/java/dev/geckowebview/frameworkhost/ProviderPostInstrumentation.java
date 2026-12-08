@@ -73,7 +73,7 @@ public final class ProviderPostInstrumentation extends Instrumentation {
         Bundle bundle = new Bundle(); JSONObject result = new JSONObject(); boolean passed = false;
         try {
             require(provider != null && WebView.getCurrentWebViewPackage() != null && provider.equals(WebView.getCurrentWebViewPackage().packageName), "Unexpected provider");
-            require(base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"), "Invalid fixture origin");
+            require(base != null && base.matches("(?:http://127\\.0\\.0\\.1|https://localhost):[0-9]{1,5}"), "Invalid fixture origin");
             token = UUID.randomUUID().toString();
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = host.webView;
@@ -84,7 +84,7 @@ public final class ProviderPostInstrumentation extends Instrumentation {
         finally {
             try { result.put("token", token).put("baseUrl", base).put("observations", observations);
                 synchronized (events) { result.put("events", events); }
-                result.put("limitations", "Loopback HTTP POST and about:blank only; no HTTPS, history, cancellation or large-stream claim.");
+                result.put("limitations", "Loopback HTTP or fixture-CA HTTPS POST and about:blank only; no history, cancellation or large-stream claim.");
             } catch (Exception ignored) { }
             if (host != null) try { ui(host::finish); } catch (Throwable ignored) { }
             bundle.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, bundle);

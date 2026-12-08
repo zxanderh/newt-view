@@ -78,7 +78,7 @@ INSTRUMENTATION_SCENARIOS = (
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
-    "android-resources", "file-access", "redirect-header-status", *LOCAL_CONTENT_SCENARIOS,
+    "android-resources", "file-access", "redirect-header-status", "post-url-https", *LOCAL_CONTENT_SCENARIOS,
 )
 
 DEFAULT_BACKUP_DIR = pathlib.Path("/home/zane/waydroid-backups/20261031-095143")
@@ -1171,7 +1171,8 @@ def execute(args, *, device_factory=Device):
                 if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
                     if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources", "file-access"):
-                        base_url, fixture_server = fixture_stack.enter_context(waydroid.fixtures(device))
+                        fixtures = cookie_policy_tls_fixture.fixtures if scenario == "post-url-https" else waydroid.fixtures
+                        base_url, fixture_server = fixture_stack.enter_context(fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
                     if scenario == "popup-touch":
@@ -1306,7 +1307,7 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "redirect-header-status":
                         baseline_result = run_redirect_header_status_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-redirect-header-status", fixture_server)
-                    elif scenario == "post-url":
+                    elif scenario in ("post-url", "post-url-https"):
                         baseline_result = run_post_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-post-url", fixture_server)
                     elif scenario == "redirect-matrix":
@@ -1444,7 +1445,7 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "redirect-header-status":
                     navigation_result = run_redirect_header_status_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
-                elif scenario == "post-url":
+                elif scenario in ("post-url", "post-url-https"):
                     navigation_result = run_post_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)
                 elif scenario == "redirect-matrix":
