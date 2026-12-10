@@ -72,6 +72,7 @@ FILE_ACCESS_PATCH = "0031-webview-file-access.patch"
 INLINE_HISTORY_COLD_URI_PATCH = "0032-webview-inline-history-cold-uri.patch"
 ANDROID_ACTIVE_RESOURCES_PATCH = "0033-webview-android-active-resources.patch"
 INLINE_CONTENT_IMAGE_PATCH = "0034-webview-inline-content-image.patch"
+INLINE_HISTORY_CALLBACK_PATCH = "0035-webview-inline-history-callback-uri.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -146,7 +147,7 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
                  INLINE_MIME_PATCH, INLINE_COLD_HISTORY_PATCH, CONTENT_URI_PATCH, CONTENT_ACCESS_PATCH,
                  CONTENT_GRANTS_PATCH, ANDROID_RESOURCES_PATCH, INLINE_HISTORY_API_PATCH,
                  FILE_ACCESS_PATCH, INLINE_HISTORY_COLD_URI_PATCH, ANDROID_ACTIVE_RESOURCES_PATCH,
-                 INLINE_CONTENT_IMAGE_PATCH):
+                 INLINE_CONTENT_IMAGE_PATCH, INLINE_HISTORY_CALLBACK_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

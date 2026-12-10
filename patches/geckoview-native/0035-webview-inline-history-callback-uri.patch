@@ -1,0 +1,74 @@
+--- a/dom/ipc/BrowserParent.cpp
++++ b/dom/ipc/BrowserParent.cpp
+@@ -68,6 +68,7 @@
+ #include "nsContentPermissionHelper.h"
+ #include "nsContentUtils.h"
+ #include "nsDebug.h"
++#include "nsDocShellLoadTypes.h"
+ #include "nsFocusManager.h"
+ #include "nsFrameLoader.h"
+ #include "nsFrameLoaderOwner.h"
+@@ -2928,6 +2929,46 @@
+   return IPC_OK();
+ }
+
++static already_AddRefed<nsIURI> WebViewInlineHistoryProgressURI(
++    CanonicalBrowsingContext* aContext, const RequestData& aRequestData) {
++  nsIURI* requested = aRequestData.requestURI();
++  nsIURI* original = aRequestData.originalRequestURI();
++  if (!aContext->IsTopContent() || !requested || !original ||
++      !original->SchemeIs("data")) {
++    return nullptr;
++  }
++
++  nsCOMPtr<nsISHEntry> loading =
++      aContext->GetMostRecentLoadingSessionHistoryEntry();
++  if (!loading) {
++    return nullptr;
++  }
++
++  auto* entry = static_cast<SessionHistoryEntry*>(loading.get());
++  const auto& page = entry->SharedInfo()->mWebViewInlinePage;
++  if (!page || page->mBrowserId != aContext->BrowserId() ||
++      !WebViewInlinePage::MatchesHistoryURI(page->mDocumentURI, requested)) {
++    return nullptr;
++  }
++
++  // Match the parent-owned loading entry before replacing the child channel's
++  // provisional URI. Fragment-only entries retain their own progress URI.
++  bool sameEntry = false;
++  bool sameOriginal = false;
++  bool fragmentOnly = false;
++  const auto& info = entry->Info();
++  if (!info.GetOriginalURI() || !info.GetURI() ||
++      NS_FAILED(requested->Equals(info.GetURI(), &sameEntry)) || !sameEntry ||
++      NS_FAILED(original->Equals(info.GetOriginalURI(), &sameOriginal)) ||
++      !sameOriginal ||
++      NS_FAILED(requested->EqualsExceptRef(page->mDocumentURI, &fragmentOnly)) ||
++      fragmentOnly) {
++    return nullptr;
++  }
++
++  return do_AddRef(page->mDocumentURI);
++}
++
+ mozilla::ipc::IPCResult BrowserParent::RecvOnStateChange(
+     const WebProgressData& aWebProgressData, const RequestData& aRequestData,
+     const uint32_t aStateFlags, const nsresult aStatus,
+@@ -2940,6 +2981,16 @@
+     return IPC_OK();
+   }
+
++  if (aWebProgressData.loadType() == LOAD_HISTORY &&
++      (aStateFlags & nsIWebProgressListener::STATE_START)) {
++    if (nsCOMPtr<nsIURI> uri =
++            WebViewInlineHistoryProgressURI(browsingContext, aRequestData)) {
++      request = MakeAndAddRef<RemoteWebProgressRequest>(
++          uri, aRequestData.originalRequestURI(), aRequestData.matchedList());
++      request->SetCanceledReason(aRequestData.canceledReason());
++    }
++  }
++
+   if (aStateChangeData.isSome()) {
+     if (!browsingContext->IsTopContent()) {
+       return IPC_FAIL(
