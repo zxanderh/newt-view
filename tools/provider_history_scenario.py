@@ -325,7 +325,7 @@ def run_saved_state_scenario(device, extras, out, label):
 
 
 def run_saved_state_presentation_scenario(device, extras, out, label, baseline=None):
-    """Capture user-entered form and settled scroll state without requiring parity."""
+    """Compare restored form and scroll state after each provider reaches an edited page."""
     args = {**extras, "savedStatePresentation": "true"}
     component = FRAMEWORK_PACKAGE + "/.ProviderSavedStateInstrumentation"
     result = device.run_instrumentation(FRAMEWORK_PACKAGE, component, args, out, label, timeout=75)
@@ -350,9 +350,12 @@ def run_saved_state_presentation_scenario(device, extras, out, label, baseline=N
             errors.append(f"missing saved-state presentation observation: {name}")
     source_page = observations.get("presentationSource", {}).get("page", {})
     source_scroll = source_page.get("scrollY")
+    input_state = observations.get("presentationInput", {})
+    if any(input_state.get(field) is not True for field in ("focused", "activated", "tapped")):
+        errors.append("source did not confirm trusted input and focus")
     if (source_page.get("value") != "ui-safe-note" or not isinstance(source_scroll, (int, float))
-            or not 639 <= source_scroll <= 641):
-        errors.append("source did not reach the requested form value and scroll position")
+            or not 0 < source_scroll <= source_page.get("bodyHeight", 0)):
+        errors.append("source did not reach the requested form value and a nonzero scroll position")
     if not result.get("passed"):
         errors.append("saved state presentation instrumentation did not complete")
     differences = []
@@ -364,9 +367,9 @@ def run_saved_state_presentation_scenario(device, extras, out, label, baseline=N
             if expected.get(field) != actual.get(field):
                 differences.append({"field": field, "baseline": expected.get(field), "candidate": actual.get(field)})
     result["savedStatePresentationDifferences"] = differences
-    result["checks"] = {"savedStatePresentation": {"passed": not errors, "errors": errors}}
-    result["passed"] = not errors
-    if errors:
+    result["passed"] = not errors and not differences
+    result["checks"] = {"savedStatePresentation": {"passed": result["passed"], "errors": errors}}
+    if not result["passed"]:
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
     return result

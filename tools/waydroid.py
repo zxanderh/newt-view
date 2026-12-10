@@ -595,7 +595,10 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                     + "<style>body{min-height:1800px}label{position:fixed;top:50%;left:50%;"
                     + "transform:translate(-50%,-50%)}input{width:240px;height:48px}</style>"
                     + ("<label>Note <input id=note name=note type=text></label>" if entry == "B" else "")
-                    + "<p>Saved state presentation fixture " + entry + "</p>")
+                    + "<p>Saved state presentation fixture " + entry + "</p>"
+                    + "<script>document.getElementById('note')?.addEventListener('click', e => {"
+                    + "if(e.isTrusted) window.noteTapped = true; });"
+                    + "requestAnimationFrame(() => requestAnimationFrame(() => window.notePainted = true));</script>")
             self._send(200, body.encode("utf-8"))
             return
         if path in ("/interception-lifecycle", "/interception-sw.js", "/interception-fail", "/interception-pending", "/interception-shared", "/sw-synthetic", "/sw-network-fallback", "/sw-app-override"):

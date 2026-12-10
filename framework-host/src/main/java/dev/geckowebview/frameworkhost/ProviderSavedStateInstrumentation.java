@@ -139,21 +139,24 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
     }
 
     private JSONObject enterPresentationState() throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 2500;
+        while (!evaluateObject(source, "({ready:window.notePainted===true})").optBoolean("ready")) {
+            require(SystemClock.elapsedRealtime() < deadline, "Form never became ready for Android input");
+            Thread.sleep(50);
+        }
         JSONObject point = evaluateObject(source, "(()=>{const r=document.getElementById('note').getBoundingClientRect();"
             + "const v=visualViewport,s=devicePixelRatio*v.scale;"
             + "return {x:(r.left+r.width/2-v.offsetLeft)*s,y:(r.top+r.height/2-v.offsetTop)*s};})()");
         int[] origin = new int[2];
         ui(() -> source.getLocationOnScreen(origin));
-        ProviderPopupInstrumentation.sendTouchTap(this, point, origin);
-        waitForIdleSync();
-        JSONObject input;
-        long focusDeadline = SystemClock.elapsedRealtime() + 1500;
-        do {
+        JSONObject input = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            ProviderPopupInstrumentation.sendTouchTap(this, point, origin);
+            Thread.sleep(300);
             input = evaluateObject(source, "({focused:document.activeElement.id==='note',"
-                + "activated:navigator.userActivation.hasBeenActive})");
+                + "activated:navigator.userActivation.hasBeenActive,tapped:window.noteTapped===true})");
             if (input.optBoolean("focused")) break;
-            Thread.sleep(100);
-        } while (SystemClock.elapsedRealtime() < focusDeadline);
+        }
         sendStringSync("ui-safe-note");
         CountDownLatch scrolled = new CountDownLatch(1);
         ui(() -> source.evaluateJavascript("document.activeElement.blur();window.scrollTo(0,640)",
