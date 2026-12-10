@@ -1,16 +1,19 @@
 package dev.geckowebview.provider;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
-import android.net.Uri;
-import android.net.http.SslError;
+import android.util.Base64;
 import android.view.DragEvent;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -115,6 +118,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     private int historyIndex = -1;
     private int historySize;
     private HistorySnapshot historySnapshot = HistorySnapshot.empty();
+    private Bitmap lastFavicon;
     private GeckoResult<Void> historyRestore;
     private int historyClearGeneration;
     private boolean paused;
@@ -136,14 +140,50 @@ public final class GeckoViewBackend implements InvocationHandler {
             HistorySnapshot.Item[] items = new HistorySnapshot.Item[entries.length];
             for (int i = 0; i < entries.length; i++) {
                 GeckoBundle entry = entries[i];
-                items[i] = new HistorySnapshot.Item(entry.getString("url"),
-                    entry.getString("originalUrl"), entry.getString("title"));
+                String entryId = entry.getString("entryId");
+                String url = entry.getString("url");
+                Bitmap icon = historySnapshot.findFavicon(entryId, url);
+                items[i] = new HistorySnapshot.Item(entryId, url,
+                    entry.getString("originalUrl"), entry.getString("title"), icon);
             }
             historySnapshot = new HistorySnapshot(historyIndex, items);
         }
         canGoBack = historyIndex > 0;
         canGoForward = historyIndex >= 0 && historyIndex + 1 < historySize;
     };
+    private final BundleEventListener historyIconListener = (event, data, callback) -> acceptHistoryIcon(data);
+
+    private void acceptHistoryIcon(GeckoBundle data) {
+        if (destroyed) return;
+        String entryId = data.getString("entryId");
+        String url = data.getString("url");
+        String encoded = data.getString("png");
+        HistorySnapshot.Item current = (HistorySnapshot.Item) historySnapshot.getCurrentItem();
+        if (current == null || entryId == null || entryId.isEmpty() || url == null
+                || !entryId.equals(current.entryId()) || !url.equals(current.getUrl())
+                || !url.equals(currentUrl) || encoded == null || encoded.isEmpty()
+                || encoded.length() > 4 * ((64 * 1024 + 2) / 3)) return;
+        try {
+            byte[] bytes = Base64.decode(encoded, Base64.DEFAULT);
+            if (bytes.length == 0 || bytes.length > 64 * 1024) return;
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+            if (!"image/png".equals(bounds.outMimeType) || bounds.outWidth < 1 || bounds.outHeight < 1
+                    || bounds.outWidth > 256 || bounds.outHeight > 256) return;
+            Bitmap icon = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            if (icon == null || icon.isMutable()) return;
+            HistorySnapshot.Item[] items = new HistorySnapshot.Item[historySnapshot.getSize()];
+            for (int i = 0; i < items.length; i++) items[i] = (HistorySnapshot.Item) historySnapshot.getItemAtIndex(i);
+            items[historySnapshot.getCurrentIndex()] = current.withFavicon(icon);
+            historySnapshot = new HistorySnapshot(historySnapshot.getCurrentIndex(), items);
+            lastFavicon = icon;
+            WebChromeClient chrome = webChromeClient;
+            if (chrome != null) postCallback(() -> chrome.onReceivedIcon(host, icon));
+        } catch (IllegalArgumentException ignored) {
+            // Invalid base64 or image data is ignored.
+        }
+    }
     private long navigationGeneration;
     // Accessed on the WebView creator Looper. Engine requests are submitted
     // immediately; only callback delivery waits for earlier evaluations.
@@ -389,8 +429,13 @@ public final class GeckoViewBackend implements InvocationHandler {
             requireSession();
             int steps = (Integer) args[0];
             if (steps != 0 && validHistoryOffset(steps)) {
-                int target = (int) ((long) historyIndex + steps);
-                navigate(currentUrl, () -> session.gotoHistoryIndex(target));
+                // A one-step app traversal uses the same interaction policy as the buttons.
+                if (steps == -1) navigate(currentUrl, session::goBack);
+                else if (steps == 1) navigate(currentUrl, session::goForward);
+                else {
+                    int target = (int) ((long) historyIndex + steps);
+                    navigate(currentUrl, () -> session.gotoHistoryIndex(target));
+                }
             }
             return null;
         }
@@ -409,6 +454,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         if ("clearHistory".equals(name)) { clearHistory(); return null; }
         if ("getUrl".equals(name)) return currentUrl;
         if ("getOriginalUrl".equals(name)) return originalUrl;
+        if ("getFavicon".equals(name)) return lastFavicon;
         if ("getTitle".equals(name)) return title;
         if ("getProgress".equals(name)) return progress;
         if ("getContentHeight".equals(name)) {
@@ -475,6 +521,8 @@ public final class GeckoViewBackend implements InvocationHandler {
         installDelegates();
         session.getWebViewEventDispatcher().registerUiThreadListener(
             historyStateListener, "GeckoView:WebViewHistory:State");
+        session.getWebViewEventDispatcher().registerUiThreadListener(
+            historyIconListener, "GeckoView:WebViewHistory:Icon");
         session.getWebViewEventDispatcher().registerUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
         session.getWebViewEventDispatcher().dispatch("GeckoView:WebViewHistory:Enable", null);
         javaInterfaces = new JavaScriptInterfaceRegistry(host.getContext(), session, callbackHandler);
@@ -1186,6 +1234,7 @@ public final class GeckoViewBackend implements InvocationHandler {
         historyIndex = -1;
         historySize = 0;
         historySnapshot = HistorySnapshot.empty();
+        lastFavicon = null;
         synchronized (cookiePolicyLock) {
             destroyed = true;
         }
@@ -1205,6 +1254,8 @@ public final class GeckoViewBackend implements InvocationHandler {
         if (session != null) {
             session.getWebViewEventDispatcher().unregisterUiThreadListener(
                 historyStateListener, "GeckoView:WebViewHistory:State");
+            session.getWebViewEventDispatcher().unregisterUiThreadListener(
+                historyIconListener, "GeckoView:WebViewHistory:Icon");
             session.getWebViewEventDispatcher().unregisterUiThreadListener(scrollMetricsListener, SCROLL_METRICS_EVENT);
             session.setCompositorScrollDelegate(null);
             if (session.isOpen()) session.close();

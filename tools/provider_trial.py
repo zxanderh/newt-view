@@ -34,7 +34,13 @@ from provider_lifecycle_scenario import run_lifecycle_scenario
 from provider_storage_scenario import run_storage_scenario
 from provider_origin_storage_scenario import run_origin_storage_scenario
 from provider_interception_lifecycle_scenario import run_interception_lifecycle_scenario
-from provider_history_scenario import run_history_scenario, run_history_list_scenario, run_saved_state_scenario
+from provider_history_scenario import (
+    run_history_favicon_scenario,
+    run_history_list_scenario,
+    run_history_scenario,
+    run_saved_state_presentation_scenario,
+    run_saved_state_scenario,
+)
 from provider_javascript_url_scenario import run_javascript_url_scenario
 from provider_scroll_metrics_scenario import run_scroll_metrics_scenario
 from provider_settings_scenario import run_settings_scenario
@@ -69,6 +75,7 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-origin-policy": "inlineOriginPolicy",
     "local-content-history-api": "inlineHistoryApi",
     "local-content-history-api-cold": "inlineHistoryApiCold",
+    "local-content-app-fragment-traversal": "appInlineFragmentTraversal",
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
     "local-content-cache-https": "inlineCacheHttps",
@@ -83,7 +90,8 @@ LOCAL_CONTENT_TLS_SCENARIOS = {
 }
 INSTRUMENTATION_SCENARIOS = (
     "http-lifecycle", "http-auth", "javascript", "javascript-url", "javascript-lifecycle", "java-interface",
-    "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
+    "interception", "interception-lifecycle", "history", "history-list", "history-favicon",
+    "saved-state", "saved-state-presentation", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
     "android-resources", "android-resources-active", "file-access", "redirect-header-status",
@@ -1247,12 +1255,19 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "history-list":
                         baseline_result = run_history_list_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history-list")
+                    elif scenario == "history-favicon":
+                        baseline_result = run_history_favicon_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history-favicon")
                     elif scenario == "history":
                         baseline_result = run_history_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-history")
                     elif scenario == "saved-state":
                         baseline_result = run_saved_state_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-saved-state")
+                    elif scenario == "saved-state-presentation":
+                        baseline_result = run_saved_state_presentation_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-saved-state-presentation")
                     elif scenario == "settings":
                         baseline_result = run_settings_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-settings", fixture_server)
@@ -1399,12 +1414,18 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "history-list":
                     navigation_result = run_history_list_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "history-favicon":
+                    navigation_result = run_history_favicon_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-history-favicon", baseline_result)
                 elif scenario == "history":
                     navigation_result = run_history_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "saved-state":
                     navigation_result = run_saved_state_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation")
+                elif scenario == "saved-state-presentation":
+                    navigation_result = run_saved_state_presentation_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "settings":
                     navigation_result = run_settings_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", fixture_server, baseline_result)

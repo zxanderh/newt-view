@@ -13,6 +13,7 @@ import re
 import secrets
 import shlex
 import socket
+import struct
 import ssl
 import subprocess
 import sys
@@ -20,6 +21,7 @@ import threading
 import time
 import urllib.parse
 import zipfile
+import zlib
 import local_content_origin_fixture
 import provider_popup_reuse_scenario
 import provider_post_scenario
@@ -549,6 +551,52 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                 return
             entry = params["entry"][0]
             self._send(200, f"<!doctype html><title>History {entry}</title><body>History {entry}</body>".encode())
+            return
+        if path == "/history-icon":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "entry", "marker"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["entry"][0] not in ("A", "B", "none")
+                    or params["marker"][0] != "history-favicon"):
+                self._send(400, b"Invalid history icon fixture arguments")
+                return
+            token, entry = params["token"][0], params["entry"][0]
+            icon = (f"<link rel='icon' type='image/png' href='/history-icon-asset?token={token}"
+                    f"&amp;entry={entry}&amp;marker=history-favicon'>" if entry != "none" else "")
+            body = (f"<!doctype html><html><head><title>History icon {entry}</title>{icon}</head>"
+                    f"<body data-marker='history-favicon'>History icon {entry}</body></html>").encode()
+            self._send(200, body)
+            return
+        if path == "/history-icon-asset":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "entry", "marker"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["entry"][0] not in ("A", "B")
+                    or params["marker"][0] != "history-favicon"):
+                self._send(400, b"Invalid history icon asset arguments")
+                return
+            red, green, blue = ((230, 30, 30) if params["entry"][0] == "A" else (20, 190, 50))
+            def chunk(kind, data):
+                return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+            scanline = b"\x00" + bytes((red, green, blue)) * 16
+            png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(scanline * 16)) + chunk(b"IEND", b""))
+            self._send(200, png, content_type="image/png")
+            return
+        if path == "/saved-state-presentation":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token", "entry"} or any(len(value) != 1 for value in params.values())
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])
+                    or params["entry"][0] not in ("A", "B", "C")):
+                self._send(400, b"Invalid saved-state presentation arguments")
+                return
+            entry = params["entry"][0]
+            body = ("<!doctype html><meta charset=utf-8><title>Presentation " + entry + "</title>"
+                    + "<style>body{min-height:1800px}label{position:fixed;top:50%;left:50%;"
+                    + "transform:translate(-50%,-50%)}input{width:240px;height:48px}</style>"
+                    + ("<label>Note <input id=note name=note type=text></label>" if entry == "B" else "")
+                    + "<p>Saved state presentation fixture " + entry + "</p>")
+            self._send(200, body.encode("utf-8"))
             return
         if path in ("/interception-lifecycle", "/interception-sw.js", "/interception-fail", "/interception-pending", "/interception-shared", "/sw-synthetic", "/sw-network-fallback", "/sw-app-override"):
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

@@ -29,6 +29,8 @@ LIFECYCLE_COMMON_SHA256 = "e6a66e67b9f63a0fb6344f165c1d872376e5fe6d235bffb138af4
 LIFECYCLE_PROCESS_SHA256 = "9743f0c7baf27d34497b7e9a1cd497d8260251b03124507963abfaad66c3f552"
 PATCH_DIR = ROOT / "patches/geckoview" / VERSION
 NEW_OMNI_ENTRIES = frozenset({
+    "actors/GeckoViewWebViewIconChild.sys.mjs",
+    "actors/GeckoViewWebViewIconParent.sys.mjs",
     "modules/GeckoViewInterceptionProbe.sys.mjs",
     "modules/GeckoViewInterceptionRoutingProbe.sys.mjs",
     "modules/GeckoViewJavaBridge.sys.mjs",

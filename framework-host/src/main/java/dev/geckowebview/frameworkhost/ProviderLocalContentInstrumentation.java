@@ -42,6 +42,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkInlineCacheHttps, checkInlineCacheNull;
     private boolean checkInlineHistoryApi;
     private boolean checkInlineHistoryApiCold;
+    private boolean checkAppInlineFragmentTraversal;
     private boolean checkContentUri, checkContentAccess, checkInlineContentImage;
     private long deadline;
     private HostActivity activity;
@@ -63,6 +64,7 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineCacheNull = Boolean.parseBoolean(args.getString("inlineCacheNull"));
         checkInlineHistoryApi = Boolean.parseBoolean(args.getString("inlineHistoryApi"));
         checkInlineHistoryApiCold = Boolean.parseBoolean(args.getString("inlineHistoryApiCold"));
+        checkAppInlineFragmentTraversal = Boolean.parseBoolean(args.getString("appInlineFragmentTraversal"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
         checkInlineContentImage = Boolean.parseBoolean(args.getString("inlineContentImage"));
@@ -418,6 +420,79 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         result.put("inlineHistoryColdCallbacks", apiCallbacks);
     }
 
+    private void captureAppInlineFragmentTraversal(JSONObject result) throws Exception {
+        JSONObject cases = new JSONObject();
+        String fields = DOCUMENT_FIELDS + ",hash:location.hash,hashChanges:window.inlineHashChanges??null,"
+            + "trustedClick:window.inlineTrustedClick===true,"
+            + "hasBeenActive:navigator.userActivation?navigator.userActivation.hasBeenActive:null";
+        captureAppFragmentTraversalCase(cases, "goBack", false, fields);
+        replaceWithFreshInlineWebView();
+        captureAppFragmentTraversalCase(cases, "goBackOrForward", true, fields);
+        result.put("appInlineFragmentTraversal", cases).put("history", readHistory());
+    }
+
+    private void captureAppFragmentTraversalCase(JSONObject cases, String name, boolean offset,
+            String fields) throws Exception {
+        String root = base + "/local-content/" + token + "/app-fragment-traversal/" + name + "/";
+        String historyUrl = root + "history-entry";
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>unactivated fragment 世界</p>"
+            + "<script>" + FRAGMENT_TRACKER
+            + "window.inlineTrustedClick=false;</script>";
+        JSONObject initial = load(name + "Initial", root, historyUrl, html);
+        initial.put("document", observeDocument(fields).getJSONObject("document"))
+            .put("history", readHistory());
+
+        String addPhase = name + "AddFragment";
+        phase = addPhase;
+        CountDownLatch added = new CountDownLatch(1);
+        ui(() -> view.evaluateJavascript("location.hash='unactivated';", ignored -> added.countDown()));
+        require(added.await(remaining(3000), TimeUnit.MILLISECONDS), "Fragment script action timed out: " + name);
+        long settleEnd = SystemClock.elapsedRealtime() + remaining(2500);
+        JSONObject fragment = null;
+        boolean fragmentSettled = false;
+        do {
+            fragment = observeDocument(fields);
+            if ("#unactivated".equals(fragment.getJSONObject("document").optString("hash"))
+                    && readHistory().optInt("index") == 1) {
+                fragmentSettled = true;
+                break;
+            }
+            Thread.sleep(50);
+        } while (SystemClock.elapsedRealtime() < settleEnd);
+        require(fragmentSettled, "Script-created fragment did not create a same-document history entry: " + name);
+        Thread.sleep(250);
+        fragment.put("history", readHistory());
+
+        int callbackStart;
+        synchronized (callbacks) { callbackStart = callbacks.length(); }
+        phase = name + "AppTraversal";
+        ui(() -> { if (offset) view.goBackOrForward(-1); else view.goBack(); });
+        Thread.sleep(800);
+        JSONObject traversal = observeDocument(fields).put("history", readHistory());
+        JSONArray traversalCallbacks = new JSONArray();
+        synchronized (callbacks) {
+            for (int index = callbackStart; index < callbacks.length(); index++) {
+                traversalCallbacks.put(callbacks.getJSONObject(index));
+            }
+        }
+        traversal.put("callbacks", traversalCallbacks);
+        cases.put(name, new JSONObject().put("initial", initial).put("fragment", fragment)
+            .put("traversal", traversal));
+    }
+
+    private void replaceWithFreshInlineWebView() throws Exception {
+        ui(() -> {
+            WebView previous = view;
+            WebView fresh = new WebView(activity);
+            activity.webView = fresh;
+            activity.setContentView(fresh);
+            view = fresh;
+            previous.stopLoading();
+            previous.destroy();
+            fresh.getSettings().setJavaScriptEnabled(true);
+        });
+    }
+
     private void captureInlineHistoryStep(JSONObject result, String label, String action, String state, String path)
             throws Exception {
         phase = label;
@@ -593,6 +668,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
             require(!(checkInlineHistoryApi && checkInlineHistoryApiCold), "Choose only one inline History API mode");
             require(!checkInlineHistoryApiCold || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
                 "Cold inline history API requires the HTTP fixture base");
+            require(!checkAppInlineFragmentTraversal || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
+                "App fragment traversal requires the HTTP fixture base");
             require(!checkInlineContentImage || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
                 "Inline content image requires the HTTP fixture base");
             if (checkInlineCacheHttps) {
@@ -617,6 +694,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineCacheNull(result);
             } else if (checkInlineHistoryApiCold) {
                 captureInlineHistoryApiCold(result);
+            } else if (checkAppInlineFragmentTraversal) {
+                captureAppInlineFragmentTraversal(result);
             } else if (checkInlineHistoryApi) {
                 captureInlineHistoryApi(result);
             } else if (checkInlineCacheHttps) {

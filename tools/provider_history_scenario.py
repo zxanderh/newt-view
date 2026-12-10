@@ -20,6 +20,16 @@ BOUNDS = {
 OFFSETS = ("minus3", "minus2", "minus1", "plus1", "plus2", "plus3")
 
 
+def normalize_history_tokens(value, token):
+    if isinstance(value, str):
+        return value.replace("token=" + token, "token=<token>")
+    if isinstance(value, list):
+        return [normalize_history_tokens(item, token) for item in value]
+    if isinstance(value, dict):
+        return {key: normalize_history_tokens(item, token) for key, item in value.items()}
+    return value
+
+
 def validate_history(result, base_url, baseline=None):
     errors, differences = [], []
     token = result.get("token")
@@ -206,16 +216,9 @@ def validate_history_list(result, base_url, baseline=None):
         if not isinstance(reference, dict):
             errors.append("stock history-list observations missing")
         else:
-            def normalize(value, value_token):
-                if isinstance(value, str):
-                    return value.replace("token=" + value_token, "token=<token>")
-                if isinstance(value, list):
-                    return [normalize(item, value_token) for item in value]
-                if isinstance(value, dict):
-                    return {key: normalize(item, value_token) for key, item in value.items()}
-                return value
             baseline_token = baseline.get("token", "")
-            actual, expected = normalize(observations, token), normalize(reference, baseline_token)
+            actual = normalize_history_tokens(observations, token)
+            expected = normalize_history_tokens(reference, baseline_token)
             if actual != expected:
                 differences.append({"field": "historyListObservations", "baseline": expected, "candidate": actual})
     return errors, differences
@@ -230,6 +233,47 @@ def run_history_list_scenario(device, extras, out, label, baseline=None):
     result["historyListDifferences"] = differences
     result["checksPassed"] = not errors and not differences
     result["passed"] = bool(result.get("passed")) and not errors and not differences
+    if not result["passed"]:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def run_history_favicon_scenario(device, extras, out, label, baseline=None):
+    """Compare current favicon, retained history entries and callbacks with stock."""
+    args = {**extras, "historyFavicon": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=75)
+    token = result.get("token")
+    observations = result.get("historyFaviconObservations")
+    errors = []
+    if not result.get("passed"):
+        errors.append("history favicon instrumentation did not complete")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        errors.append("missing or invalid history favicon token")
+    if not isinstance(observations, dict):
+        errors.append("history favicon observations missing")
+        observations = {}
+    for key in ("afterA", "afterB", "noIcon", "retainedSnapshotAfterNoIcon", "backToB", "callbackTrace"):
+        if key not in observations:
+            errors.append(f"history favicon observation missing: {key}")
+    callbacks = observations.get("callbackTrace")
+    if not isinstance(callbacks, list) or any(not isinstance(event, dict)
+            or event.get("owner") is not True or event.get("onUi") is not True for event in callbacks):
+        errors.append("history favicon callback owner or Looper mismatch")
+    differences = []
+    if baseline is not None and not errors:
+        reference = baseline.get("historyFaviconObservations", {})
+        actual = normalize_history_tokens(observations, token)
+        expected = normalize_history_tokens(reference, baseline["token"])
+        differences = [key for key in expected if expected[key] != actual.get(key)]
+    result["historyFaviconDifferences"] = differences
+    result["historyFaviconContract"] = {
+        "passed": not errors and not differences,
+        "errors": errors,
+    }
+    result["checks"] = {"historyFavicon": result["historyFaviconContract"]}
+    result["checksPassed"] = not errors and not differences
+    result["passed"] = bool(result.get("passed")) and result["checksPassed"]
     if not result["passed"]:
         result["status"] = "failed"
     pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
@@ -273,6 +317,54 @@ def run_saved_state_scenario(device, extras, out, label):
             or malformed.get("truncatedView", {}).get("history") != {"size": 0, "currentIndex": -1, "items": []}):
         errors.append("truncated saved state did not leave an empty view")
     result["checks"] = {"savedState": {"passed": not errors, "errors": errors}}
+    result["passed"] = not errors
+    if errors:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
+def run_saved_state_presentation_scenario(device, extras, out, label, baseline=None):
+    """Capture user-entered form and settled scroll state without requiring parity."""
+    args = {**extras, "savedStatePresentation": "true"}
+    component = FRAMEWORK_PACKAGE + "/.ProviderSavedStateInstrumentation"
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, component, args, out, label, timeout=75)
+    observations = result.get("observations", {})
+    errors = []
+    token = result.get("token")
+    prefix = f"{extras['baseUrl']}/saved-state-presentation?token={token}&entry="
+    expected_history = {"size": 3, "currentIndex": 1, "items": [
+        {"url": prefix + entry, "originalUrl": prefix + entry, "title": "Presentation " + entry}
+        for entry in ("A", "B", "C")
+    ]}
+    for name in ("sourceBeforeSave", "restoreImmediate", "restoreAfterTwoSeconds"):
+        if observations.get(name, {}).get("history") != expected_history:
+            errors.append(f"saved-state history observation missing or mismatched: {name}")
+    if observations.get("saveReturn") != expected_history or observations.get("restoreReturn") != expected_history:
+        errors.append("saved-state Bundle round trip history observation missing or mismatched")
+    for name in ("presentationSource", "presentationRestored"):
+        sample = observations.get(name)
+        if (not isinstance(sample, dict) or not isinstance(sample.get("page"), dict)
+                or "value" not in sample["page"] or "scrollY" not in sample["page"]
+                or "viewScrollY" not in sample):
+            errors.append(f"missing saved-state presentation observation: {name}")
+    source_page = observations.get("presentationSource", {}).get("page", {})
+    source_scroll = source_page.get("scrollY")
+    if (source_page.get("value") != "ui-safe-note" or not isinstance(source_scroll, (int, float))
+            or not 639 <= source_scroll <= 641):
+        errors.append("source did not reach the requested form value and scroll position")
+    if not result.get("passed"):
+        errors.append("saved state presentation instrumentation did not complete")
+    differences = []
+    if baseline:
+        reference = baseline.get("observations", {})
+        expected = reference.get("presentationRestored", {}).get("page", {})
+        actual = observations.get("presentationRestored", {}).get("page", {})
+        for field in ("value", "scrollY"):
+            if expected.get(field) != actual.get(field):
+                differences.append({"field": field, "baseline": expected.get(field), "candidate": actual.get(field)})
+    result["savedStatePresentationDifferences"] = differences
+    result["checks"] = {"savedStatePresentation": {"passed": not errors, "errors": errors}}
     result["passed"] = not errors
     if errors:
         result["status"] = "failed"

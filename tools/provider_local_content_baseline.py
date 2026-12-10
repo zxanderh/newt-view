@@ -8,6 +8,7 @@ import re
 import traceback
 
 import provider_local_cache_contract
+import provider_inline_app_traversal_contract
 import provider_local_content_uri_contract
 import provider_local_mime_contract
 import provider_local_origin_contract
@@ -180,6 +181,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     content_uri = extras.get("contentUri") == "true"
     inline_content_image = extras.get("inlineContentImage") == "true"
     content_access = extras.get("contentAccess") == "true"
+    app_inline_fragment_traversal = extras.get("appInlineFragmentTraversal") == "true"
+    differences = []
     if fresh_null:
         errors = validate_fresh_inline_null(result, events)
     elif origin_policy:
@@ -200,10 +203,13 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_content_uri_contract.validate_inline_image(result, events, extras, ORIGINAL_INLINE_URL)
     elif content_access:
         errors = provider_local_content_uri_contract.validate_access(result, events)
+    elif app_inline_fragment_traversal:
+        errors, differences = provider_inline_app_traversal_contract.validate(
+            result, events, extras["baseUrl"], baseline)
     else:
         errors = validate(result, http_events)
     if not errors and not (fresh_null or origin_policy or history_api or cold_history_api or mime_probe or cache_probe
-                           or content_uri or inline_content_image or content_access):
+                           or content_uri or inline_content_image or content_access or app_inline_fragment_traversal):
         token = result["token"]
         original = ORIGINAL_INLINE_URL
         activated_fragments = extras.get("activatedInlineFragments") == "true"
@@ -279,8 +285,13 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
                     errors.append(f"stock and candidate observations disagree: {name}")
 
     result["fixtureEvents"] = events
-    result["checks"] = {"inlineContent": {"passed": not errors, "errors": errors}}
-    result["passed"] = bool(result.get("passed")) and not errors
+    result["checks"] = {"inlineContent": {
+        "passed": not errors and (not app_inline_fragment_traversal or not differences), "errors": errors}}
+    if app_inline_fragment_traversal:
+        result["checks"]["appInlineFragmentTraversal"] = {
+            "passed": not errors and not differences, "errors": errors}
+        result["appInlineFragmentTraversalDifferences"] = differences
+    result["passed"] = bool(result.get("passed")) and not errors and (not app_inline_fragment_traversal or not differences)
     if not result["passed"]:
         result["status"] = "failed"
     (out / f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")

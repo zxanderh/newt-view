@@ -164,6 +164,10 @@ var ModuleManager = {
     this._modules.forEach(aCallback, this);
   },
 
+  getModule(aName) {
+    return this._modules.get(aName)?.impl;
+  },
+
   getActor(aActorName) {
     return this.browser.browsingContext.currentWindowGlobal?.getActor(
       aActorName
@@ -465,6 +469,22 @@ function startup() {
       name: "GeckoViewWebViewHistory",
       onInit: {
         resource: "resource://gre/modules/GeckoViewWebViewHistory.sys.mjs",
+        actors: {
+          GeckoViewWebViewIcon: {
+            parent: { esModuleURI: "resource:///actors/GeckoViewWebViewIconParent.sys.mjs" },
+            child: {
+              esModuleURI: "resource:///actors/GeckoViewWebViewIconChild.sys.mjs",
+              events: {
+                DOMLinkAdded: { capture: true },
+                DOMLinkChanged: { capture: true },
+                pagehide: { mozSystemGroup: true },
+                pageshow: { mozSystemGroup: true },
+              },
+            },
+            messageManagerGroups: ["browsers"],
+            safeForUntrustedWebProcess: true,
+          },
+        },
       },
     },
     {

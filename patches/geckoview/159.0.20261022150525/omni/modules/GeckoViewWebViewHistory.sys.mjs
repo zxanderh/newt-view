@@ -2,6 +2,8 @@
 import { GeckoViewModule } from "resource://gre/modules/GeckoViewModule.sys.mjs";
 
 const STATE = "GeckoView:WebViewHistory:State";
+const ICON = "GeckoView:WebViewHistory:Icon";
+const MAX_ENCODED_ICON_LENGTH = 4 * Math.ceil((64 * 1024) / 3);
 const ENABLE = "GeckoView:WebViewHistory:Enable";
 const CLEAR = "GeckoView:WebViewHistory:Clear";
 
@@ -88,6 +90,7 @@ export class GeckoViewWebViewHistory extends GeckoViewModule {
       const url = entry.URI?.spec ?? null;
       const originalUrl = entry.originalURI?.spec ?? url;
       entries.push({
+        entryId: String(entry.ID),
         url: entry.webViewHistoryUrl ? originalUrl : url,
         originalUrl,
         title: entry.title,
@@ -98,6 +101,34 @@ export class GeckoViewWebViewHistory extends GeckoViewModule {
       count: history.count,
       clearGeneration: this.clearGeneration,
       entries,
+    });
+  }
+
+  iconEntry(actor) {
+    const context = actor.browsingContext;
+    if (this.closed || !this.historyEnabled || !this.settings.webViewInitialSettings ||
+        context !== context?.top || context?.embedderElement !== this.browser ||
+        actor.manager !== context.currentWindowGlobal) {
+      return null;
+    }
+    const documentURI = actor.manager.documentURI;
+    const history = context.sessionHistory;
+    if (!history || history.index < 0 ||
+        (!documentURI?.schemeIs("http") && !documentURI?.schemeIs("https"))) {
+      return null;
+    }
+    const entry = history.getEntryAtIndex(history.index);
+    return !entry.webViewHistoryUrl && entry.URI?.equals(documentURI) ? entry : null;
+  }
+
+  reportIcon(actor, data) {
+    const entry = this.iconEntry(actor);
+    if (!entry || typeof data?.png !== "string" || data.png.length > MAX_ENCODED_ICON_LENGTH) return;
+    this.publish();
+    this.eventDispatcher.sendRequest(ICON, {
+      entryId: String(entry.ID),
+      url: entry.URI.spec,
+      png: data.png,
     });
   }
 

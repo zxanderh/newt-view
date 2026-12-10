@@ -3,14 +3,18 @@ package dev.geckowebview.frameworkhost;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.webkit.WebView;
 import android.webkit.WebBackForwardList;
+import android.webkit.WebChromeClient;
 import android.webkit.WebHistoryItem;
+import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -24,18 +28,22 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final JSONObject checks = new JSONObject(), observations = new JSONObject();
     private final JSONObject listChecks = new JSONObject(), listObservations = new JSONObject();
+    private final JSONObject faviconObservations = new JSONObject();
+    private final List<JSONObject> faviconEvents = new ArrayList<>();
     private final JSONArray pages = new JSONArray();
     private final AtomicInteger finished = new AtomicInteger();
     private volatile CountDownLatch page;
     private volatile String expected;
     private String base, provider, token, phase = "startup";
-    private boolean historyListMode;
+    private boolean historyListMode, historyFaviconMode;
     private long deadline;
     private HostActivity activity;
     private WebView view;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider");
-        historyListMode = "true".equals(args.getString("historyList")); start();
+        historyListMode = "true".equals(args.getString("historyList"));
+        historyFaviconMode = "true".equals(args.getString("historyFavicon"));
+        start();
     }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private void require(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
@@ -46,6 +54,9 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
         if (error.get() != null) throw new RuntimeException(error.get());
     }
     private String url(String entry) { return base + "/history?token=" + token + "&entry=" + entry; }
+    private String faviconPageUrl(String entry) {
+        return base + "/history-icon?token=" + token + "&entry=" + entry + "&marker=history-favicon";
+    }
     private void navigate(String entry, Runnable action) throws Exception {
         navigateUrl(url(entry), action);
     }
@@ -98,7 +109,23 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
                     if (source == view && url != null && url.equals(expected) && latch != null) latch.countDown();
                 }
             }));
-            if (historyListMode) {
+            if (historyFaviconMode) {
+                ui(() -> view.setWebChromeClient(new WebChromeClient() {
+                    @Override public void onReceivedIcon(WebView source, Bitmap icon) {
+                        synchronized (faviconEvents) {
+                            try {
+                                boolean onUi = Looper.myLooper() == Looper.getMainLooper();
+                                faviconEvents.add(new JSONObject().put("owner", source == view).put("onUi", onUi)
+                                    .put("url", onUi && source == view ? source.getUrl() : JSONObject.NULL)
+                                    .put("bitmap", bitmapInfo(icon)));
+                            } catch (Exception ignored) { }
+                        }
+                    }
+                }));
+                runHistoryFavicon();
+                passed = true;
+                return;
+            } else if (historyListMode) {
                 runHistoryList();
                 passed = true;
                 return;
@@ -159,12 +186,108 @@ public final class ProviderHistoryInstrumentation extends Instrumentation {
             try {
                 synchronized (pages) { result.put("pages", pages); }
                 result.put("status", passed ? "passed" : "failed").put("phase", phase).put("token", token)
-                    .put("checks", historyListMode ? listChecks : checks).put("observations", observations)
-                    .put("historyListChecks", listChecks).put("historyListObservations", listObservations);
+                    .put("observations", observations)
+                    .put("historyListChecks", listChecks).put("historyListObservations", listObservations)
+                    .put("historyFaviconObservations", faviconObservations);
+                if (!historyFaviconMode) result.put("checks", historyListMode ? listChecks : checks);
             } catch (Exception ignored) { }
             if (activity != null) try { ui(activity::finish); } catch (Exception ignored) { }
             bundle.putString("result", result.toString()); finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, bundle);
         }
+    }
+
+    private Object bitmapInfo(Bitmap bitmap) throws Exception {
+        if (bitmap == null) return JSONObject.NULL;
+        int width = bitmap.getWidth(), height = bitmap.getHeight();
+        long hash = 1;
+        int strideX = Math.max(1, width / 8), strideY = Math.max(1, height / 8);
+        for (int y = 0; y < height; y += strideY) {
+            for (int x = 0; x < width; x += strideX) hash = 31 * hash + bitmap.getPixel(x, y);
+        }
+        return new JSONObject().put("width", width).put("height", height).put("sampleHash", Long.toHexString(hash));
+    }
+
+    private JSONObject itemIcons(WebBackForwardList list) throws Exception {
+        JSONArray items = new JSONArray();
+        for (int i = 0; i < list.getSize(); i++) {
+            WebHistoryItem item = list.getItemAtIndex(i);
+            items.put(item == null ? JSONObject.NULL : new JSONObject()
+                .put("url", item.getUrl()).put("favicon", bitmapInfo(item.getFavicon())));
+        }
+        return new JSONObject().put("index", list.getCurrentIndex()).put("size", list.getSize()).put("items", items);
+    }
+
+    private JSONObject currentFavicon() throws Exception {
+        try {
+            return new JSONObject().put("bitmap", bitmapInfo(view.getFavicon()));
+        } catch (RuntimeException error) {
+            return new JSONObject().put("error", error.getClass().getName() + ": " + error.getMessage());
+        }
+    }
+
+    private JSONObject observeIcons(AtomicReference<WebBackForwardList> retained) throws Exception {
+        AtomicReference<JSONObject> observation = new AtomicReference<>();
+        ui(() -> {
+            try {
+                WebBackForwardList history = view.copyBackForwardList();
+                if (retained != null) retained.set(history);
+                observation.set(new JSONObject().put("current", currentFavicon())
+                    .put("history", itemIcons(history)).put("events", iconEvents()));
+            } catch (Exception error) { throw new RuntimeException(error); }
+        });
+        return observation.get();
+    }
+
+    private int iconEventCount() {
+        synchronized (faviconEvents) { return faviconEvents.size(); }
+    }
+
+    private void waitForIconUrl(String expectedUrl, int previousCount) throws Exception {
+        long until = SystemClock.elapsedRealtime() + remaining(2500);
+        while (SystemClock.elapsedRealtime() < until && remaining(1) > 0) {
+            synchronized (faviconEvents) {
+                for (int i = faviconEvents.size() - 1; i >= previousCount; i--) {
+                    if (expectedUrl.equals(faviconEvents.get(i).optString("url"))) return;
+                }
+            }
+            Thread.sleep(50);
+        }
+    }
+
+    /** Records the observed icon callback/getter/history contract without assuming stock behavior. */
+    private void runHistoryFavicon() throws Exception {
+        phase = "favicon-A";
+        int before = iconEventCount();
+        navigateUrl(faviconPageUrl("A"), () -> view.loadUrl(faviconPageUrl("A")));
+        waitForIconUrl(faviconPageUrl("A"), before);
+        faviconObservations.put("afterA", observeIcons(null));
+
+        phase = "favicon-B";
+        before = iconEventCount();
+        navigateUrl(faviconPageUrl("B"), () -> view.loadUrl(faviconPageUrl("B")));
+        waitForIconUrl(faviconPageUrl("B"), before);
+        AtomicReference<WebBackForwardList> retained = new AtomicReference<>();
+        faviconObservations.put("afterB", observeIcons(retained));
+
+        phase = "favicon-no-icon";
+        before = iconEventCount();
+        navigateUrl(faviconPageUrl("none"), () -> view.loadUrl(faviconPageUrl("none")));
+        waitForIconUrl(faviconPageUrl("none"), before);
+        faviconObservations.put("noIcon", observeIcons(null))
+            .put("retainedSnapshotAfterNoIcon", itemIcons(retained.get()));
+
+        phase = "favicon-back-to-B";
+        before = iconEventCount();
+        navigateUrl(faviconPageUrl("B"), () -> view.goBack());
+        waitForIconUrl(faviconPageUrl("B"), before);
+        faviconObservations.put("backToB", observeIcons(null));
+        faviconObservations.put("callbackTrace", iconEvents());
+    }
+
+    private JSONArray iconEvents() throws Exception {
+        JSONArray events = new JSONArray();
+        synchronized (faviconEvents) { for (JSONObject event : faviconEvents) events.put(new JSONObject(event.toString())); }
+        return events;
     }
 
     private JSONObject historyListSnapshot(WebBackForwardList list) throws Exception {

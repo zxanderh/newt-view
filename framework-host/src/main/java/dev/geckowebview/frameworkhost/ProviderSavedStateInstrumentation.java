@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.Parcel;
+import android.os.SystemClock;
 import android.view.ViewGroup;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /** Stock framework saveState/restoreState observations; opaque state is never emitted. */
 public final class ProviderSavedStateInstrumentation extends Instrumentation {
@@ -29,6 +31,7 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
     private FrameLayout root;
     private WebView source, restored, malformed;
     private String base, provider, token, phase = "startup";
+    private boolean presentationMode;
     private final JSONArray restoreCallbacks = new JSONArray();
     private volatile CountDownLatch loaded;
     private volatile String expected;
@@ -37,6 +40,7 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
         super.onCreate(args);
         base = args.getString("baseUrl");
         provider = args.getString("expectedProvider");
+        presentationMode = "true".equals(args.getString("savedStatePresentation"));
         start();
     }
 
@@ -103,7 +107,61 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
             .put("history", history(view.copyBackForwardList()));
     }
 
-    private String url(String entry) { return base + "/history?token=" + token + "&entry=" + entry; }
+    private String url(String entry) {
+        return base + (presentationMode ? "/saved-state-presentation" : "/history")
+            + "?token=" + token + "&entry=" + entry;
+    }
+
+    private JSONObject evaluateObject(WebView view, String expression) throws Exception {
+        CountDownLatch evaluated = new CountDownLatch(1);
+        AtomicReference<JSONObject> observation = new AtomicReference<>();
+        ui(() -> view.evaluateJavascript("JSON.stringify(" + expression + ")", raw -> {
+            try {
+                Object decoded = new JSONTokener(raw).nextValue();
+                if (decoded instanceof String) observation.set(new JSONObject((String) decoded));
+            } catch (Exception ignored) { }
+            finally { evaluated.countDown(); }
+        }));
+        require(evaluated.await(5, TimeUnit.SECONDS), "Presentation observation timed out");
+        require(observation.get() != null, "Presentation measurement did not produce JSON");
+        return observation.get();
+    }
+
+    private JSONObject pagePresentation(WebView view) throws Exception {
+        JSONObject observation = evaluateObject(view, "({title:document.title,"
+            + "value:document.getElementById('note')?.value??null,scrollY:window.scrollY,"
+            + "bodyHeight:document.documentElement.scrollHeight})");
+        AtomicReference<Integer> viewScroll = new AtomicReference<>();
+        AtomicReference<String> viewUrl = new AtomicReference<>();
+        ui(() -> { viewScroll.set(view.getScrollY()); viewUrl.set(view.getUrl()); });
+        return new JSONObject().put("page", observation)
+            .put("viewScrollY", viewScroll.get()).put("url", JSONObject.wrap(viewUrl.get()));
+    }
+
+    private JSONObject enterPresentationState() throws Exception {
+        JSONObject point = evaluateObject(source, "(()=>{const r=document.getElementById('note').getBoundingClientRect();"
+            + "const v=visualViewport,s=devicePixelRatio*v.scale;"
+            + "return {x:(r.left+r.width/2-v.offsetLeft)*s,y:(r.top+r.height/2-v.offsetTop)*s};})()");
+        int[] origin = new int[2];
+        ui(() -> source.getLocationOnScreen(origin));
+        ProviderPopupInstrumentation.sendTouchTap(this, point, origin);
+        waitForIdleSync();
+        JSONObject input;
+        long focusDeadline = SystemClock.elapsedRealtime() + 1500;
+        do {
+            input = evaluateObject(source, "({focused:document.activeElement.id==='note',"
+                + "activated:navigator.userActivation.hasBeenActive})");
+            if (input.optBoolean("focused")) break;
+            Thread.sleep(100);
+        } while (SystemClock.elapsedRealtime() < focusDeadline);
+        sendStringSync("ui-safe-note");
+        CountDownLatch scrolled = new CountDownLatch(1);
+        ui(() -> source.evaluateJavascript("document.activeElement.blur();window.scrollTo(0,640)",
+            ignored -> scrolled.countDown()));
+        require(scrolled.await(5, TimeUnit.SECONDS), "Scroll request timed out");
+        Thread.sleep(500);
+        return input;
+    }
 
     private void navigate(String entry, Runnable action) throws Exception {
         expected = url(entry);
@@ -127,6 +185,10 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
                 root = new FrameLayout(activity);
                 activity.setContentView(root);
                 source = new WebView(activity);
+                if (presentationMode) {
+                    source.getSettings().setJavaScriptEnabled(true);
+                    source.setFocusableInTouchMode(true);
+                }
                 root.addView(source, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 source.setWebViewClient(new WebViewClient() {
@@ -142,6 +204,10 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
             }
             phase = "back-to-B";
             navigate("B", source::goBack);
+            if (presentationMode) {
+                phase = "set-presentation-state";
+                observations.put("presentationInput", enterPresentationState());
+            }
             Bundle saved = new Bundle();
             AtomicReference<JSONObject> sourceBefore = new AtomicReference<>(), saveList = new AtomicReference<>();
             phase = "save";
@@ -153,12 +219,14 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
             });
             observations.put("sourceBeforeSave", sourceBefore.get()).put("saveReturn", JSONObject.wrap(saveList.get()))
                 .put("bundle", bundleObservation(saved));
+            if (presentationMode) observations.put("presentationSource", pagePresentation(source));
             phase = "restore";
             Bundle restoredBundle = parcelCopy(saved);
             AtomicReference<JSONObject> restoreList = new AtomicReference<>(), immediately = new AtomicReference<>();
             ui(() -> {
                 try {
                     restored = new WebView(activity);
+                    if (presentationMode) restored.getSettings().setJavaScriptEnabled(true);
                     root.addView(restored, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                     restored.setWebViewClient(new WebViewClient() {
@@ -178,6 +246,10 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
             AtomicReference<JSONObject> settled = new AtomicReference<>();
             ui(() -> { try { settled.set(viewObservation(restored)); } catch (Exception error) { throw new RuntimeException(error); } });
             observations.put("restoreAfterTwoSeconds", settled.get());
+            if (presentationMode) {
+                Thread.sleep(500);
+                observations.put("presentationRestored", pagePresentation(restored));
+            }
             synchronized (restoreCallbacks) { observations.put("restoreCallbacks", restoreCallbacks); }
             phase = "malformed";
             AtomicReference<JSONObject> bad = new AtomicReference<>();
