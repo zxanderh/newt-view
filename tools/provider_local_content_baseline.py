@@ -135,6 +135,34 @@ def validate_history_api(result, events, base, baseline=None):
     return errors
 
 
+def validate_history_api_cold(result, events, baseline=None):
+    if not result.get("passed"):
+        return [result.get("detail", "cold History API instrumentation did not pass")]
+    errors = []
+    initial = result.get("inlineHistoryColdInitial", {}).get("cacheState", {})
+    restored = result.get("inlineHistoryColdRestored", {})
+    state = restored.get("cacheState", {})
+    if (not initial.get("realmId") or not state.get("realmId") or state.get("realmId") == initial.get("realmId")
+            or state.get("persisted") is not False or state.get("text") != "history API cold 世界"):
+        errors.append("cold History API traversal did not recreate the inline document")
+    history = result.get("inlineHistoryColdHistory", {})
+    if history.get("index") != 1 or len(history.get("entries", [])) != 12:
+        errors.append("cold History API traversal did not return to the pushed entry")
+    if events:
+        errors.append("cold History API traversal made a fixture request")
+    if baseline is not None:
+        def observations(trial):
+            item = trial["inlineHistoryColdRestored"]
+            cache_state = {key: value for key, value in item.get("cacheState", {}).items() if key != "realmId"}
+            keys = ("inlineHistoryColdEvents", "inlineHistoryColdHistory", "inlineHistoryColdCallbacks")
+            values = {key: trial.get(key) for key in keys}
+            values["restored"] = {**item, "cacheState": cache_state}
+            return json.dumps(values, sort_keys=True).replace(trial["token"], "<token>")
+        if observations(result) != observations(baseline):
+            errors.append("cold History API restoration differs from stock")
+    return errors
+
+
 def run_local_content_scenario(device, extras, out, label, http_server, https_server=None, baseline=None):
     result = device.run_instrumentation(PACKAGE, COMPONENT, extras, out, label, 75)
     with http_server.local_content_lock:
@@ -146,9 +174,11 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
     fresh_null = extras.get("freshInlineNull") == "true"
     origin_policy = extras.get("inlineOriginPolicy") == "true"
     history_api = extras.get("inlineHistoryApi") == "true"
+    cold_history_api = extras.get("inlineHistoryApiCold") == "true"
     mime_probe = extras.get("inlineMime") == "true"
     cache_probe = any(extras.get(key) == "true" for key in ("inlineCache", "inlineCacheHttps", "inlineCacheNull"))
     content_uri = extras.get("contentUri") == "true"
+    inline_content_image = extras.get("inlineContentImage") == "true"
     content_access = extras.get("contentAccess") == "true"
     if fresh_null:
         errors = validate_fresh_inline_null(result, events)
@@ -156,6 +186,8 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_origin_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif history_api:
         errors = validate_history_api(result, events, extras["baseUrl"], baseline)
+    elif cold_history_api:
+        errors = validate_history_api_cold(result, events, baseline)
     elif mime_probe:
         errors = provider_local_mime_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif extras.get("inlineCacheNull") == "true":
@@ -164,12 +196,14 @@ def run_local_content_scenario(device, extras, out, label, http_server, https_se
         errors = provider_local_cache_contract.validate(result, events, extras, ORIGINAL_INLINE_URL)
     elif content_uri:
         errors = provider_local_content_uri_contract.validate(result, events, extras)
+    elif inline_content_image:
+        errors = provider_local_content_uri_contract.validate_inline_image(result, events, extras, ORIGINAL_INLINE_URL)
     elif content_access:
         errors = provider_local_content_uri_contract.validate_access(result, events)
     else:
         errors = validate(result, http_events)
-    if not errors and not (fresh_null or origin_policy or history_api or mime_probe or cache_probe
-                           or content_uri or content_access):
+    if not errors and not (fresh_null or origin_policy or history_api or cold_history_api or mime_probe or cache_probe
+                           or content_uri or inline_content_image or content_access):
         token = result["token"]
         original = ORIGINAL_INLINE_URL
         activated_fragments = extras.get("activatedInlineFragments") == "true"
@@ -279,12 +313,40 @@ def validate_android_resources(result):
 def run_android_resource_scenario(device, extras, out, label, baseline=None):
     evidence = device.run_instrumentation(PACKAGE, ANDROID_RESOURCE_COMPONENT, extras, out, label, timeout=65)
     errors = validate_android_resources(evidence)
+    if extras.get("packagedActiveResources") == "true":
+        for name, url, color in (
+            ("asset", "file:///android_asset/p07/active/index.html", "rgb(17, 34, 51)"),
+            ("resource", "file:///android_res/raw/p07_active_resource_page.html", "rgb(51, 68, 85)"),
+        ):
+            key = name + "ActiveResources"
+            item = evidence.get("cases", {}).get(key, {})
+            document = item.get("document") or {}
+            if (item.get("url") != url or item.get("originalUrl") != url or item.get("terminalKind") != "pageFinished"
+                    or document.get("href") != url or document.get("text") != name + " active resources 世界"
+                    or document.get("scriptMarker") != name + " classic script loaded"
+                    or document.get("computedColor") != color):
+                errors.append(f"{key} did not execute the packaged script and apply the stylesheet")
+            if item.get("requests") != []:
+                errors.append(f"{key} reached the app interception callback")
+        if "baseUrl" in extras:
+            url = extras["baseUrl"] + "/android-packaged-active-control"
+            control = evidence.get("cases", {}).get("httpPackagedResourceControl", {})
+            document = control.get("document") or {}
+            if (control.get("terminalKind") != "pageFinished" or document.get("href") != url
+                    or document.get("computedColor") != "rgb(1, 2, 3)" or document.get("scriptMarker") is not None):
+                errors.append("HTTP document loaded a packaged script or stylesheet")
+            requests = control.get("requests", [])
+            if ({"phase": "httpPackagedResourceControl", "url": url, "mainFrame": True, "owner": True} not in requests
+                    or any(request.get("url", "").startswith("file:") for request in requests)):
+                errors.append("HTTP control did not keep packaged resources out of app interception")
     if baseline is not None and not errors:
         if evidence.get("callbacks") != baseline.get("callbacks"):
             errors.append("Android resource callbacks differ from stock")
         for name, case in evidence["cases"].items():
             stock = baseline["cases"].get(name, {})
             for field in ("document", "history", "terminalKind", "requests"):
+                if name == "httpPackagedResourceControl" and field == "requests":
+                    continue
                 if case.get(field) != stock.get(field):
                     errors.append(f"{name} {field} differs from stock")
     report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
@@ -303,16 +365,20 @@ def run_file_access_scenario(device, extras, out, label, baseline=None):
         errors.append("file fixture identity or target SDK missing")
     else:
         for key, enabled in (("fileDefault", False), ("fileEnabledSetting", True), ("fileDisabledAgainSetting", False)):
-            expected = {"before": target < 30, "after": enabled, "setter": "returned"}
+            expected = {"before": key == "fileDisabledAgainSetting" or target < 30,
+                        "after": enabled, "setter": "returned"}
             if evidence.get(key) != expected:
                 errors.append(f"{key} did not report the expected setting and target SDK default")
         for phase in ("fileDisabled", "fileEnabled", "fileDisabledAgain"):
             item = evidence.get(phase, {})
             document = item.get("document") or {}
             callbacks = [event for event in evidence.get("callbacks", []) if event.get("phase") == phase]
-            original_urls = (uri,) if phase == "fileEnabled" else (uri, None)
-            if (item.get("url") != uri or item.get("originalUrl") not in original_urls or not callbacks
-                    or any(event.get("url") != uri or event.get("owner") is not True
+            expected_uri = uri.removesuffix("index.html") + "after.html" if phase == "fileDisabledAgain" else uri
+            current_urls = (expected_uri, uri) if phase == "fileDisabledAgain" else (expected_uri,)
+            original_urls = (expected_uri,) if phase == "fileEnabled" else (*current_urls, None)
+            if (item.get("inputUrl") != expected_uri or item.get("url") not in current_urls
+                    or item.get("originalUrl") not in original_urls or not callbacks
+                    or any(event.get("url") != expected_uri or event.get("owner") is not True
                            or event.get("onUi") is not True for event in callbacks)):
                 errors.append(f"{phase} did not retain the file URI and owning UI callbacks")
             kinds = [event.get("kind", "") for event in callbacks]
@@ -321,9 +387,11 @@ def run_file_access_scenario(device, extras, out, label, baseline=None):
                         or document.get("href") != uri or document.get("origin") != "file://"
                         or kinds != ["pageStarted", "pageFinished"]):
                     errors.append("enabled file access did not load the app's page and relative image")
-            elif (document.get("text") == "app file access 世界" or document.get("imageNaturalWidth") != 0
-                    or not any(kind.startswith("pageError:") for kind in kinds)):
-                errors.append(f"{phase} did not deny the app file")
+            else:
+                sentinel = "new file sentinel 世界" if phase == "fileDisabledAgain" else "app file access 世界"
+                if (document.get("text") == sentinel or document.get("href") == expected_uri
+                        or kinds != ["pageStarted", "pageError:-1", "pageFinished"]):
+                    errors.append(f"{phase} did not deny the app file")
             if baseline is not None:
                 stock_kinds = [event["kind"] for event in baseline["callbacks"] if event["phase"] == phase]
                 if kinds != stock_kinds:

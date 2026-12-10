@@ -232,6 +232,17 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/android-packaged-active-control":
+            if parsed.query or parsed.fragment:
+                self._send(400, b"Invalid packaged resource control arguments")
+                return
+            body = ("<!doctype html><meta charset='utf-8'><title>Packaged resource HTTP control</title>"
+                "<style>#styleProbe { color: rgb(1, 2, 3); }</style>"
+                "<link rel='stylesheet' href='file:///android_asset/p07/active/active.css'>"
+                "<p id='styleProbe'>HTTP packaged resource control</p>"
+                "<script src='file:///android_asset/p07/active/active.js'></script>").encode()
+            self._send(200, body, content_type="text/html; charset=utf-8")
+            return
         if local_content_origin_fixture.handle(self, parsed):
             return
         path = parsed.path

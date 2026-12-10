@@ -41,7 +41,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
     private boolean replayInlineHistory, navigateInlineFragments, activateInlineFragment, freshInlineNull;
     private boolean checkInlineOriginPolicy, checkInlineMime, checkInlineCache, checkInlineCacheHttps, checkInlineCacheNull;
     private boolean checkInlineHistoryApi;
-    private boolean checkContentUri, checkContentAccess;
+    private boolean checkInlineHistoryApiCold;
+    private boolean checkContentUri, checkContentAccess, checkInlineContentImage;
     private long deadline;
     private HostActivity activity;
     private WebView view;
@@ -61,8 +62,10 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         checkInlineCacheHttps = Boolean.parseBoolean(args.getString("inlineCacheHttps"));
         checkInlineCacheNull = Boolean.parseBoolean(args.getString("inlineCacheNull"));
         checkInlineHistoryApi = Boolean.parseBoolean(args.getString("inlineHistoryApi"));
+        checkInlineHistoryApiCold = Boolean.parseBoolean(args.getString("inlineHistoryApiCold"));
         checkContentUri = Boolean.parseBoolean(args.getString("contentUri"));
         checkContentAccess = Boolean.parseBoolean(args.getString("contentAccess"));
+        checkInlineContentImage = Boolean.parseBoolean(args.getString("inlineContentImage"));
         externalContentToken = args.getString("externalContentToken");
         start();
     }
@@ -375,6 +378,46 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         result.put("inlineHistoryApiCallbacks", apiCallbacks);
     }
 
+    private void captureInlineHistoryApiCold(JSONObject result) throws Exception {
+        String root = base + "/local-content/" + token + "/history-api-cold/";
+        String path = root.substring(base.length());
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>history API cold 世界</p>"
+            + "<script>window.inlineRealmId=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);"
+            + "addEventListener('pageshow',e=>window.inlineFromCache=e.persisted);"
+            + "window.inlineHistoryEvents=[];addEventListener('popstate',e=>window.inlineHistoryEvents.push("
+            + "{type:'popstate',state:e.state,href:location.href}));</script>";
+        String cacheFields = "realmId:window.inlineRealmId??null,persisted:window.inlineFromCache??null,"
+            + "href:location.href,url:document.URL,baseURI:document.baseURI,state:history.state,"
+            + "text:document.getElementById('unicode')?.textContent||''";
+        JSONObject initial = load("inlineHistoryColdInitial", root, root + "start", html);
+        result.put("inlineHistoryColdInitial", initial.put("history", readHistory())
+            .put("cacheState", observeDocument(cacheFields).getJSONObject("document")));
+        captureInlineHistoryStep(result, "inlineHistoryColdReplace", "history.replaceState({step:'replace'},'',"
+            + JSONObject.quote(path + "replaced?step=replace") + ")", "replace", "replaced?step=replace");
+        captureInlineHistoryStep(result, "inlineHistoryColdPush", "history.pushState({step:'push'},'',"
+            + JSONObject.quote(path + "pushed?step=push") + ")", "push", "pushed?step=push");
+        for (int index = 0; index < 10; index++) {
+            String spacer = root + "cache/spacer-" + index + "/";
+            String label = "inlineHistoryColdSpacer" + index;
+            result.put(label, load(label, spacer, spacer,
+                "<!doctype html><p id='unicode'>history spacer " + index + "</p>"));
+        }
+        JSONObject restored = observeLoad("inlineHistoryColdRestored", () -> view.goBackOrForward(-10));
+        result.put("inlineHistoryColdRestored", restored.put("cacheState",
+            observeDocument(cacheFields).getJSONObject("document")));
+        result.put("inlineHistoryColdHistory", readHistory());
+        result.put("inlineHistoryColdEvents", observeDocument("events:window.inlineHistoryEvents||[]")
+            .getJSONObject("document").getJSONArray("events"));
+        JSONArray apiCallbacks = new JSONArray();
+        synchronized (callbacks) {
+            for (int index = 0; index < callbacks.length(); index++) {
+                JSONObject callback = callbacks.getJSONObject(index);
+                if (callback.optString("phase").startsWith("inlineHistoryCold")) apiCallbacks.put(callback);
+            }
+        }
+        result.put("inlineHistoryColdCallbacks", apiCallbacks);
+    }
+
     private void captureInlineHistoryStep(JSONObject result, String label, String action, String state, String path)
             throws Exception {
         phase = label;
@@ -437,6 +480,25 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
         String root = base + "/local-content/" + token + "/blocked-content/";
         result.put("blockedContentImage", observeLoad("blockedContentImage", () -> view.loadUrl(root)));
         result.put("blockedProviderOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH));
+    }
+
+    private void captureInlineContentImage(JSONObject result) throws Exception {
+        String address = base + "/local-content/" + token + "/blocked-content/";
+        String image = "content://" + InlineFixtureContentProvider.AUTHORITY
+            + InlineFixtureContentProvider.IMAGE_PATH;
+        String html = "<!doctype html><meta charset='utf-8'><p id='unicode'>app inline content 世界</p>"
+            + "<img id='relative' src='" + image + "'>";
+        InlineFixtureContentProvider.resetOpenCounts();
+        JSONObject appInline = load("inlineContentImageAppInline", address, address, html);
+        result.put("inlineContentImageAppInline", appInline
+            .put("providerImageOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH))
+            .put("history", readHistory()));
+
+        InlineFixtureContentProvider.resetOpenCounts();
+        JSONObject ordinary = observeLoad("inlineContentImageOrdinary", () -> view.loadUrl(address));
+        result.put("inlineContentImageOrdinary", ordinary
+            .put("providerImageOpens", InlineFixtureContentProvider.getOpenCount(InlineFixtureContentProvider.IMAGE_PATH))
+            .put("history", readHistory()));
     }
 
     private void captureContentAccess(JSONObject result) throws Exception {
@@ -528,6 +590,11 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 "Choose only one inline-cache origin");
             require(!checkInlineHistoryApi || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
                 "Inline history API requires the HTTP fixture base");
+            require(!(checkInlineHistoryApi && checkInlineHistoryApiCold), "Choose only one inline History API mode");
+            require(!checkInlineHistoryApiCold || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
+                "Cold inline history API requires the HTTP fixture base");
+            require(!checkInlineContentImage || base != null && base.matches("http://127\\.0\\.0\\.1:[0-9]{1,5}"),
+                "Inline content image requires the HTTP fixture base");
             if (checkInlineCacheHttps) {
                 require(httpsBase != null && httpsBase.matches("https://localhost:[0-9]{1,5}"),
                     "Invalid HTTPS fixture base for cache replay");
@@ -548,6 +615,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineMime(result);
             } else if (checkInlineCacheNull) {
                 captureInlineCacheNull(result);
+            } else if (checkInlineHistoryApiCold) {
+                captureInlineHistoryApiCold(result);
             } else if (checkInlineHistoryApi) {
                 captureInlineHistoryApi(result);
             } else if (checkInlineCacheHttps) {
@@ -556,6 +625,8 @@ public final class ProviderLocalContentInstrumentation extends Instrumentation {
                 captureInlineCache(result);
             } else if (checkContentUri) {
                 captureContentUri(result);
+            } else if (checkInlineContentImage) {
+                captureInlineContentImage(result);
             } else if (checkContentAccess) {
                 captureContentAccess(result);
             } else if (externalContentToken != null) {

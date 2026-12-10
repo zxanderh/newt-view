@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -31,10 +32,15 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
     private HostActivity activity;
     private WebView view;
     private String expectedProvider;
+    private String baseUrl;
+    private boolean packagedActiveResources;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         expectedProvider = args == null ? null : args.getString("expectedProvider");
+        baseUrl = args == null ? null : args.getString("baseUrl");
+        packagedActiveResources = args != null
+            && Boolean.parseBoolean(args.getString("packagedActiveResources"));
         start();
     }
 
@@ -76,6 +82,15 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
     }
 
     private JSONObject runCase(String name, String url, Boolean allowFileAccess) throws Exception {
+        return runCase(name, url, allowFileAccess, false);
+    }
+
+    private JSONObject runActiveCase(String name, String url) throws Exception {
+        return runCase(name, url, null, true);
+    }
+
+    private JSONObject runCase(String name, String url, Boolean allowFileAccess, boolean activeResources)
+            throws Exception {
         phase = name;
         CountDownLatch terminal = new CountDownLatch(1);
         AtomicReference<String> terminalKind = new AtomicReference<>();
@@ -107,12 +122,16 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
             original.set(view.getOriginalUrl());
             historySnapshot.set(view.copyBackForwardList());
             if (completed && "pageFinished".equals(terminalKind.get())) {
-                view.evaluateJavascript("JSON.stringify({href:location.href,origin:location.origin,"
+                String script = "JSON.stringify({href:location.href,origin:location.origin,"
                     + "selfOrigin:self.origin,baseURI:document.baseURI,documentUrl:document.URL,"
                     + "isSecureContext:window.isSecureContext,"
                     + "text:document.getElementById('unicode')?.textContent||'',"
                     + "imageComplete:!!document.getElementById('relative')?.complete,"
-                    + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
+                    + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0"
+                    + (activeResources ? ",scriptMarker:window.packagedActiveMarker||null,"
+                        + "computedColor:getComputedStyle(document.getElementById('styleProbe')).color" : "")
+                    + "})";
+                view.evaluateJavascript(script, value -> {
                         raw.set(value); evaluated.countDown();
                     });
             } else {
@@ -198,14 +217,38 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
                 "file:///android_res/raw/p07_resource_page.html", null));
             cases.put("resourceFileAccessDisabled", runCase("resourceFileAccessDisabled",
                 "file:///android_res/raw/p07_resource_page.html", false));
+            if (packagedActiveResources) {
+                replaceWithFreshWebView();
+                JSONObject assetActive = runActiveCase("assetActiveResources",
+                    "file:///android_asset/p07/active/index.html");
+                cases.put("assetActiveResources", assetActive.put("callbacks",
+                    callbacksFor("assetActiveResources")));
+                replaceWithFreshWebView();
+                JSONObject resourceActive = runActiveCase("resourceActiveResources",
+                    "file:///android_res/raw/p07_active_resource_page.html");
+                cases.put("resourceActiveResources", resourceActive.put("callbacks",
+                    callbacksFor("resourceActiveResources")));
+                if (isGuardedLoopbackBase(baseUrl)) {
+                    replaceWithFreshWebView();
+                    JSONObject httpControl = runActiveCase("httpPackagedResourceControl",
+                        baseUrl + "/android-packaged-active-control");
+                    cases.put("httpPackagedResourceControl", httpControl.put("callbacks",
+                        callbacksFor("httpPackagedResourceControl")));
+                }
+            }
             result.put("cases", cases);
             synchronized (callbacks) { result.put("callbacks", callbacks); }
             synchronized (requests) { result.put("requests", requests); }
-            result.put("assumptions", new JSONObject()
+            JSONObject assumptions = new JSONObject()
                 .put("assetUri", "file:///android_asset/p07/page/index.html")
                 .put("resourceUri", "file:///android_res/raw/p07_resource_page.html")
                 .put("relativeImages", "Packaged 1x1 PNGs in each URI's containing directory")
-                .put("allowFileAccess", "Each default case uses a fresh WebView; each false case records setter failure and still navigates"));
+                .put("allowFileAccess", "Each default case uses a fresh WebView; each false case records setter failure and still navigates");
+            if (packagedActiveResources) assumptions.put("activeResources",
+                "Opt-in pages load adjacent classic scripts and CSS; see active case requests and callbacks");
+            if (packagedActiveResources && isGuardedLoopbackBase(baseUrl)) assumptions.put("httpPackagedResourceControl",
+                "Loopback HTTP page references absolute Android asset script and CSS URLs; neither may activate");
+            result.put("assumptions", assumptions);
             result.put("status", "passed");
             passed = true;
         } catch (Throwable error) {
@@ -216,6 +259,40 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
             output.putString("result", result.toString());
             finish(passed ? Activity.RESULT_OK : Activity.RESULT_CANCELED, output);
         }
+    }
+
+    private JSONArray callbacksFor(String name) throws Exception {
+        JSONArray result = new JSONArray();
+        synchronized (callbacks) {
+            for (int i = 0; i < callbacks.length(); i++) {
+                JSONObject callback = callbacks.optJSONObject(i);
+                if (callback != null && name.equals(callback.optString("phase"))) result.put(callback);
+            }
+        }
+        return result;
+    }
+
+    private void replaceWithFreshWebView() throws Exception {
+        ui(() -> {
+            WebView previous = view;
+            WebView fresh = new WebView(activity);
+            activity.webView = fresh;
+            activity.setContentView(fresh);
+            view = fresh;
+            previous.stopLoading();
+            previous.destroy();
+            fresh.getSettings().setJavaScriptEnabled(true);
+            installClient(fresh);
+        });
+    }
+
+    private static boolean isGuardedLoopbackBase(String value) {
+        if (value == null) return false;
+        Uri uri = Uri.parse(value);
+        return "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost())
+            && uri.getPort() > 0 && uri.getPort() <= 65535
+            && (uri.getEncodedPath() == null || uri.getEncodedPath().isEmpty())
+            && uri.getQuery() == null && uri.getFragment() == null;
     }
 
     private void installClient(WebView target) {

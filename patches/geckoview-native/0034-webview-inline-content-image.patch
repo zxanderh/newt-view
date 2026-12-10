@@ -1,0 +1,106 @@
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1657,6 +1657,13 @@
+       } else {
+         RefPtr<Document> document;
+         loadInfo->GetLoadingDocument(getter_AddRefs(document));
++        if (document && uri->SchemeIs("content") &&
++            Channel::IsWebViewInlineDocument(document->GetChannel())) {
++          auto* source = document->GetDocumentURI();
++          if (source->SchemeIs("http") || source->SchemeIs("https")) {
++            return NS_OK;
++          }
++        }
+         if (document &&
+             Channel::IsMarkedWebViewRequest(document->GetChannel())) {
+           auto* source = document->GetDocumentURI();
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -143,7 +143,17 @@
+   nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(aChannel);
+   bool marked = false;
+   return properties &&
+-         NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewContentRequest"_ns, &marked)) &&
++         NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewContentRequest"_ns,
++                                                    &marked)) &&
++         marked;
++}
++
++bool GeckoViewContentChannel::IsWebViewInlineDocument(nsIChannel* aChannel) {
++  nsCOMPtr<nsIPropertyBag2> properties = do_QueryInterface(aChannel);
++  bool marked = false;
++  return properties &&
++         NS_SUCCEEDED(properties->GetPropertyAsBool(u"webViewInlineDocument"_ns,
++                                                    &marked)) &&
+          marked;
+ }
+
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.h
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.h
+@@ -25,6 +25,7 @@
+   static bool WebViewContentAccessDenied(
+       mozilla::dom::BrowsingContext* aContext);
+   static bool SameContentAuthority(nsIURI* aDocumentURI, nsIURI* aTargetURI);
++  static bool IsWebViewInlineDocument(nsIChannel* aChannel);
+   static nsresult MarkWebViewRequest(nsIChannel* aChannel);
+   static bool IsMarkedWebViewRequest(nsIChannel* aChannel);
+
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -7,6 +7,7 @@
+ #include "GeckoViewContentChannel.h"
+ #include "mozilla/dom/ContentParent.h"
+ #include "mozilla/dom/CanonicalBrowsingContext.h"
++#include "mozilla/dom/SessionHistoryEntry.h"
+ #include "mozilla/dom/WindowGlobalParent.h"
+ #include "mozilla/ipc/URIUtils.h"
+ #include "mozilla/net/NeckoParent.h"
+@@ -16,6 +17,37 @@
+
+ namespace mozilla::net {
+
++static bool IsAppInlineDocument(dom::CanonicalBrowsingContext* aContext,
++                                dom::WindowGlobalParent* aWindow) {
++  nsCOMPtr<nsIChannel> document = aWindow->GetDocumentChannel();
++  if (!GeckoViewContentChannel::IsWebViewInlineDocument(document)) {
++    return false;
++  }
++
++  // The channel handle identifies a parent load in this browsing context.
++  // Check the associated inline entry so an old handle cannot authorize a
++  // network document that has the same URI and principal.
++  RefPtr<dom::SessionHistoryEntry> entry =
++      aContext->GetActiveSessionHistoryEntry();
++  if (!entry ||
++      entry->SharedInfo()->InnerWindowId() != aWindow->InnerWindowId()) {
++    const auto* loading =
++        dom::SessionHistoryEntry::GetByLoadId(aWindow->DocumentHistoryLoadId());
++    nsCOMPtr<nsISHEntry> expected =
++        aContext->GetMostRecentLoadingSessionHistoryEntry();
++    if (!loading || !loading->mEntry ||
++        expected != static_cast<nsISHEntry*>(loading->mEntry)) {
++      return false;
++    }
++    entry = loading->mEntry;
++  }
++
++  const auto& page = entry->SharedInfo()->mWebViewInlinePage;
++  return page && page->mBrowserId == aContext->GetBrowserId() &&
++         (page->mDocumentURI->SchemeIs("http") ||
++          page->mDocumentURI->SchemeIs("https"));
++}
++
+ NS_IMPL_ISUPPORTS(GeckoViewContentChannelParent, nsIParentChannel,
+                   nsIStreamListener, nsIInterfaceRequestor)
+
+@@ -211,7 +243,9 @@
+         allowed = Channel::AllowsFileResource(
+             window->GetWebViewFileDocumentURI(), uri);
+       } else {
+-        allowed = Channel::SameContentAuthority(window->GetDocumentURI(), uri);
++        allowed =
++            Channel::SameContentAuthority(window->GetDocumentURI(), uri) ||
++            IsAppInlineDocument(context, window);
+       }
+     }
+   }

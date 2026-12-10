@@ -1,0 +1,50 @@
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1640,13 +1640,16 @@
+     // is set within the loadInfo, then CheckLoadURIWithPrincipal is performed
+     // within nsCorsListenerProxy
+ #ifdef MOZ_WIDGET_ANDROID
+-    // A WebView document may load a passive image from the same Android
+-    // content authority, packaged resource root or file directory. The parent
+-    // authenticates the current document and enforces Android access checks.
++    // The parent authenticates the current WebView document and its file
++    // resource scope before opening an image or a packaged script or sheet.
+     using Channel = GeckoViewContentChannel;
++    const auto type = loadInfo->GetExternalContentPolicyType();
++    const bool packagedActive =
++        Channel::GetAndroidResource(uri) != Channel::AndroidResource::None &&
++        (type == ExtContentPolicy::TYPE_SCRIPT ||
++         type == ExtContentPolicy::TYPE_STYLESHEET);
+     if ((uri->SchemeIs("content") || uri->SchemeIs("file")) &&
+-        loadInfo->GetExternalContentPolicyType() ==
+-            ExtContentPolicy::TYPE_IMAGE) {
++        (type == ExtContentPolicy::TYPE_IMAGE || packagedActive)) {
+       if (XRE_IsParentProcess()) {
+         if (Channel::IsMarkedWebViewRequest(aChannel)) {
+           return NS_OK;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -184,7 +184,7 @@
+   }
+
+   // Never trust a renderer's claimed document URI or app authorization.
+-  // Bind an image load to the current top document of the actual tab actor.
++  // Bind local subresources to the current top document of the tab actor.
+   auto* context =
+       mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
+   if ((!fileRequest && Channel::WebViewContentAccessDenied(context)) ||
+@@ -194,9 +194,12 @@
+     return true;
+   }
+   bool allowed = false;
++  const auto type = loadInfo->GetExternalContentPolicyType();
++  const bool packagedActive =
++      androidResource && (type == ExtContentPolicy::TYPE_SCRIPT ||
++                          type == ExtContentPolicy::TYPE_STYLESHEET);
+   if (Channel::HasWebViewEmbedder(context) &&
+-      loadInfo->GetExternalContentPolicyType() ==
+-          ExtContentPolicy::TYPE_IMAGE &&
++      (type == ExtContentPolicy::TYPE_IMAGE || packagedActive) &&
+       loadInfo->GetBrowsingContextID() == context->Id()) {
+     auto* window = context->GetCurrentWindowGlobal();
+     if (window && window->IsCurrentGlobal() &&

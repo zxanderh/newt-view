@@ -1,0 +1,35 @@
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -978,6 +978,13 @@
+     return nullptr;
+   }
+
++  if (const auto& inlinePage = aLoadState->InlineWebViewPage()) {
++    // The validated entry retains its edited URI and History API state. The
++    // new document still uses the original inline base throughout Gecko.
++    nsCOMPtr<nsILoadInfo> inlineLoadInfo = mChannel->LoadInfo();
++    inlineLoadInfo->SetResultPrincipalURI(inlinePage->mDocumentURI);
++  }
++
+ #ifdef MOZ_WIDGET_ANDROID
+   using Channel = GeckoViewContentChannel;
+   if (aLoadState->URI()->SchemeIs("content") &&
+@@ -1241,14 +1248,16 @@
+   nsHTTPSOnlyUtils::PotentiallyFireHttpRequestToShortenTimout(this);
+
+   nsCOMPtr<nsILoadInfo> loadInfo = mChannel->LoadInfo();
+-  loadInfo->SetChannelCreationOriginalURI(aLoadState->URI());
++  const auto& inlinePage = aLoadState->InlineWebViewPage();
++  loadInfo->SetChannelCreationOriginalURI(
++      inlinePage ? inlinePage->mDocumentURI.get() : aLoadState->URI());
+
+   mContentParent = aContentParent;
+   mLoadStateExternalLoadFlags = aLoadState->LoadFlags();
+   mLoadStateInternalLoadFlags = aLoadState->InternalLoadFlags();
+   mLoadStateLoadType = aLoadState->LoadType();
+   mSrcdocData = aLoadState->SrcdocData();
+-  if (const auto& inlinePage = aLoadState->InlineWebViewPage()) {
++  if (inlinePage) {
+     mWebViewInlineHtml = inlinePage->mHtml;
+     mWebViewInlineMime = inlinePage->mMime;
+   }

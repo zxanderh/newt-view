@@ -123,6 +123,13 @@ export class GeckoViewNavigation extends GeckoViewModule {
     if (this.settings.webViewInitialSettings) {
       const allowed = this.settings.webViewInitialSettings.allowContentAccess !== false;
       this.browser.setAttribute("geckoview-android-webview-content", String(allowed));
+      const fileAccess = this.settings.webViewInitialSettings.allowFileAccess;
+      if (typeof fileAccess === "boolean") {
+        const top = this.browser.browsingContext?.top;
+        if (top?.webViewFileAccessPolicy === 0) {
+          top.webViewFileAccessPolicy = fileAccess ? 2 : 1;
+        }
+      }
     }
 
     debug`sessionContextId=${this.settings.sessionContextId}`;
@@ -853,10 +860,9 @@ export class GeckoViewNavigation extends GeckoViewModule {
         const traversing = aWebProgress.loadType & Ci.nsIDocShell.LOAD_CMD_HISTORY;
         const inlineSameDocument = inlineLoad &&
           (aFlags & Ci.nsIWebProgressListener.LOCATION_CHANGE_SAME_DOCUMENT);
-        const inlineTraversal = inlineSameDocument && traversing;
         // The parent owns the shared inline entry and the restored base URI.
         // Compare origins when traversal restores the base across a path edit.
-        const inlineBase = inlineTraversal && aRequest.URI?.equals(aLocationURI) &&
+        const inlineBase = inlineLoad && traversing && aRequest.URI?.equals(aLocationURI) &&
           entry.URI?.prePath === aLocationURI.prePath;
         if (entry.webViewHistoryUrl && (entry.URI?.equals(aLocationURI) ||
             inlineBase)) {

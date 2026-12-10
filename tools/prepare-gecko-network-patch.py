@@ -68,6 +68,10 @@ CONTENT_ACCESS_PATCH = "0027-webview-content-access.patch"
 CONTENT_GRANTS_PATCH = "0028-webview-content-grants.patch"
 ANDROID_RESOURCES_PATCH = "0029-webview-android-resources.patch"
 INLINE_HISTORY_API_PATCH = "0030-webview-inline-history-api.patch"
+FILE_ACCESS_PATCH = "0031-webview-file-access.patch"
+INLINE_HISTORY_COLD_URI_PATCH = "0032-webview-inline-history-cold-uri.patch"
+ANDROID_ACTIVE_RESOURCES_PATCH = "0033-webview-android-active-resources.patch"
+INLINE_CONTENT_IMAGE_PATCH = "0034-webview-inline-content-image.patch"
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -91,6 +95,7 @@ def capabilities_source(native_metadata: dict | None) -> str:
     single_window = "true" if SINGLE_WINDOW_PATCH in patches else "false"
     inline_documents = "true" if INLINE_DOCUMENT_PATCH in patches else "false"
     content_access = "true" if CONTENT_ACCESS_PATCH in patches else "false"
+    file_access = "true" if FILE_ACCESS_PATCH in patches else "false"
     # Callers use methods, so javac cannot inline a public constant from another AAR.
     return f'''package org.mozilla.geckoview;
 
@@ -112,6 +117,7 @@ public final class WebViewEmbeddingCapabilities {{
     public static boolean hasNativeSingleWindowReuse() {{ return {single_window}; }}
     public static boolean hasNativeInlineDocuments() {{ return {inline_documents}; }}
     public static boolean hasNativeContentAccessPolicy() {{ return {content_access}; }}
+    public static boolean hasNativeFileAccessPolicy() {{ return {file_access}; }}
     public static boolean hasNativeRedirectHeaders() {{ return nativeRedirectHeaders; }}
     public static boolean hasNativeEmptyPost() {{ return nativeEmptyPost; }}
     public static void enableNativeNetworkPolicy() {{ {enable_network_policy} }}
@@ -138,7 +144,9 @@ def native_input(manifest_path: Path) -> tuple[Path, dict]:
                  VERIFIED_HOSTNAME_ERROR_PATCH, SINGLE_WINDOW_PATCH, STYLE_IMAGE_DEFERRAL_PATCH,
                  INLINE_DOCUMENT_PATCH, INLINE_FRAGMENT_HISTORY_PATCH, INLINE_FRAGMENT_TRAVERSAL_PATCH,
                  INLINE_MIME_PATCH, INLINE_COLD_HISTORY_PATCH, CONTENT_URI_PATCH, CONTENT_ACCESS_PATCH,
-                 CONTENT_GRANTS_PATCH, ANDROID_RESOURCES_PATCH, INLINE_HISTORY_API_PATCH):
+                 CONTENT_GRANTS_PATCH, ANDROID_RESOURCES_PATCH, INLINE_HISTORY_API_PATCH,
+                 FILE_ACCESS_PATCH, INLINE_HISTORY_COLD_URI_PATCH, ANDROID_ACTIVE_RESOURCES_PATCH,
+                 INLINE_CONTENT_IMAGE_PATCH):
         if name in patches:
             available[name] = ROOT / "patches/geckoview-native" / name
     if set(patches) != set(available):

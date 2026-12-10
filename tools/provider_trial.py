@@ -68,11 +68,13 @@ LOCAL_CONTENT_SCENARIOS = {
     "local-content-fresh-null": "freshInlineNull",
     "local-content-origin-policy": "inlineOriginPolicy",
     "local-content-history-api": "inlineHistoryApi",
+    "local-content-history-api-cold": "inlineHistoryApiCold",
     "local-content-mime": "inlineMime",
     "local-content-cache": "inlineCache",
     "local-content-cache-https": "inlineCacheHttps",
     "local-content-cache-null": "inlineCacheNull",
     "local-content-uri": "contentUri",
+    "local-content-inline-image": "inlineContentImage",
     "local-content-access": "contentAccess",
 }
 LOCAL_CONTENT_TLS_SCENARIOS = {
@@ -84,7 +86,8 @@ INSTRUMENTATION_SCENARIOS = (
     "interception", "interception-lifecycle", "history", "history-list", "saved-state", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
-    "android-resources", "file-access", "redirect-header-status", "redirect-header-image", "redirect-header-worker", "redirect-header-cancel", "post-url-https",
+    "android-resources", "android-resources-active", "file-access", "redirect-header-status",
+    "redirect-header-image", "redirect-header-worker", "redirect-header-cancel", "post-url-https",
     *LOCAL_CONTENT_SCENARIOS,
 )
 
@@ -1177,13 +1180,16 @@ def execute(args, *, device_factory=Device):
                 navigation_timeout = 60
                 if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
-                    if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources", "file-access"):
+                    if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources",
+                                        "file-access"):
                         fixtures = cookie_policy_tls_fixture.fixtures if scenario == "post-url-https" else waydroid.fixtures
                         base_url, fixture_server = fixture_stack.enter_context(fixtures(device))
                         extras["baseUrl"] = base_url
                         report["fixtureOrigin"] = base_url
                     if scenario == "popup-touch":
                         extras["popupInput"] = "touch"
+                    if scenario == "android-resources-active":
+                        extras["packagedActiveResources"] = "true"
                     if scenario in LOCAL_CONTENT_SCENARIOS:
                         scenario_option = LOCAL_CONTENT_SCENARIOS[scenario]
                         if scenario_option:
@@ -1268,7 +1274,7 @@ def execute(args, *, device_factory=Device):
                         report["watchdog"] = watchdog.start()
                         baseline_result = content_grants.run(device, grant_token,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-local-content")
-                    elif scenario == "android-resources":
+                    elif scenario in ("android-resources", "android-resources-active"):
                         baseline_result = run_android_resource_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-android-resources")
                     elif scenario == "file-access":
@@ -1415,7 +1421,7 @@ def execute(args, *, device_factory=Device):
                 elif scenario == "local-content-grants":
                     navigation_result = content_grants.run(device, grant_token,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation")
-                elif scenario == "android-resources":
+                elif scenario in ("android-resources", "android-resources-active"):
                     navigation_result = run_android_resource_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "file-access":

@@ -454,6 +454,8 @@ public final class GeckoViewBackend implements InvocationHandler {
         Context viewContext = GeckoRuntimeHost.getViewContext(host.getContext());
         runtime = GeckoRuntimeHost.getRuntime(host.getContext());
         this.privateBrowsing = privateBrowsing;
+        settings.initializeAllowFileAccess(
+            host.getContext().getApplicationInfo().targetSdkVersion < Build.VERSION_CODES.R);
         GeckoSessionSettings sessionSettings = new GeckoSessionSettings.Builder()
             .usePrivateMode(privateBrowsing)
             .allowJavascript(settings.getJavaScriptEnabled())
@@ -682,12 +684,20 @@ public final class GeckoViewBackend implements InvocationHandler {
                     }
                     startHttpNavigation(navigation, client, uri);
                 }
+                final boolean fileAccessDenied = topLevel && isOrdinaryFileUrl(uri)
+                    && error.code == WebRequestError.ERROR_FILE_ACCESS_DENIED
+                    && WebViewEmbeddingCapabilities.hasNativeFileAccessPolicy();
+                if (fileAccessDenied) {
+                    currentUrl = uri;
+                    originalUrl = null;
+                }
                 if (client != null) {
                     final boolean contentAccessDenied = topLevel && uri != null && uri.startsWith("content:")
                         && error.code == WebRequestError.ERROR_FILE_ACCESS_DENIED
                         && WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy();
                     final long failedGeneration = navigationGeneration;
-                    final int code = contentAccessDenied ? WebViewClient.ERROR_UNKNOWN : webViewErrorCode(error.code);
+                    final int code = contentAccessDenied || fileAccessDenied
+                        ? WebViewClient.ERROR_UNKNOWN : webViewErrorCode(error.code);
                     final String description = error.getMessage();
                     final GeckoSession.NavigationDelegate.LoadRequest loadRequest = lastLoadRequest;
                     if (uri == null) {
@@ -711,10 +721,12 @@ public final class GeckoViewBackend implements InvocationHandler {
                         };
                         postCallback(() -> {
                             if (requestMatches && !owns(navigation)) return;
-                            if (contentAccessDenied && failedGeneration != navigationGeneration) return;
+                            if ((contentAccessDenied || fileAccessDenied)
+                                    && failedGeneration != navigationGeneration) return;
                             client.onReceivedError(host, request, resourceError);
                             if ((requestMatches && owns(navigation))
-                                    || (contentAccessDenied && failedGeneration == navigationGeneration)) {
+                                    || ((contentAccessDenied || fileAccessDenied)
+                                        && failedGeneration == navigationGeneration)) {
                                 client.onPageFinished(host, uri);
                             }
                         });
@@ -909,6 +921,13 @@ public final class GeckoViewBackend implements InvocationHandler {
     private static boolean isHttpUrl(String uri) {
         return uri != null && (uri.regionMatches(true, 0, "http:", 0, 5)
             || uri.regionMatches(true, 0, "https:", 0, 6));
+    }
+
+    private static boolean isOrdinaryFileUrl(String uri) {
+        if (uri == null || !uri.regionMatches(true, 0, "file:", 0, 5)) return false;
+        String path = Uri.parse(uri).getPath();
+        return path == null || (!path.startsWith("/android_asset/")
+            && !path.startsWith("/android_res/"));
     }
 
     private static int sslErrorCode(int securityError) {

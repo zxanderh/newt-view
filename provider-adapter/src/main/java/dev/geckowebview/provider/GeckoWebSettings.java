@@ -16,6 +16,7 @@ public final class GeckoWebSettings extends WebSettings {
     private boolean domStorageEnabled;
     private boolean supportMultipleWindows;
     private boolean allowContentAccess = true;
+    private boolean allowFileAccess;
     private volatile PluginState pluginState = PluginState.OFF;
     private volatile GeckoResult<Void> pendingApply;
 
@@ -29,6 +30,8 @@ public final class GeckoWebSettings extends WebSettings {
             updateContentSettings();
         }
     }
+
+    void initializeAllowFileAccess(boolean value) { allowFileAccess = value; }
 
     private UnsupportedOperationException unsupported(String name) {
         return new UnsupportedOperationException("Gecko WebView setting is not implemented: " + name);
@@ -74,6 +77,9 @@ public final class GeckoWebSettings extends WebSettings {
         if (WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy()) {
             data.putBoolean("allowContentAccess", allowContentAccess);
         }
+        if (WebViewEmbeddingCapabilities.hasNativeFileAccessPolicy()) {
+            data.putBoolean("allowFileAccess", allowFileAccess);
+        }
         return data;
     }
 
@@ -96,7 +102,10 @@ public final class GeckoWebSettings extends WebSettings {
         if (!WebViewEmbeddingCapabilities.hasNativeContentAccessPolicy()) throw unsupported("getAllowContentAccess");
         return allowContentAccess;
     }
-    @Override public boolean getAllowFileAccess() { throw unsupported("getAllowFileAccess"); }
+    @Override public boolean getAllowFileAccess() {
+        if (!WebViewEmbeddingCapabilities.hasNativeFileAccessPolicy()) throw unsupported("getAllowFileAccess");
+        return allowFileAccess;
+    }
     @Override public boolean getAllowFileAccessFromFileURLs() { throw unsupported("getAllowFileAccessFromFileURLs"); }
     @Override public boolean getAllowUniversalAccessFromFileURLs() { throw unsupported("getAllowUniversalAccessFromFileURLs"); }
     @Override public boolean getBlockNetworkImage() { throw unsupported("getBlockNetworkImage"); }
@@ -139,7 +148,11 @@ public final class GeckoWebSettings extends WebSettings {
         allowContentAccess = value;
         updateContentSettings();
     }
-    @Override public void setAllowFileAccess(boolean value) { throw unsupported("setAllowFileAccess"); }
+    @Override public void setAllowFileAccess(boolean value) {
+        if (!WebViewEmbeddingCapabilities.hasNativeFileAccessPolicy()) throw unsupported("setAllowFileAccess");
+        allowFileAccess = value;
+        updateContentSettings();
+    }
     @Override public void setAllowFileAccessFromFileURLs(boolean value) { throw unsupported("setAllowFileAccessFromFileURLs"); }
     @Override public void setAllowUniversalAccessFromFileURLs(boolean value) { throw unsupported("setAllowUniversalAccessFromFileURLs"); }
     @Override public void setBlockNetworkImage(boolean value) { throw unsupported("setBlockNetworkImage"); }

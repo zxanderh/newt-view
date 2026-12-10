@@ -1,0 +1,614 @@
+--- a/caps/nsScriptSecurityManager.cpp
++++ b/caps/nsScriptSecurityManager.cpp
+@@ -421,9 +421,8 @@
+
+ #ifdef MOZ_WIDGET_ANDROID
+   using Channel = GeckoViewContentChannel;
+-  if (Channel::GetAndroidResource(uri) != Channel::AndroidResource::None &&
+-      Channel::IsMarkedWebViewRequest(aChannel)) {
+-    // Android WebView's packaged files have an opaque realm. Keep the file
++  if (uri->SchemeIs("file") && Channel::IsMarkedWebViewRequest(aChannel)) {
++    // Android WebView's files have an opaque realm. Keep the file
+     // URI as its precursor so secure-context checks use the real document.
+     nsCOMPtr<nsIPrincipal> precursor =
+         BasePrincipal::CreateContentPrincipal(uri, attrs);
+--- a/docshell/base/BrowsingContext.h
++++ b/docshell/base/BrowsingContext.h
+@@ -242,10 +242,11 @@
+         {.mCanSet = CanSet::Unrestricted, .mDefault = [] { return 1.0f; }})    \
+   FIELD(WatchedByDevToolsInternal, bool,                                       \
+         {.mTopOnly = true, .mCanSet = CanSet::Custom})                         \
+-  FIELD(WebViewLoadsImages, bool,                                             \
+-        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                     \
+-         .mDefault = [] { return true; }})                                    \
+-  FIELD(WebViewReuseTopLevelWindow, bool,                                     \
++  FIELD(WebViewLoadsImages, bool,                                              \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly, .mDefault = [] {     \
++           return true;                                                        \
++         }})                                                                   \
++  FIELD(WebViewReuseTopLevelWindow, bool,                                      \
+         {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
+   FIELD(TextZoom, float,                                                       \
+         {.mCanSet = CanSet::Unrestricted, .mDefault = [] { return 1.0f; }})    \
+@@ -323,11 +324,15 @@
+   FIELD(AllowJavascript, bool,                                                 \
+         {.mCanSet = CanSet::ParentOnly, .mDefault = [] { return true; }})      \
+   /* WebView-specific localStorage getter exposure for this top-level view. */ \
+-  FIELD(WebViewLocalStorageEnabled, bool,                                     \
+-        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly,                      \
+-         .mDefault = [] { return true; }})                                     \
+-  /* WebView third-party cookies: Gecko default (0), block (1), allow (2). */   \
+-  FIELD(WebViewThirdPartyCookiePolicy, int32_t,                                 \
++  FIELD(WebViewLocalStorageEnabled, bool,                                      \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly, .mDefault = [] {     \
++           return true;                                                        \
++         }})                                                                   \
++  /* WebView third-party cookies: Gecko default (0), block (1), allow (2). */  \
++  FIELD(WebViewThirdPartyCookiePolicy, int32_t,                                \
++        {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
++  /* Ordinary WebView files: Gecko default (0), block (1), allow (2). */       \
++  FIELD(WebViewFileAccessPolicy, int32_t,                                      \
+         {.mTopOnly = true, .mCanSet = CanSet::ParentOnly})                     \
+   /* The count of request that are used to prevent the browsing context tree   \
+    * from being suspended, which would ONLY be modified on the top level       \
+@@ -737,6 +742,9 @@
+   int32_t WebViewThirdPartyCookiePolicy() const {
+     return GetWebViewThirdPartyCookiePolicy();
+   }
++  int32_t WebViewFileAccessPolicy() const {
++    return GetWebViewFileAccessPolicy();
++  }
+
+   bool WatchedByDevTools();
+   void SetWatchedByDevTools(bool aWatchedByDevTools, ErrorResult& aRv);
+--- a/docshell/base/CanonicalBrowsingContext.cpp
++++ b/docshell/base/CanonicalBrowsingContext.cpp
+@@ -336,6 +336,7 @@
+   txn.SetAllowJavascript(GetAllowJavascript());
+   txn.SetWebViewLocalStorageEnabled(GetWebViewLocalStorageEnabled());
+   txn.SetWebViewThirdPartyCookiePolicy(GetWebViewThirdPartyCookiePolicy());
++  txn.SetWebViewFileAccessPolicy(GetWebViewFileAccessPolicy());
+   txn.SetForceEnableTrackingProtection(GetForceEnableTrackingProtection());
+   txn.SetUserAgentOverride(GetUserAgentOverride());
+   txn.SetSuspendMediaWhenInactive(GetSuspendMediaWhenInactive());
+@@ -445,14 +446,14 @@
+ }
+
+ #ifdef MOZ_WIDGET_ANDROID
+-bool CanonicalBrowsingContext::TakeWebViewAndroidResourcePrincipal(
++already_AddRefed<nsIURI> CanonicalBrowsingContext::TakeWebViewFileURI(
+     nsIPrincipal* aPrincipal) {
+-  if (!mPendingWebViewAndroidResourcePrincipal ||
+-      !mPendingWebViewAndroidResourcePrincipal->Equals(aPrincipal)) {
+-    return false;
++  if (!mPendingWebViewFilePrincipal ||
++      !mPendingWebViewFilePrincipal->Equals(aPrincipal)) {
++    return nullptr;
+   }
+-  mPendingWebViewAndroidResourcePrincipal = nullptr;
+-  return true;
++  mPendingWebViewFilePrincipal = nullptr;
++  return mPendingWebViewFileURI.forget();
+ }
+ #endif
+
+--- a/docshell/base/CanonicalBrowsingContext.h
++++ b/docshell/base/CanonicalBrowsingContext.h
+@@ -107,7 +107,7 @@
+   // The current active WindowGlobal.
+   WindowGlobalParent* GetCurrentWindowGlobal() const;
+ #ifdef MOZ_WIDGET_ANDROID
+-  bool TakeWebViewAndroidResourcePrincipal(nsIPrincipal* aPrincipal);
++  already_AddRefed<nsIURI> TakeWebViewFileURI(nsIPrincipal* aPrincipal);
+ #endif
+
+   // Same as the methods on `BrowsingContext`, but with the types already cast
+@@ -792,7 +792,8 @@
+   // https://html.spec.whatwg.org/#concept-internal-location-ancestor-origin-objects-list
+   nsTArray<nsCOMPtr<nsIPrincipal>> mPossiblyRedactedAncestorOriginsList;
+ #ifdef MOZ_WIDGET_ANDROID
+-  nsCOMPtr<nsIPrincipal> mPendingWebViewAndroidResourcePrincipal;
++  nsCOMPtr<nsIPrincipal> mPendingWebViewFilePrincipal;
++  nsCOMPtr<nsIURI> mPendingWebViewFileURI;
+ #endif
+ };
+
+--- a/dom/base/Location.cpp
++++ b/dom/base/Location.cpp
+@@ -347,12 +347,11 @@
+
+ #ifdef MOZ_WIDGET_ANDROID
+   using Channel = GeckoViewContentChannel;
+-  const bool androidResource =
+-      Channel::GetAndroidResource(uri) != Channel::AndroidResource::None;
+-  if (uri->SchemeIs("content") || androidResource) {
++  const bool fileDocument = uri->SchemeIs("file");
++  if (uri->SchemeIs("content") || fileDocument) {
+     Document* doc = mInnerWindow ? mInnerWindow->GetExtantDoc() : nullptr;
+     if (doc && Channel::IsMarkedWebViewRequest(doc->GetChannel())) {
+-      if (androidResource) {
++      if (fileDocument) {
+         aOrigin.AssignLiteral("file://");
+       } else {
+         aOrigin.AssignLiteral("content://");
+--- a/dom/chrome-webidl/BrowsingContext.webidl
++++ b/dom/chrome-webidl/BrowsingContext.webidl
+@@ -300,6 +300,9 @@
+   /** Per-view third-party cookie policy, set on the top context by chrome. */
+   [SetterThrows] attribute long webViewThirdPartyCookiePolicy;
+
++  /** Ordinary file access mode, set on the top context by WebView chrome. */
++  [SetterThrows] attribute long webViewFileAccessPolicy;
++
+   /**
+    * Determines whether we're forcing a desktop-mode viewport. Only settable in
+    * the top browsing context from the parent process.
+--- a/dom/ipc/WindowGlobalParent.cpp
++++ b/dom/ipc/WindowGlobalParent.cpp
+@@ -247,9 +247,8 @@
+   WindowContext::Init();
+
+ #ifdef MOZ_WIDGET_ANDROID
+-  mIsWebViewAndroidResourceDocument =
+-      BrowsingContext()->TakeWebViewAndroidResourcePrincipal(
+-          DocumentPrincipal());
++  mWebViewFileDocumentURI =
++      BrowsingContext()->TakeWebViewFileURI(DocumentPrincipal());
+ #endif
+
+   // Determine which content process the window global is coming from.
+--- a/dom/ipc/WindowGlobalParent.h
++++ b/dom/ipc/WindowGlobalParent.h
+@@ -137,9 +137,7 @@
+     return mWebViewThirdPartyCookiePolicy;
+   }
+ #ifdef MOZ_WIDGET_ANDROID
+-  bool IsWebViewAndroidResourceDocument() const {
+-    return mIsWebViewAndroidResourceDocument;
+-  }
++  nsIURI* GetWebViewFileDocumentURI() const { return mWebViewFileDocumentURI; }
+ #endif
+
+   nsIPrincipal* DocumentPartitionedPrincipal() {
+@@ -544,7 +542,7 @@
+   nsCOMPtr<nsIURI> mDocumentURI;
+   int32_t mWebViewThirdPartyCookiePolicy = 0;
+ #ifdef MOZ_WIDGET_ANDROID
+-  bool mIsWebViewAndroidResourceDocument = false;
++  nsCOMPtr<nsIURI> mWebViewFileDocumentURI;
+ #endif
+   Maybe<nsString> mDocumentTitle;
+
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1641,12 +1641,10 @@
+     // within nsCorsListenerProxy
+ #ifdef MOZ_WIDGET_ANDROID
+     // A WebView document may load a passive image from the same Android
+-    // content authority or packaged resource root. The parent authenticates
+-    // the current document and enforces the Android access checks.
++    // content authority, packaged resource root or file directory. The parent
++    // authenticates the current document and enforces Android access checks.
+     using Channel = GeckoViewContentChannel;
+-    const auto resource = Channel::GetAndroidResource(uri);
+-    const bool androidResource = resource != Channel::AndroidResource::None;
+-    if ((uri->SchemeIs("content") || androidResource) &&
++    if ((uri->SchemeIs("content") || uri->SchemeIs("file")) &&
+         loadInfo->GetExternalContentPolicyType() ==
+             ExtContentPolicy::TYPE_IMAGE) {
+       if (XRE_IsParentProcess()) {
+@@ -1659,8 +1657,10 @@
+         if (document &&
+             Channel::IsMarkedWebViewRequest(document->GetChannel())) {
+           auto* source = document->GetDocumentURI();
+-          if (androidResource ? resource == Channel::GetAndroidResource(source)
+-                              : Channel::SameContentAuthority(source, uri)) {
++          const bool allowed = uri->SchemeIs("file")
++                                   ? Channel::AllowsFileResource(source, uri)
++                                   : Channel::SameContentAuthority(source, uri);
++          if (allowed) {
+             return NS_OK;
+           }
+         }
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.cpp
+@@ -8,6 +8,8 @@
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Element.h"
+ #include "nsAtom.h"
++#include "nsIFile.h"
++#include "nsIFileURL.h"
+ #include "nsIMIMEService.h"
+ #include "nsServiceManagerUtils.h"
+ #include "nsIWritablePropertyBag2.h"
+@@ -48,6 +50,47 @@
+   return AndroidResource::None;
+ }
+
++bool GeckoViewContentChannel::IsOrdinaryFile(nsIURI* aURI) {
++  return aURI && aURI->SchemeIs("file") &&
++         StringBeginsWith(aURI->GetSpecOrDefault(), "file:///"_ns) &&
++         GetAndroidResource(aURI) == AndroidResource::None;
++}
++
++GeckoViewContentChannel::FileAccess GeckoViewContentChannel::GetFileAccess(
++    dom::BrowsingContext* aContext) {
++  int32_t policy = aContext ? aContext->Top()->GetWebViewFileAccessPolicy() : 0;
++  if (policy == 0) {
++    return FileAccess::Gecko;
++  }
++  return policy == 2 ? FileAccess::Allow : FileAccess::Block;
++}
++
++bool GeckoViewContentChannel::AllowsFileResource(nsIURI* aDocumentURI,
++                                                 nsIURI* aTargetURI) {
++  const auto kind = GetAndroidResource(aTargetURI);
++  if (kind != AndroidResource::None) {
++    return kind == GetAndroidResource(aDocumentURI);
++  }
++  if (!IsOrdinaryFile(aDocumentURI) || !IsOrdinaryFile(aTargetURI)) {
++    return false;
++  }
++  nsCOMPtr<nsIFileURL> document = do_QueryInterface(aDocumentURI);
++  nsCOMPtr<nsIFileURL> target = do_QueryInterface(aTargetURI);
++  nsCOMPtr<nsIFile> documentFile, targetFile, documentDirectory,
++      targetDirectory;
++  bool same = false;
++  return document && target &&
++         NS_SUCCEEDED(document->GetFile(getter_AddRefs(documentFile))) &&
++         NS_SUCCEEDED(target->GetFile(getter_AddRefs(targetFile))) &&
++         documentFile && targetFile &&
++         NS_SUCCEEDED(
++             documentFile->GetParent(getter_AddRefs(documentDirectory))) &&
++         NS_SUCCEEDED(targetFile->GetParent(getter_AddRefs(targetDirectory))) &&
++         documentDirectory && targetDirectory &&
++         NS_SUCCEEDED(documentDirectory->Equals(targetDirectory, &same)) &&
++         same;
++}
++
+ bool GeckoViewContentChannel::HasWebViewEmbedder(
+     dom::BrowsingContext* aContext) {
+   if (!aContext || !aContext->IsTopContent()) {
+@@ -116,7 +159,7 @@
+
+   nsAutoCString path;
+   auto resource = GetAndroidResource(uri, &path);
+-  if (resource != AndroidResource::None) {
++  if (uri->SchemeIs("file")) {
+     if (!IsMarkedWebViewRequest(this)) {
+       return NS_ERROR_FILE_ACCESS_DENIED;
+     }
+@@ -125,8 +168,17 @@
+     if (mime && NS_SUCCEEDED(mime->GetTypeFromURI(uri, type))) {
+       MOZ_TRY(SetContentType(type));
+     }
+-    return GeckoViewInputStream::OpenAndroidResource(
+-        resource == AndroidResource::Asset, path, aResult);
++    if (resource != AndroidResource::None) {
++      return GeckoViewInputStream::OpenAndroidResource(
++          resource == AndroidResource::Asset, path, aResult);
++    }
++    nsCOMPtr<nsIFileURL> fileURL = do_QueryInterface(uri);
++    NS_ENSURE_TRUE(fileURL && IsOrdinaryFile(uri), NS_ERROR_FILE_INVALID_PATH);
++    nsCOMPtr<nsIFile> file;
++    MOZ_TRY(fileURL->GetFile(getter_AddRefs(file)));
++    nsAutoString filePath;
++    MOZ_TRY(file->GetPath(filePath));
++    return GeckoViewInputStream::OpenOrdinaryFile(filePath, aResult);
+   }
+
+   nsAutoCString spec;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannel.h
++++ b/mobile/android/components/geckoview/GeckoViewContentChannel.h
+@@ -15,8 +15,12 @@
+  public:
+   explicit GeckoViewContentChannel(nsIURI* aUri);
+   enum class AndroidResource { None, Asset, Resource };
++  enum class FileAccess { Gecko, Block, Allow };
+   static AndroidResource GetAndroidResource(nsIURI* aURI,
+                                             nsACString* aPath = nullptr);
++  static bool IsOrdinaryFile(nsIURI* aURI);
++  static FileAccess GetFileAccess(mozilla::dom::BrowsingContext* aContext);
++  static bool AllowsFileResource(nsIURI* aDocumentURI, nsIURI* aTargetURI);
+   static bool HasWebViewEmbedder(mozilla::dom::BrowsingContext* aContext);
+   static bool WebViewContentAccessDenied(
+       mozilla::dom::BrowsingContext* aContext);
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -163,7 +163,9 @@
+   using Channel = GeckoViewContentChannel;
+   const auto resource = Channel::GetAndroidResource(uri);
+   const bool androidResource = resource != Channel::AndroidResource::None;
+-  if (!uri || (!uri->SchemeIs("content") && !androidResource)) {
++  const bool ordinaryFile = Channel::IsOrdinaryFile(uri);
++  const bool fileRequest = androidResource || ordinaryFile;
++  if (!uri || (!uri->SchemeIs("content") && !fileRequest)) {
+     rv = NS_ERROR_UNKNOWN_PROTOCOL;
+     return false;
+   }
+@@ -181,29 +183,20 @@
+     return false;
+   }
+
+-  nsCOMPtr<nsIIOService> ios(do_GetIOService(&rv));
+-  if (MOZ_UNLIKELY(NS_FAILED(rv))) {
+-    return false;
+-  }
+-
+-  nsCOMPtr<nsIChannel> channel;
+-  rv = NS_NewChannelInternal(getter_AddRefs(channel), uri, loadInfo, nullptr,
+-                             nullptr, nullptr, aArgs.loadFlags(), ios);
+-  if (MOZ_UNLIKELY(NS_FAILED(rv))) {
+-    return false;
+-  }
+-
+   // Never trust a renderer's claimed document URI or app authorization.
+   // Bind an image load to the current top document of the actual tab actor.
+   auto* context =
+       mBrowserParent ? mBrowserParent->GetBrowsingContext() : nullptr;
+-  if (!androidResource &&
+-      GeckoViewContentChannel::WebViewContentAccessDenied(context)) {
++  if ((!fileRequest && Channel::WebViewContentAccessDenied(context)) ||
++      (ordinaryFile &&
++       Channel::GetFileAccess(context) != Channel::FileAccess::Allow)) {
+     rv = NS_ERROR_FILE_ACCESS_DENIED;
+     return true;
+   }
+-  if (GeckoViewContentChannel::HasWebViewEmbedder(context) &&
+-      loadInfo->GetExternalContentPolicyType() == ExtContentPolicy::TYPE_IMAGE &&
++  bool allowed = false;
++  if (Channel::HasWebViewEmbedder(context) &&
++      loadInfo->GetExternalContentPolicyType() ==
++          ExtContentPolicy::TYPE_IMAGE &&
+       loadInfo->GetBrowsingContextID() == context->Id()) {
+     auto* window = context->GetCurrentWindowGlobal();
+     if (window && window->IsCurrentGlobal() &&
+@@ -211,21 +204,36 @@
+         window->GetContentParent() ==
+             static_cast<dom::ContentParent*>(Manager()->Manager()) &&
+         window->InnerWindowId() == loadInfo->GetInnerWindowID()) {
+-      bool allowed =
+-          androidResource
+-              ? window->IsWebViewAndroidResourceDocument() &&
+-                    Channel::GetAndroidResource(window->GetDocumentURI()) ==
+-                        resource
+-              : Channel::SameContentAuthority(window->GetDocumentURI(), uri);
+-      if (allowed) {
+-        rv = Channel::MarkWebViewRequest(channel);
+-        if (NS_FAILED(rv)) {
+-          return true;
+-        }
++      if (fileRequest) {
++        allowed = Channel::AllowsFileResource(
++            window->GetWebViewFileDocumentURI(), uri);
++      } else {
++        allowed = Channel::SameContentAuthority(window->GetDocumentURI(), uri);
+       }
+     }
+   }
+
++  if (fileRequest && !allowed) {
++    rv = NS_ERROR_FILE_ACCESS_DENIED;
++    return true;
++  }
++  nsCOMPtr<nsIIOService> ios(do_GetIOService(&rv));
++  if (MOZ_UNLIKELY(NS_FAILED(rv))) {
++    return true;
++  }
++  nsCOMPtr<nsIChannel> channel;
++  rv = NS_NewChannelInternal(getter_AddRefs(channel), uri, loadInfo, nullptr,
++                             nullptr, nullptr, aArgs.loadFlags(), ios);
++  if (MOZ_UNLIKELY(NS_FAILED(rv))) {
++    return true;
++  }
++  if (allowed) {
++    rv = Channel::MarkWebViewRequest(channel);
++    if (NS_FAILED(rv)) {
++      return true;
++    }
++  }
++
+   rv = channel->AsyncOpen(this);
+   if (MOZ_UNLIKELY(NS_FAILED(rv))) {
+     // A valid request can fail to open, for example if Android denies a URI
+--- a/mobile/android/components/geckoview/GeckoViewInputStream.cpp
++++ b/mobile/android/components/geckoview/GeckoViewInputStream.cpp
+@@ -26,6 +26,19 @@
+   return NS_OK;
+ }
+
++nsresult GeckoViewInputStream::OpenOrdinaryFile(const nsAString& aPath,
++                                                nsIInputStream** aResult) {
++  auto stream =
++      java::GeckoViewInputStream::OpenOrdinaryFile(jni::StringParam(aPath));
++  if (!stream) {
++    return NS_ERROR_FILE_NOT_FOUND;
++  }
++  RefPtr<GeckoViewInputStream> input =
++      new GeckoViewInputStream(std::move(stream));
++  input.forget(aResult);
++  return NS_OK;
++}
++
+ NS_IMETHODIMP
+ GeckoViewInputStream::Init(nsIURI* aUri) {
+   nsAutoCString scheme;
+--- a/mobile/android/components/geckoview/GeckoViewInputStream.h
++++ b/mobile/android/components/geckoview/GeckoViewInputStream.h
+@@ -19,6 +19,8 @@
+   GeckoViewInputStream() = default;
+   static nsresult OpenAndroidResource(bool aAsset, const nsACString& aPath,
+                                       nsIInputStream** aResult);
++  static nsresult OpenOrdinaryFile(const nsAString& aPath,
++                                   nsIInputStream** aResult);
+
+   bool IsClosed() const;
+
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoViewInputStream.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoViewInputStream.java
+@@ -8,12 +8,17 @@
+ import android.content.ContextWrapper;
+ import android.content.res.Resources;
+ import android.net.Uri;
++import android.os.ParcelFileDescriptor;
++import android.system.ErrnoException;
++import android.system.Os;
++import android.system.OsConstants;
+ import android.util.Log;
+ import androidx.annotation.AnyThread;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
+ import java.io.IOException;
+ import java.io.InputStream;
++import java.io.FileDescriptor;
+ import java.nio.ByteBuffer;
+ import java.nio.channels.Channels;
+ import java.nio.channels.ReadableByteChannel;
+@@ -115,6 +120,43 @@
+     }
+   }
+
++  /** Open a parent-authorized ordinary file for the WebView compatibility channel. */
++  @WrapForJNI
++  private static @Nullable GeckoViewInputStream openOrdinaryFile(
++      final @NonNull String absolutePath) {
++    if (absolutePath == null || !absolutePath.startsWith("/")
++        || absolutePath.indexOf('\0') >= 0) {
++      return null;
++    }
++
++    FileDescriptor descriptor = null;
++    try {
++      descriptor = Os.open(absolutePath, OsConstants.O_RDONLY | OsConstants.O_NOFOLLOW
++          | OsConstants.O_NONBLOCK | OsConstants.O_CLOEXEC, 0);
++      final android.system.StructStat stat = Os.fstat(descriptor);
++      if (!OsConstants.S_ISREG(stat.st_mode)) {
++        return null;
++      }
++
++      final ParcelFileDescriptor duplicate = ParcelFileDescriptor.dup(descriptor);
++      final InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(duplicate);
++      final GeckoViewInputStream result = new GeckoViewInputStream();
++      result.setInputStream(input);
++      return result;
++    } catch (final ErrnoException | IOException | SecurityException | IllegalArgumentException error) {
++      Log.w(LOGTAG, "Cannot open authorized ordinary file", error);
++      return null;
++    } finally {
++      if (descriptor != null) {
++        try {
++          Os.close(descriptor);
++        } catch (final ErrnoException closeError) {
++          Log.w(LOGTAG, "Cannot close ordinary file descriptor", closeError);
++        }
++      }
++    }
++  }
++
+   /** Decode URL path segments while preventing encoded path-boundary traversal. */
+   private static @Nullable String[] decodePath(final @NonNull String encodedPath) {
+     if (encodedPath.startsWith("/") || encodedPath.endsWith("/")) {
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -979,8 +979,9 @@
+   }
+
+ #ifdef MOZ_WIDGET_ANDROID
++  using Channel = GeckoViewContentChannel;
+   if (aLoadState->URI()->SchemeIs("content") &&
+-      GeckoViewContentChannel::WebViewContentAccessDenied(documentContext)) {
++      Channel::WebViewContentAccessDenied(documentContext)) {
+     *aRv = NS_ERROR_FILE_ACCESS_DENIED;
+     mParentChannelListener = nullptr;
+     mChannel = nullptr;
+@@ -988,19 +989,28 @@
+   }
+   // Only a validated chrome-initiated top-level load can use the WebView
+   // content or packaged Android resource stream.
+-  const bool androidResource =
+-      GeckoViewContentChannel::GetAndroidResource(aLoadState->URI()) !=
+-      GeckoViewContentChannel::AndroidResource::None;
+-  if ((aLoadState->URI()->SchemeIs("content") || androidResource) &&
+-      GeckoViewContentChannel::HasWebViewEmbedder(documentContext) &&
++  const auto filePolicy = Channel::GetFileAccess(documentContext);
++  const bool ordinaryFile = Channel::IsOrdinaryFile(aLoadState->URI()) &&
++                            filePolicy != Channel::FileAccess::Gecko;
++  if (ordinaryFile && filePolicy == Channel::FileAccess::Block) {
++    *aRv = NS_ERROR_FILE_ACCESS_DENIED;
++    mParentChannelListener = nullptr;
++    mChannel = nullptr;
++    return nullptr;
++  }
++  const bool fileDocument =
++      ordinaryFile || Channel::GetAndroidResource(aLoadState->URI()) !=
++                          Channel::AndroidResource::None;
++  if ((aLoadState->URI()->SchemeIs("content") || fileDocument) &&
++      Channel::HasWebViewEmbedder(documentContext) &&
+       aLoadState->TriggeringPrincipal() &&
+       aLoadState->TriggeringPrincipal()->IsSystemPrincipal() &&
+       !aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL) &&
+       aLoadState->GetEffectiveTriggeringRemoteType().IsNotRemote()) {
+-    if (androidResource) {
++    if (fileDocument) {
+       aLoadInfo->ResetSandboxedNullPrincipalID();
+     }
+-    *aRv = GeckoViewContentChannel::MarkWebViewRequest(mChannel);
++    *aRv = Channel::MarkWebViewRequest(mChannel);
+     if (NS_FAILED(*aRv)) {
+       mParentChannelListener = nullptr;
+       mChannel = nullptr;
+@@ -3083,19 +3093,21 @@
+ #ifdef MOZ_WIDGET_ANDROID
+   if (mIsDocumentLoad &&
+       GeckoViewContentChannel::HasWebViewEmbedder(loadingContext)) {
+-    loadingContext->mPendingWebViewAndroidResourcePrincipal = nullptr;
++    loadingContext->mPendingWebViewFilePrincipal = nullptr;
++    loadingContext->mPendingWebViewFileURI = nullptr;
+     if (GeckoViewContentChannel::IsMarkedWebViewRequest(mChannel)) {
+       nsCOMPtr<nsIURI> uri;
+       nsresult status = NS_ERROR_FAILURE;
+       mChannel->GetURI(getter_AddRefs(uri));
+       mChannel->GetStatus(&status);
+-      if (NS_SUCCEEDED(status) &&
+-          GeckoViewContentChannel::GetAndroidResource(uri) !=
+-              GeckoViewContentChannel::AndroidResource::None) {
+-        nsContentUtils::GetSecurityManager()->GetChannelResultPrincipal(
+-            mChannel,
+-            getter_AddRefs(
+-                loadingContext->mPendingWebViewAndroidResourcePrincipal));
++      if (NS_SUCCEEDED(status) && uri && uri->SchemeIs("file")) {
++        nsresult principalResult =
++            nsContentUtils::GetSecurityManager()->GetChannelResultPrincipal(
++                mChannel,
++                getter_AddRefs(loadingContext->mPendingWebViewFilePrincipal));
++        if (NS_SUCCEEDED(principalResult)) {
++          loadingContext->mPendingWebViewFileURI = uri;
++        }
+       }
+     }
+   }
+--- a/netwerk/protocol/file/nsFileProtocolHandler.cpp
++++ b/netwerk/protocol/file/nsFileProtocolHandler.cpp
+@@ -13,6 +13,7 @@
+ #include "nsURLHelper.h"
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "GeckoViewContentChannel.h"
++#  include "mozilla/dom/BrowsingContext.h"
+ #  include "mozilla/net/GeckoViewContentChannelChild.h"
+ #  include "nsXULAppAPI.h"
+ #endif
+@@ -184,8 +185,12 @@
+   }
+
+ #ifdef MOZ_WIDGET_ANDROID
+-  if (GeckoViewContentChannel::GetAndroidResource(uri) !=
+-      GeckoViewContentChannel::AndroidResource::None) {
++  using Channel = GeckoViewContentChannel;
++  RefPtr<mozilla::dom::BrowsingContext> context;
++  aLoadInfo->GetBrowsingContext(getter_AddRefs(context));
++  if (Channel::GetAndroidResource(uri) != Channel::AndroidResource::None ||
++      (Channel::IsOrdinaryFile(uri) &&
++       Channel::GetFileAccess(context) != Channel::FileAccess::Gecko)) {
+     RefPtr<nsBaseChannel> channel;
+     if (XRE_IsParentProcess()) {
+       channel = new GeckoViewContentChannel(uri);

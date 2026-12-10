@@ -45,6 +45,37 @@ def validate(result, events, extras):
     return errors
 
 
+def validate_inline_image(result, events, extras, original_url):
+    if not result.get("passed"):
+        return [result.get("detail", "inline content image instrumentation failed")]
+    origin = extras["baseUrl"]
+    path = f"/local-content/{result['token']}/blocked-content/"
+    url = origin + path
+    errors = []
+    for phase, inline, title, original in (
+        ("inlineContentImageAppInline", True, "app inline content 世界", original_url),
+        ("inlineContentImageOrdinary", False, "network document", url),
+    ):
+        observation = result.get(phase, {})
+        doc = observation.get("document") or {}
+        if (observation.get("url") != url or observation.get("callbackUrl") != url
+                or observation.get("originalUrl") != original or doc.get("href") != url
+                or doc.get("origin") != origin or doc.get("realmOrigin") != origin or doc.get("text") != title):
+            errors.append(f"{phase} did not retain the expected document and its metadata")
+        opens = observation.get("providerImageOpens", -1)
+        if doc.get("imageNaturalWidth") != int(inline) or (opens < 1 if inline else opens != 0):
+            errors.append(f"{phase} did not enforce private image access")
+    callbacks = [{"phase": phase, "kind": kind, "url": url, "owner": True, "onUi": True}
+                 for phase in ("inlineContentImageAppInline", "inlineContentImageOrdinary")
+                 for kind in ("pageStarted", "pageFinished")]
+    if result.get("callbacks") != callbacks:
+        errors.append("inline content image callback trace mismatch")
+    expected = [{"method": "GET", "path": path, "host": origin.split("://", 1)[1], "referer": None}]
+    if events != expected:
+        errors.append("only the ordinary document should make a fixture request")
+    return errors
+
+
 def validate_access(result, events):
     if result.get("status") != "passed":
         return ["instrumentation did not pass"]

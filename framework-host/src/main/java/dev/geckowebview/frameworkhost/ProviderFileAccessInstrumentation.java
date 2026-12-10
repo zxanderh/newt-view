@@ -152,8 +152,12 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             result.put("targetSdk", getTargetContext().getApplicationInfo().targetSdkVersion);
             fixture = new File(getTargetContext().getCacheDir(), "file-access-probe-" + UUID.randomUUID());
             require(fixture.mkdirs(), "Unable to create fixture directory");
-            write(new File(fixture, "index.html"), ("<!doctype html><meta charset='utf-8'>"
+            byte[] page = ("<!doctype html><meta charset='utf-8'>"
                 + "<p id='unicode'>app file access 世界</p><img id='relative' src='relative.png'>")
+                .getBytes(StandardCharsets.UTF_8);
+            write(new File(fixture, "index.html"), page);
+            File after = new File(fixture, "after.html");
+            write(after, "<!doctype html><meta charset='utf-8'><p>new file sentinel 世界</p>"
                 .getBytes(StandardCharsets.UTF_8));
             write(new File(fixture, "relative.png"), PNG);
             String uri = Uri.fromFile(new File(fixture, "index.html")).toString();
@@ -168,10 +172,9 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             result.put("fileEnabledSetting", accessSetting(true));
             result.put("fileEnabled", loadFile("fileEnabled", uri));
 
-            startFreshView();
             phase = "fileDisabledAgain";
             result.put("fileDisabledAgainSetting", accessSetting(false));
-            result.put("fileDisabledAgain", loadFile("fileDisabledAgain", uri));
+            result.put("fileDisabledAgain", loadFile("fileDisabledAgain", Uri.fromFile(after).toString()));
             result.put("fixtureUri", uri).put("status", "passed");
             passed = true;
         } catch (Throwable error) {
@@ -181,6 +184,7 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             if (activity != null) try { ui(activity::finish); } catch (Throwable ignored) { }
             if (fixture != null) {
                 new File(fixture, "index.html").delete();
+                new File(fixture, "after.html").delete();
                 new File(fixture, "relative.png").delete();
                 boolean removed = fixture.delete();
                 passed &= removed;

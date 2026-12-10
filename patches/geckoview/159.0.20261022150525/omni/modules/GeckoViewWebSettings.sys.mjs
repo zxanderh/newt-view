@@ -76,6 +76,9 @@ export class GeckoViewWebSettings extends GeckoViewModule {
     if (typeof data.domStorageEnabled === "boolean" && !("webViewLocalStorageEnabled" in top)) {
       throw new Error("Native DOM storage capability is missing");
     }
+    if (typeof data.allowFileAccess === "boolean" && !("webViewFileAccessPolicy" in top)) {
+      throw new Error("Native file access capability is missing");
+    }
     if (typeof data.reuseTopLevelWindow === "boolean") {
       if (!("webViewReuseTopLevelWindow" in top)) {
         throw new Error("Native single-window capability is missing");
@@ -84,6 +87,9 @@ export class GeckoViewWebSettings extends GeckoViewModule {
     }
     if (typeof data.allowContentAccess === "boolean") {
       this.browser.setAttribute("geckoview-android-webview-content", String(data.allowContentAccess));
+    }
+    if (typeof data.allowFileAccess === "boolean") {
+      top.webViewFileAccessPolicy = data.allowFileAccess ? 2 : 1;
     }
     top.textZoom = data.textZoom / 100;
     if (nativeImagePolicy) top.webViewLoadsImages = data.loadsImages === true;
