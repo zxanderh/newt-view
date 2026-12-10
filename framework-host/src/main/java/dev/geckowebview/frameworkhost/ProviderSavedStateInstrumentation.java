@@ -190,6 +190,14 @@ public final class ProviderSavedStateInstrumentation extends Instrumentation {
                     try { outcome.put("return", JSONObject.wrap(history(malformed.restoreState(invalid)))); }
                     catch (Throwable error) { outcome.put("exceptionClass", error.getClass().getName()); }
                     outcome.put("view", viewObservation(malformed));
+                    Bundle truncated = new Bundle();
+                    for (String key : saved.keySet()) {
+                        if (saved.get(key) instanceof byte[]) truncated.putByteArray(key, new byte[] {0, 1, 2});
+                    }
+                    if (!truncated.isEmpty()) {
+                        outcome.put("truncatedReturn", JSONObject.wrap(history(malformed.restoreState(truncated))));
+                        outcome.put("truncatedView", viewObservation(malformed));
+                    }
                     bad.set(outcome);
                 } catch (Exception error) { throw new RuntimeException(error); }
             });

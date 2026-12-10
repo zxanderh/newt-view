@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
@@ -64,6 +65,7 @@ import org.mozilla.geckoview.WebViewEmbeddingCapabilities;
 
 /** WebViewProvider facade around a GeckoView child of the real framework WebView. */
 public final class GeckoViewBackend implements InvocationHandler {
+    private static final String SAVED_HISTORY = "dev.geckowebview.SAVED_HISTORY";
     private static final String JAVASCRIPT_URL_PREFIX = "javascript:";
     private static final String SCROLL_METRICS_EVENT = "GeckoView:WebViewScrollMetrics";
     // MOZILLA_PKIX_ERROR_ADDITIONAL_POLICY_CONSTRAINT_FAILED in the pinned Gecko.
@@ -113,6 +115,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     private int historyIndex = -1;
     private int historySize;
     private HistorySnapshot historySnapshot = HistorySnapshot.empty();
+    private GeckoResult<Void> historyRestore;
     private int historyClearGeneration;
     private boolean paused;
     private boolean destroyed;
@@ -123,7 +126,7 @@ public final class GeckoViewBackend implements InvocationHandler {
     private boolean javascriptDocumentReplacement;
     // Session history events arrive on the WebView creator Looper.
     private final BundleEventListener historyStateListener = (event, data, callback) -> {
-        if (destroyed || data.getInt("clearGeneration") != historyClearGeneration) return;
+        if (destroyed || historyRestore != null || data.getInt("clearGeneration") != historyClearGeneration) return;
         int index = data.getInt("index");
         int count = data.getInt("count");
         historySize = Math.max(0, count);
@@ -401,6 +404,8 @@ public final class GeckoViewBackend implements InvocationHandler {
             return null;
         }
         if ("copyBackForwardList".equals(name)) return historySnapshot.copy();
+        if ("saveState".equals(name)) return saveHistory((Bundle) args[0]);
+        if ("restoreState".equals(name)) return restoreHistory((Bundle) args[0]);
         if ("clearHistory".equals(name)) { clearHistory(); return null; }
         if ("getUrl".equals(name)) return currentUrl;
         if ("getOriginalUrl".equals(name)) return originalUrl;
@@ -991,9 +996,71 @@ public final class GeckoViewBackend implements InvocationHandler {
         final long generation = ++navigationGeneration;
         final GeckoResult<Void> storageBarrier = GeckoWebStorage.pendingClear();
         final GeckoResult<Void> cookieBarrier = pendingCookiePolicy();
+        final GeckoResult<Void> restoreBarrier = historyRestore;
         awaitNavigationBarrier(settings.pendingApply(), uri, generation, "Settings update failed", () ->
             awaitNavigationBarrier(cookieBarrier, uri, generation, "Cookie policy update failed", () ->
-                awaitNavigationBarrier(storageBarrier, uri, generation, "Storage deletion failed", operation)));
+                awaitNavigationBarrier(storageBarrier, uri, generation, "Storage deletion failed", () ->
+                    awaitNavigationBarrier(restoreBarrier, uri, generation, "History restore failed", operation))));
+    }
+
+    private HistorySnapshot saveHistory(Bundle output) {
+        requireSession();
+        if (output == null || historySnapshot.getCurrentIndex() < 0) return null;
+        try {
+            output.putByteArray(SAVED_HISTORY, WebViewSavedHistory.encode(historySnapshot));
+            return historySnapshot.copy();
+        } catch (IllegalArgumentException error) {
+            return null;
+        }
+    }
+
+    private HistorySnapshot restoreHistory(Bundle input) {
+        requireSession();
+        if (input == null || historyRestore != null || historySnapshot.getSize() != 0) return null;
+        final HistorySnapshot restored;
+        try {
+            restored = WebViewSavedHistory.decode(input.getByteArray(SAVED_HISTORY));
+        } catch (RuntimeException invalidState) {
+            return null;
+        }
+        if (restored == null || restored.getCurrentIndex() < 0) return null;
+
+        ensureSessionOpen();
+        final long generation = ++navigationGeneration;
+        final android.webkit.WebHistoryItem current = restored.getCurrentItem();
+        historySnapshot = restored;
+        historyIndex = restored.getCurrentIndex();
+        historySize = restored.getSize();
+        canGoBack = historyIndex > 0;
+        canGoForward = historyIndex + 1 < historySize;
+        currentUrl = current.getUrl();
+        originalUrl = current.getOriginalUrl();
+        title = current.getTitle();
+
+        final GeckoResult<Void> complete = new GeckoResult<>();
+        historyRestore = complete;
+        session.getWebViewEventDispatcher().queryVoid("GeckoView:RestoreWebViewHistory",
+                WebViewSavedHistory.engineHistory(restored))
+            .withHandler(callbackHandler).then(value -> {
+                historyRestore = null;
+                complete.complete(null);
+                return null;
+            }, error -> {
+                historyRestore = null;
+                if (!destroyed) {
+                    historySnapshot = HistorySnapshot.empty();
+                    historyIndex = -1;
+                    historySize = 0;
+                    canGoBack = canGoForward = false;
+                    currentUrl = originalUrl = title = null;
+                    if (generation == navigationGeneration) {
+                        reportPreparationFailure(current.getUrl(), generation, "History restore failed");
+                    }
+                }
+                complete.complete(null);
+                return null;
+            });
+        return restored.copy();
     }
 
     private void awaitNavigationBarrier(GeckoResult<Void> barrier, String uri,

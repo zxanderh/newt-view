@@ -269,6 +269,9 @@ def run_saved_state_scenario(device, extras, out, label):
     if ("return" not in malformed or malformed["return"] is not None
             or malformed.get("view", {}).get("history") != {"size": 0, "currentIndex": -1, "items": []}):
         errors.append("malformed Bundle did not leave an empty view")
+    if ("truncatedReturn" not in malformed or malformed["truncatedReturn"] is not None
+            or malformed.get("truncatedView", {}).get("history") != {"size": 0, "currentIndex": -1, "items": []}):
+        errors.append("truncated saved state did not leave an empty view")
     result["checks"] = {"savedState": {"passed": not errors, "errors": errors}}
     result["passed"] = not errors
     if errors:

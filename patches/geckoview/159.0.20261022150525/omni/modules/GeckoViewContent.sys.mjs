@@ -13,6 +13,7 @@ export class GeckoViewContent extends GeckoViewModule {
       "GeckoView:DisplayMatches",
       "GeckoView:FindInPage",
       "GeckoView:RestoreState",
+      "GeckoView:RestoreWebViewHistory",
       "GeckoView:ContainsFormData",
       "GeckoView:ProcessBackPressed",
       "GeckoView:ScrollBy",
@@ -196,6 +197,45 @@ export class GeckoViewContent extends GeckoViewModule {
     );
   }
 
+  async _restoreWebViewHistory(data, callback) {
+    try {
+      const { entries, index } = data;
+      if (!this.settings.webViewInitialSettings || !Array.isArray(entries) ||
+          entries.length === 0 || entries.length > 512 ||
+          !Number.isInteger(index) || index < 1 || index > entries.length) {
+        throw new Error("Invalid WebView history");
+      }
+      const { E10SUtils } = ChromeUtils.importESModule("resource://gre/modules/E10SUtils.sys.mjs");
+      const originAttributes = this.browser.browsingContext.originAttributes;
+      const parseWebURI = value => {
+        if (typeof value !== "string") {
+          throw new Error("Invalid saved history URL");
+        }
+        const uri = Services.io.newURI(value);
+        if ((!uri.schemeIs("http") && !uri.schemeIs("https")) || !uri.host || uri.userPass) {
+          throw new Error("Invalid saved history URL");
+        }
+        return uri;
+      };
+      const sanitized = entries.map(({ url, originalURI, title }) => {
+        const current = parseWebURI(url);
+        const principal = Services.scriptSecurityManager.createContentPrincipal(current, originAttributes);
+        return {
+          url: current.spec,
+          ...(originalURI == null ? {} : { originalURI: parseWebURI(originalURI).spec }),
+          title: typeof title === "string" ? title : "",
+          triggeringPrincipal_base64: E10SUtils.serializePrincipal(principal),
+        };
+      });
+      await this.actor.restoreState({
+        history: { entries: sanitized, index, requestedIndex: index, fromIdx: -1 },
+      });
+      callback.onSuccess();
+    } catch (error) {
+      callback.onError(String(error));
+    }
+  }
+
   // Bundle event handler.
   onEvent(aEvent, aData, aCallback) {
     debug`onEvent: event=${aEvent}, data=${aData}`;
@@ -301,6 +341,9 @@ export class GeckoViewContent extends GeckoViewModule {
         break;
       case "GeckoView:RestoreState":
         this.actor.restoreState(aData);
+        break;
+      case "GeckoView:RestoreWebViewHistory":
+        this._restoreWebViewHistory(aData, aCallback);
         break;
       case "GeckoView:ContainsFormData":
         this._containsFormData(aCallback);
