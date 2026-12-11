@@ -234,6 +234,19 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path == "/android-packaged-frame-control":
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if (set(params) != {"token"} or len(params["token"]) != 1
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", params["token"][0])):
+                self._send(400, b"Invalid packaged frame control arguments")
+                return
+            token = params["token"][0]
+            body = ("<!doctype html><meta charset=utf-8><title>Packaged frame network control</title>"
+                    "<iframe id=frame></iframe><script>const frame=document.getElementById('frame');"
+                    "addEventListener('message', e=>{if(e.source===frame.contentWindow)window.__frameReport=e.data;});"
+                    f"frame.src='file:///android_asset/p07/frames/child.html?token={token}';</script>")
+            self._send(200, body.encode())
+            return
         if parsed.path == "/android-packaged-active-control":
             if parsed.query or parsed.fragment:
                 self._send(400, b"Invalid packaged resource control arguments")

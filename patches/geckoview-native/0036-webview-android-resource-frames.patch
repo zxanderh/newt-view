@@ -1,0 +1,141 @@
+--- a/dom/base/nsFrameLoader.cpp
++++ b/dom/base/nsFrameLoader.cpp
+@@ -25,6 +25,9 @@
+ #include "mozilla/HTMLEditor.h"
+ #include "mozilla/NullPrincipal.h"
+ #include "mozilla/Preferences.h"
++#ifdef MOZ_WIDGET_ANDROID
++#  include "GeckoViewContentChannel.h"
++#endif
+ #include "mozilla/PresShell.h"
+ #include "mozilla/PresShellInlines.h"
+ #include "mozilla/ProcessPriorityManager.h"
+@@ -799,12 +802,24 @@
+       (aTriggeringPrincipal ? aTriggeringPrincipal
+                             : mOwnerContent->NodePrincipal());
+
+-  // Check if we are allowed to load absURL
+-  nsresult rv = secMan->CheckLoadURIWithPrincipal(
+-      principal, aURI, nsIScriptSecurityManager::STANDARD,
+-      mOwnerContent->OwnerDoc()->InnerWindowID());
+-  if (NS_FAILED(rv)) {
+-    return rv;  // We're not
++  bool packagedFrame = false;
++#ifdef MOZ_WIDGET_ANDROID
++  if (XRE_IsContentProcess()) {
++    using Channel = GeckoViewContentChannel;
++    Document* owner = mOwnerContent->OwnerDoc();
++    packagedFrame =
++        Channel::GetAndroidResource(aURI) != Channel::AndroidResource::None &&
++        principal->Equals(owner->NodePrincipal()) &&
++        Channel::IsMarkedWebViewRequest(owner->GetChannel()) &&
++        Channel::AllowsFileResource(owner->GetDocumentURI(), aURI);
++  }
++#endif
++  // The parent authenticates the packaged document before opening its frame.
++  if (!packagedFrame) {
++    nsresult rv = secMan->CheckLoadURIWithPrincipal(
++        principal, aURI, nsIScriptSecurityManager::STANDARD,
++        mOwnerContent->OwnerDoc()->InnerWindowID());
++    NS_ENSURE_SUCCESS(rv, rv);
+   }
+
+   // Bail out if this is an infinite recursion scenario
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1424,6 +1424,17 @@
+                            &localFile);
+   NS_ENSURE_SUCCESS(rv, rv);
+   if (localFile) {
++#ifdef MOZ_WIDGET_ANDROID
++    // The parent only marks a packaged subframe after checking the embedding
++    // window's current principal and its packaged document scope.
++    using Channel = GeckoViewContentChannel;
++    if (XRE_IsParentProcess() &&
++        contentPolicyType == ExtContentPolicy::TYPE_SUBDOCUMENT &&
++        Channel::GetAndroidResource(finalURI) != Channel::AndroidResource::None &&
++        Channel::IsMarkedWebViewRequest(aChannel)) {
++      return NS_OK;
++    }
++#endif
+     NS_WARNING(
+         nsPrintfCString(
+             "Blocking document load of file URI (%s) from web content process",
+@@ -1641,15 +1652,16 @@
+     // within nsCorsListenerProxy
+ #ifdef MOZ_WIDGET_ANDROID
+     // The parent authenticates the current WebView document and its file
+-    // resource scope before opening an image or a packaged script or sheet.
++    // resource scope before opening an image or a packaged subresource.
+     using Channel = GeckoViewContentChannel;
+     const auto type = loadInfo->GetExternalContentPolicyType();
+-    const bool packagedActive =
++    const bool packagedResource =
+         Channel::GetAndroidResource(uri) != Channel::AndroidResource::None &&
+         (type == ExtContentPolicy::TYPE_SCRIPT ||
+-         type == ExtContentPolicy::TYPE_STYLESHEET);
++         type == ExtContentPolicy::TYPE_STYLESHEET ||
++         type == ExtContentPolicy::TYPE_SUBDOCUMENT);
+     if ((uri->SchemeIs("content") || uri->SchemeIs("file")) &&
+-        (type == ExtContentPolicy::TYPE_IMAGE || packagedActive)) {
++        (type == ExtContentPolicy::TYPE_IMAGE || packagedResource)) {
+       if (XRE_IsParentProcess()) {
+         if (Channel::IsMarkedWebViewRequest(aChannel)) {
+           return NS_OK;
+--- a/netwerk/ipc/DocumentLoadListener.cpp
++++ b/netwerk/ipc/DocumentLoadListener.cpp
+@@ -994,8 +994,7 @@
+     mChannel = nullptr;
+     return nullptr;
+   }
+-  // Only a validated chrome-initiated top-level load can use the WebView
+-  // content or packaged Android resource stream.
++  // Match app-directed loads and frames embedded by a current packaged page.
+   const auto filePolicy = Channel::GetFileAccess(documentContext);
+   const bool ordinaryFile = Channel::IsOrdinaryFile(aLoadState->URI()) &&
+                             filePolicy != Channel::FileAccess::Gecko;
+@@ -1005,15 +1004,30 @@
+     mChannel = nullptr;
+     return nullptr;
+   }
+-  const bool fileDocument =
+-      ordinaryFile || Channel::GetAndroidResource(aLoadState->URI()) !=
+-                          Channel::AndroidResource::None;
+-  if ((aLoadState->URI()->SchemeIs("content") || fileDocument) &&
++  const bool packagedDocument = Channel::GetAndroidResource(aLoadState->URI()) !=
++                                Channel::AndroidResource::None;
++  const bool fileDocument = ordinaryFile || packagedDocument;
++  const bool appDirected =
++      (aLoadState->URI()->SchemeIs("content") || fileDocument) &&
+       Channel::HasWebViewEmbedder(documentContext) &&
+       aLoadState->TriggeringPrincipal() &&
+       aLoadState->TriggeringPrincipal()->IsSystemPrincipal() &&
+       !aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL) &&
+-      aLoadState->GetEffectiveTriggeringRemoteType().IsNotRemote()) {
++      aLoadState->GetEffectiveTriggeringRemoteType().IsNotRemote();
++  bool packagedFrame = false;
++  if (packagedDocument && mIsDocumentLoad && documentContext &&
++      aLoadInfo->GetExternalContentPolicyType() ==
++          ExtContentPolicy::TYPE_SUBDOCUMENT &&
++      Channel::HasWebViewEmbedder(documentContext->Top())) {
++    auto* parent = documentContext->GetParentWindowContext();
++    nsIPrincipal* triggering = aLoadState->TriggeringPrincipal();
++    packagedFrame = parent && parent->IsCurrentGlobal() &&
++                    parent->GetContentParent() == aContentParent && triggering &&
++                    triggering->Equals(parent->DocumentPrincipal()) &&
++                    Channel::AllowsFileResource(parent->GetWebViewFileDocumentURI(),
++                                                aLoadState->URI());
++  }
++  if (appDirected || packagedFrame) {
+     if (fileDocument) {
+       aLoadInfo->ResetSandboxedNullPrincipalID();
+     }
+@@ -3101,7 +3115,7 @@
+
+ #ifdef MOZ_WIDGET_ANDROID
+   if (mIsDocumentLoad &&
+-      GeckoViewContentChannel::HasWebViewEmbedder(loadingContext)) {
++      GeckoViewContentChannel::HasWebViewEmbedder(loadingContext->Top())) {
+     loadingContext->mPendingWebViewFilePrincipal = nullptr;
+     loadingContext->mPendingWebViewFileURI = nullptr;
+     if (GeckoViewContentChannel::IsMarkedWebViewRequest(mChannel)) {

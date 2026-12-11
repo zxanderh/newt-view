@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Packaged asset frame parent</title>
+<p id="parent">Android asset frame parent 世界</p>
+<iframe id="frame"></iframe>
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("token");
+  const frame = document.getElementById("frame");
+  window.__frameReport = null;
+  addEventListener("message", event => {
+    if (event.source === frame.contentWindow && event.data?.marker === "p07-packaged-frame"
+        && event.data.token === token) window.__frameReport = event.data;
+  });
+  frame.src = "child.html?token=" + encodeURIComponent(token);
+})();
+</script>

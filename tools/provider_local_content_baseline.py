@@ -366,6 +366,62 @@ def run_android_resource_scenario(device, extras, out, label, baseline=None):
     return report
 
 
+def run_android_resource_frames_scenario(device, extras, out, label):
+    """Check app-owned packaged frames and deny the same frame to an HTTP document."""
+    args = {**extras, "packagedResourceFrames": "true"}
+    evidence = device.run_instrumentation(PACKAGE, ANDROID_RESOURCE_COMPONENT, args, out, label, timeout=65)
+    errors = []
+    cases = evidence.get("cases")
+    if not evidence.get("passed"):
+        errors.append(evidence.get("detail", "Android packaged frame instrumentation did not pass"))
+    if not isinstance(cases, dict):
+        errors.append("packaged frame cases missing")
+        cases = {}
+    frame_pages = {
+        "assetFrame": ("file:///android_asset/p07/frames/index.html",
+                       "file:///android_asset/p07/frames/child.html", "Android asset frame child 世界"),
+        "resourceFrame": ("file:///android_res/raw/p07_resource_frames_page.html",
+                           "file:///android_res/raw/p07_resource_frames_child.html", "Android resource frame child 世界"),
+        "httpFrameControl": (extras["baseUrl"] + "/android-packaged-frame-control", None, None),
+    }
+    for name, (top_url, child_url, child_text) in frame_pages.items():
+        item = cases.get(name)
+        if not isinstance(item, dict) or not isinstance(item.get("token"), str):
+            errors.append(f"incomplete packaged frame observation: {name}")
+            continue
+        token = item["token"]
+        expected_top = f"{top_url}?token={token}"
+        state = item.get("state") or {}
+        top = state.get("top", {})
+        expected_callbacks = [{"phase": name, "kind": kind, "url": expected_top, "owner": True, "onUi": True}
+                              for kind in ("pageStarted", "pageFinished")]
+        if (item.get("inputUrl") != expected_top or top.get("href") != expected_top
+                or item.get("terminalKind") != "pageFinished" or item.get("callbacks") != expected_callbacks):
+            errors.append(f"wrong top-frame load or callbacks: {name}")
+        if child_url is None:
+            requests = item.get("requests", [])
+            request = {"phase": name, "url": expected_top, "mainFrame": True, "owner": True}
+            if (item.get("postMessageReceived") is not False or state.get("childMessage") is not None
+                    or request not in requests or any(x.get("url", "").startswith("file:") for x in requests)):
+                errors.append("HTTP document reached the packaged child or its file request")
+            continue
+        child = state.get("childMessage") or {}
+        if (item.get("postMessageReceived") is not True or child.get("href") != f"{child_url}?token={token}"
+                or child.get("text") != child_text or item.get("requests") != []):
+            errors.append(f"packaged child did not load at its app-owned URL: {name}")
+        for document in (top, child):
+            if (document.get("origin") != "file://" or document.get("selfOrigin") != "null"
+                    or document.get("secureContext") is not True):
+                errors.append(f"packaged document origin or secure context differs: {name}")
+        access = state.get("topAccess", {})
+        if access.get("allowed") is not False or access.get("error") != "SecurityError":
+            errors.append(f"packaged parent could read its opaque frame: {name}")
+    report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
+              "checks": {"packagedResourceFrames": {"passed": not errors, "errors": errors}}}
+    (out / f"{label}-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
 def run_file_access_scenario(device, extras, out, label, baseline=None):
     evidence = device.run_instrumentation(PACKAGE, FILE_ACCESS_COMPONENT, extras, out, label, timeout=60)
     errors = []

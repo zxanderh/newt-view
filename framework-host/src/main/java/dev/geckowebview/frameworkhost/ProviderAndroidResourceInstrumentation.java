@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -21,6 +22,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.json.JSONTokener;
+import java.util.UUID;
 
 /** Stock-first observations for app-owned android_asset and android_res file URLs. */
 public final class ProviderAndroidResourceInstrumentation extends Instrumentation {
@@ -34,6 +36,7 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
     private String expectedProvider;
     private String baseUrl;
     private boolean packagedActiveResources;
+    private boolean packagedResourceFrames;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
@@ -41,6 +44,8 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
         baseUrl = args == null ? null : args.getString("baseUrl");
         packagedActiveResources = args != null
             && Boolean.parseBoolean(args.getString("packagedActiveResources"));
+        packagedResourceFrames = args != null
+            && Boolean.parseBoolean(args.getString("packagedResourceFrames"));
         start();
     }
 
@@ -196,44 +201,62 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
             });
 
             JSONObject cases = new JSONObject();
-            cases.put("assetDefault", runCase("assetDefault",
-                "file:///android_asset/p07/page/index.html", null));
-            cases.put("assetFileAccessDisabled", runCase("assetFileAccessDisabled",
-                "file:///android_asset/p07/page/index.html", false));
+            if (packagedResourceFrames) {
+                require(isGuardedLoopbackBase(baseUrl), "Packaged frame control requires a loopback fixture");
+                String token = UUID.randomUUID().toString();
+                JSONObject assetFrame = runFrameCase("assetFrame",
+                    "file:///android_asset/p07/frames/index.html?token=" + token, token, true);
+                cases.put("assetFrame", assetFrame);
+                replaceWithFreshWebView();
+                String resourceToken = UUID.randomUUID().toString();
+                JSONObject resourceFrame = runFrameCase("resourceFrame",
+                    "file:///android_res/raw/p07_resource_frames_page.html?token=" + resourceToken,
+                    resourceToken, true);
+                cases.put("resourceFrame", resourceFrame);
+                replaceWithFreshWebView();
+                String httpToken = UUID.randomUUID().toString();
+                cases.put("httpFrameControl", runFrameCase("httpFrameControl",
+                    baseUrl + "/android-packaged-frame-control?token=" + httpToken, httpToken, false));
+            } else {
+                cases.put("assetDefault", runCase("assetDefault",
+                    "file:///android_asset/p07/page/index.html", null));
+                cases.put("assetFileAccessDisabled", runCase("assetFileAccessDisabled",
+                    "file:///android_asset/p07/page/index.html", false));
 
-            // A fresh WebView restores the platform default before testing android_res.
-            ui(() -> {
-                WebView previous = view;
-                WebView fresh = new WebView(activity);
-                activity.webView = fresh;
-                activity.setContentView(fresh);
-                view = fresh;
-                previous.stopLoading();
-                previous.destroy();
-                fresh.getSettings().setJavaScriptEnabled(true);
-                installClient(fresh);
-            });
-            cases.put("resourceDefault", runCase("resourceDefault",
-                "file:///android_res/raw/p07_resource_page.html", null));
-            cases.put("resourceFileAccessDisabled", runCase("resourceFileAccessDisabled",
-                "file:///android_res/raw/p07_resource_page.html", false));
-            if (packagedActiveResources) {
-                replaceWithFreshWebView();
-                JSONObject assetActive = runActiveCase("assetActiveResources",
-                    "file:///android_asset/p07/active/index.html");
-                cases.put("assetActiveResources", assetActive.put("callbacks",
-                    callbacksFor("assetActiveResources")));
-                replaceWithFreshWebView();
-                JSONObject resourceActive = runActiveCase("resourceActiveResources",
-                    "file:///android_res/raw/p07_active_resource_page.html");
-                cases.put("resourceActiveResources", resourceActive.put("callbacks",
-                    callbacksFor("resourceActiveResources")));
-                if (isGuardedLoopbackBase(baseUrl)) {
+                // A fresh WebView restores the platform default before testing android_res.
+                ui(() -> {
+                    WebView previous = view;
+                    WebView fresh = new WebView(activity);
+                    activity.webView = fresh;
+                    activity.setContentView(fresh);
+                    view = fresh;
+                    previous.stopLoading();
+                    previous.destroy();
+                    fresh.getSettings().setJavaScriptEnabled(true);
+                    installClient(fresh);
+                });
+                cases.put("resourceDefault", runCase("resourceDefault",
+                    "file:///android_res/raw/p07_resource_page.html", null));
+                cases.put("resourceFileAccessDisabled", runCase("resourceFileAccessDisabled",
+                    "file:///android_res/raw/p07_resource_page.html", false));
+                if (packagedActiveResources) {
                     replaceWithFreshWebView();
-                    JSONObject httpControl = runActiveCase("httpPackagedResourceControl",
-                        baseUrl + "/android-packaged-active-control");
-                    cases.put("httpPackagedResourceControl", httpControl.put("callbacks",
-                        callbacksFor("httpPackagedResourceControl")));
+                    JSONObject assetActive = runActiveCase("assetActiveResources",
+                        "file:///android_asset/p07/active/index.html");
+                    cases.put("assetActiveResources", assetActive.put("callbacks",
+                        callbacksFor("assetActiveResources")));
+                    replaceWithFreshWebView();
+                    JSONObject resourceActive = runActiveCase("resourceActiveResources",
+                        "file:///android_res/raw/p07_active_resource_page.html");
+                    cases.put("resourceActiveResources", resourceActive.put("callbacks",
+                        callbacksFor("resourceActiveResources")));
+                    if (isGuardedLoopbackBase(baseUrl)) {
+                        replaceWithFreshWebView();
+                        JSONObject httpControl = runActiveCase("httpPackagedResourceControl",
+                            baseUrl + "/android-packaged-active-control");
+                        cases.put("httpPackagedResourceControl", httpControl.put("callbacks",
+                            callbacksFor("httpPackagedResourceControl")));
+                    }
                 }
             }
             result.put("cases", cases);
@@ -246,6 +269,8 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
                 .put("allowFileAccess", "Each default case uses a fresh WebView; each false case records setter failure and still navigates");
             if (packagedActiveResources) assumptions.put("activeResources",
                 "Opt-in pages load adjacent classic scripts and CSS; see active case requests and callbacks");
+            if (packagedResourceFrames) assumptions.put("resourceFrames",
+                "Opt-in packaged pages use same-namespace relative child frames, token-scoped postMessage, and a recorded top-frame SOP access attempt");
             if (packagedActiveResources && isGuardedLoopbackBase(baseUrl)) assumptions.put("httpPackagedResourceControl",
                 "Loopback HTTP page references absolute Android asset script and CSS URLs; neither may activate");
             result.put("assumptions", assumptions);
@@ -270,6 +295,61 @@ public final class ProviderAndroidResourceInstrumentation extends Instrumentatio
             }
         }
         return result;
+    }
+
+    private JSONObject runFrameCase(String name, String url, String token, boolean expectMessage) throws Exception {
+        phase = name;
+        CountDownLatch terminal = new CountDownLatch(1);
+        AtomicReference<String> terminalKind = new AtomicReference<>();
+        activeTerminal = terminal;
+        activeTerminalKind = terminalKind;
+        ui(() -> {
+            view.getSettings().setAllowFileAccess(false);
+            view.loadUrl(url);
+        });
+        boolean completed = terminal.await(10, TimeUnit.SECONDS);
+        activeTerminal = null;
+        activeTerminalKind = null;
+
+        String script = "(()=>{const f=document.getElementById('frame');let access;try{const d=f.contentDocument;"
+            + "access={allowed:!!d,href:f.contentWindow.location.href,text:d?.body?.innerText||null,"
+            + "origin:f.contentWindow.origin,secureContext:f.contentWindow.isSecureContext};}"
+            + "catch(e){access={allowed:false,error:e.name,message:String(e)};}"
+            + "return JSON.stringify({top:{href:location.href,origin:location.origin,selfOrigin:self.origin,"
+            + "secureContext:isSecureContext},childMessage:window.__frameReport||null,topAccess:access});})()";
+        long until = SystemClock.elapsedRealtime() + (expectMessage ? 8000 : 1000);
+        JSONObject state = null;
+        boolean messageReceived = false;
+        do {
+            AtomicReference<String> raw = new AtomicReference<>();
+            CountDownLatch evaluated = new CountDownLatch(1);
+            ui(() -> view.evaluateJavascript(script, value -> { raw.set(value); evaluated.countDown(); }));
+            if (evaluated.await(5, TimeUnit.SECONDS) && raw.get() != null) {
+                Object decoded = new JSONTokener(raw.get()).nextValue();
+                if (decoded instanceof String) state = new JSONObject((String) decoded);
+                else if (decoded instanceof JSONObject) state = (JSONObject) decoded;
+                JSONObject message = state == null ? null : state.optJSONObject("childMessage");
+                messageReceived = message != null && token.equals(message.optString("token"))
+                    && "p07-packaged-frame".equals(message.optString("marker"));
+            }
+            if (!completed || messageReceived) break;
+            Thread.sleep(100);
+        } while (SystemClock.elapsedRealtime() < until);
+
+        JSONObject result = new JSONObject().put("inputUrl", url).put("token", token)
+            .put("terminalObserved", completed)
+            .put("terminalKind", terminalKind.get() == null ? JSONObject.NULL : terminalKind.get())
+            .put("postMessageReceived", messageReceived)
+            .put("state", state == null ? JSONObject.NULL : state)
+            .put("callbacks", callbacksFor(name));
+        JSONArray caseRequests = new JSONArray();
+        synchronized (requests) {
+            for (int i = 0; i < requests.length(); i++) {
+                JSONObject request = requests.optJSONObject(i);
+                if (request != null && name.equals(request.optString("phase"))) caseRequests.put(request);
+            }
+        }
+        return result.put("requests", caseRequests);
     }
 
     private void replaceWithFreshWebView() throws Exception {

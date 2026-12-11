@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Packaged asset frame child</title>
+<p id="child">Android asset frame child 世界</p>
+<script>
+(() => {
+  const token = new URLSearchParams(location.search).get("token");
+  parent.postMessage({marker: "p07-packaged-frame", token, href: location.href,
+    origin: location.origin, selfOrigin: self.origin,
+    text: document.getElementById("child").textContent,
+    secureContext: isSecureContext}, "*");
+})();
+</script>
