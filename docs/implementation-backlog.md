@@ -1,6 +1,6 @@
 # Remaining provider implementation backlog
 
-Updated December 9, 2026. This is the execution order for completing the API33 Waydroid provider, followed by the phone port. [PLAN.md](../PLAN.md) remains the architecture and release contract. [provider-prototype.md](provider-prototype.md) records what currently works. [compatibility.md](compatibility.md) and its CSV are the per-entry work ledger.
+Updated December 10, 2026. This is the execution order for completing the API33 Waydroid provider, followed by the phone port. [PLAN.md](../PLAN.md) remains the architecture and release contract. [provider-prototype.md](provider-prototype.md) records what currently works. [compatibility.md](compatibility.md) and its CSV are the per-entry work ledger.
 
 ## Session workflow
 
@@ -358,6 +358,8 @@ The custom-header regression passes app map snapshotting, sibling-view and next-
 **December 7 image redirect header isolation.** On both providers the app's custom header reaches the main GET. Neither the initial image request nor its same-origin 302 target carries that header. The relative image decodes and the owning WebView receives its UI completion callback. Google WebView 158.0.8127.92 was restored. [Paired request trace](../artifacts/webview-p07-20261207/redirect-header-image/paired/provider-trial-result.json)
 
 **December 7 dedicated-worker redirect.** Both providers return the Unicode response after the worker fetch follows a same-origin 302. The four-request trace carries the custom header on the main GET and omits it from the worker script and both fetch hops. The main callback ran on the owning UI thread and the guard verified restoration. [Paired worker trace](../artifacts/webview-p07-20261207/redirect-header-worker/paired-r2/provider-trial-result.json)
+
+**December 10 service-worker redirect.** Both providers expose the app's custom navigation header on the service-worker fetch event and send it on the same-origin synthetic 302 destination. The setup, worker script and worker-owned report requests omit the header. Both providers skip a network request to the intercepted start URL, render the final marker and match the request trace. The guard verified restoration. [Paired service-worker trace](../artifacts/webview-p07-20261209/redirect-header-service-worker/paired/provider-trial-result.json)
 
 **December 7 pending redirect cancellation.** Both providers send the custom header to the held redirect source, then load the replacement without the header. The app stops the original load and observes the replacement finish before the fixture releases its 302. Both traces contain zero redirect-target requests and the replacement remains current. The guard verified restoration. [Paired cancellation trace](../artifacts/webview-p07-20261207/redirect-header-cancel/paired/provider-trial-result.json)
 

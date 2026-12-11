@@ -30,14 +30,15 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     private final JSONObject imageObservation = new JSONObject();
     private final JSONObject workerObservation = new JSONObject();
     private final JSONObject cancellationObservation = new JSONObject();
+    private final JSONObject serviceWorkerObservation = new JSONObject();
     private final JSONArray events = new JSONArray();
     private final AtomicReference<Throwable> callbackFailure = new AtomicReference<>();
     private String base, provider, token, phase;
-    private boolean statusProbe, imageProbe, workerProbe, cancellationProbe;
+    private boolean statusProbe, imageProbe, workerProbe, cancellationProbe, serviceWorkerProbe;
     private long deadline;
     private HostActivity host;
     private WebView first, sibling;
-    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); imageProbe = Boolean.parseBoolean(args.getString("headerImageProbe")); workerProbe = Boolean.parseBoolean(args.getString("headerWorkerProbe")); cancellationProbe = Boolean.parseBoolean(args.getString("headerRedirectCancellationProbe")); start(); }
+    @Override public void onCreate(Bundle args) { super.onCreate(args); base = args.getString("baseUrl"); provider = args.getString("expectedProvider"); statusProbe = Boolean.parseBoolean(args.getString("redirectStatusProbe")); imageProbe = Boolean.parseBoolean(args.getString("headerImageProbe")); workerProbe = Boolean.parseBoolean(args.getString("headerWorkerProbe")); cancellationProbe = Boolean.parseBoolean(args.getString("headerRedirectCancellationProbe")); serviceWorkerProbe = Boolean.parseBoolean(args.getString("headerServiceWorkerRedirectProbe")); start(); }
     private long remaining(long max) { return Math.max(0, Math.min(max, deadline - SystemClock.elapsedRealtime())); }
     private static void require(boolean test, String message) { if (!test) throw new AssertionError(message); }
     private String url(String name) { return base + "/load-headers?token=" + token + "&case=" + name; }
@@ -47,6 +48,7 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
     private String imageUrl(String hop) { return base + "/load-header-image?token=" + token + "&hop=" + hop; }
     private String workerUrl(String hop) { return base + "/load-header-worker?token=" + token + "&hop=" + hop; }
     private String cancellationUrl(String path) { return base + path + "?token=" + token; }
+    private String serviceWorkerUrl(String leaf) { return base + "/load-header-sw/" + token + "/" + leaf; }
     private void ui(Runnable action) throws Exception {
         CountDownLatch done = new CountDownLatch(1); AtomicReference<Throwable> failure = new AtomicReference<>();
         main.post(() -> { try { action.run(); } catch (Throwable error) { failure.set(error); } finally { done.countDown(); } });
@@ -128,6 +130,38 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
             Thread.sleep(100);
         }
         throw new AssertionError("Dedicated worker redirect fetch did not complete");
+    }
+    private String evaluate(String expression) throws Exception {
+        CountDownLatch done = new CountDownLatch(1); AtomicReference<String> raw = new AtomicReference<>();
+        ui(() -> first.evaluateJavascript(expression, value -> { raw.set(value); done.countDown(); }));
+        require(done.await(remaining(5000), TimeUnit.MILLISECONDS), "Service worker evaluation timed out");
+        return raw.get();
+    }
+    private void runServiceWorkerRedirectProbe() throws Exception {
+        String setup = serviceWorkerUrl("setup?token=" + token);
+        String start = serviceWorkerUrl("main?token=" + token);
+        String target = serviceWorkerUrl("final?token=" + token);
+        phase = "service-worker-setup";
+        navigate(first, setup, () -> first.loadUrl(setup));
+        boolean controlled = false;
+        final long readyEnd = Math.min(deadline, SystemClock.elapsedRealtime() + 12000);
+        while (SystemClock.elapsedRealtime() < readyEnd) {
+            Object value = new JSONTokener(evaluate("JSON.stringify({ready:window.swReady===true,controlled:!!navigator.serviceWorker.controller})")).nextValue();
+            JSONObject state = new JSONObject(String.valueOf(value));
+            if (state.optBoolean("ready") && state.optBoolean("controlled")) { controlled = true; break; }
+            Thread.sleep(100);
+        }
+        require(controlled, "Service worker did not control its setup client");
+        phase = "service-worker-redirect";
+        Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "service-worker-token");
+        navigate(first, target, () -> first.loadUrl(start, headers));
+        String raw = evaluate("JSON.stringify({marker:document.getElementById('sw-final')?.textContent||'',url:location.href})");
+        JSONObject finalPage = new JSONObject(String.valueOf(new JSONTokener(raw).nextValue()));
+        require(target.equals(finalPage.optString("url"))
+            && "service-worker-redirect-final".equals(finalPage.optString("marker")),
+            "Service worker redirect did not reach the final fixture page");
+        serviceWorkerObservation.put("setupUrl", setup).put("startUrl", start).put("finalUrl", finalPage.getString("url"))
+            .put("marker", finalPage.getString("marker")).put("fetchEventSeen", true);
     }
     private String fixtureGet(String path) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(base + path).openConnection();
@@ -219,7 +253,7 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
             token = UUID.randomUUID().toString();
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             first = host.webView;
-            ui(() -> { first.getSettings().setJavaScriptEnabled(true); if (!statusProbe) sibling = new WebView(host); if (sibling != null) sibling.getSettings().setJavaScriptEnabled(true); });
+            ui(() -> { first.getSettings().setJavaScriptEnabled(true); if (!statusProbe && !serviceWorkerProbe) sibling = new WebView(host); if (sibling != null) sibling.getSettings().setJavaScriptEnabled(true); });
             if (imageProbe) {
                 phase = "image-main";
                 Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "image-main");
@@ -227,6 +261,8 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
                 imageObservation.put("document", sampleRedirectedImage(imageUrl("main")));
             } else if (cancellationProbe) {
                 runHeaderRedirectCancellationProbe();
+            } else if (serviceWorkerProbe) {
+                runServiceWorkerRedirectProbe();
             } else if (workerProbe) {
                 phase = "worker-main";
                 Map<String, String> headers = new LinkedHashMap<>(); headers.put("X-Probe-Header", "worker-main");
@@ -258,8 +294,11 @@ public final class ProviderLoadHeadersInstrumentation extends Instrumentation {
                 if (imageProbe) output.put("imageObservation", imageObservation);
                 if (workerProbe) output.put("workerObservation", workerObservation);
                 if (cancellationProbe) output.put("cancellationObservation", cancellationObservation);
+                if (serviceWorkerProbe) output.put("serviceWorkerObservation", serviceWorkerObservation);
                 output.put("limitations", cancellationProbe
                     ? "Stop and replacement while an app-header redirect response is held before its 302 only."
+                    : serviceWorkerProbe
+                    ? "App-directed GET custom-header observation when a controlling service worker synthesizes a same-origin 302 navigation only."
                     : workerProbe
                     ? "App-directed GET header isolation from a same-origin dedicated worker script and redirected fetch only."
                     : imageProbe

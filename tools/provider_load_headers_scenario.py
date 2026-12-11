@@ -405,6 +405,95 @@ def run_header_worker_redirect_scenario(device, extras, out, label, fixture_serv
     return result
 
 
+def validate_header_service_worker_redirect(result, base_url, entries, baseline=None):
+    """Record app-header visibility at a service-worker redirect and its final GET."""
+    errors, differences = [], []
+    token = result.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,96}", token):
+        return ["missing or invalid fixture token"], differences
+    if result.get("status") != "passed":
+        errors.append("service worker header instrumentation did not pass")
+    base = base_url.rstrip("/")
+    root = f"{base}/load-header-sw/{token}"
+    observation = result.get("serviceWorkerObservation")
+    setup = root + "/setup?token=" + token
+    start = root + "/main?token=" + token
+    target = root + "/final?token=" + token
+    if (not isinstance(observation, dict) or observation.get("setupUrl") != setup
+            or observation.get("startUrl") != start
+            or observation.get("finalUrl") != target
+            or observation.get("marker") != "service-worker-redirect-final"
+            or observation.get("fetchEventSeen") is not True):
+        errors.append("service worker setup, redirect final page, or fetch event observation is missing")
+    callbacks = result.get("events")
+    if (not isinstance(callbacks, list)
+            or not any(isinstance(event, dict) and event.get("phase") == "service-worker-redirect"
+                       and event.get("url") == target and event.get("owner") is True
+                       and event.get("onUi") is True for event in callbacks)):
+        errors.append("missing owning UI callback for service worker redirect final page")
+    if not isinstance(entries, list):
+        errors.append("service worker fixture trace missing")
+        entries = []
+    for hop in ("setup", "sw.js", "report"):
+        if sum(isinstance(row, dict) and row.get("case") == "service-worker-" + hop for row in entries) != 1:
+            errors.append(f"service worker fixture route missing or repeated: {hop}")
+    if any(isinstance(row, dict) and row.get("case") == "service-worker-main" for row in entries):
+        errors.append("the synthetic redirect source unexpectedly reached the network")
+    report_events = [row for row in entries if isinstance(row, dict)
+                     and row.get("case") == "service-worker-fetch-event"]
+    final_rows = [row for row in entries if isinstance(row, dict)
+                  and row.get("case") == "service-worker-final"]
+    host = urllib.parse.urlsplit(base).netloc
+    if (len(report_events) != 1 or report_events[0].get("event") != "fetch-main"
+            or not isinstance(report_events[0].get("observedHeader"), str)):
+        errors.append("service worker FetchEvent header observation is missing")
+        observed_header = None
+    else:
+        observed_header = report_events[0]["observedHeader"]
+    if len(final_rows) != 1:
+        errors.append("service worker redirect final GET inventory mismatch")
+        final_headers = None
+    else:
+        final = final_rows[0]
+        final_headers = selected(final.get("headers"))
+        if (final.get("path") != f"/load-header-sw/{token}/final" or final.get("method") != "GET"
+                or final.get("host") != host or final_headers is None):
+            errors.append("malformed service worker redirect final GET")
+        elif final_headers["x-probe-header"] not in ([], ["service-worker-token"]) or final_headers["x-late-header"]:
+            errors.append("unexpected custom header value on service worker redirect final GET")
+    if baseline is not None:
+        old_report = next((row for row in baseline.get("fixtureEvents", []) if isinstance(row, dict)
+                           and row.get("case") == "service-worker-fetch-event"), {}) if isinstance(baseline, dict) else {}
+        old_final = next((row for row in baseline.get("fixtureEvents", []) if isinstance(row, dict)
+                          and row.get("case") == "service-worker-final"), {}) if isinstance(baseline, dict) else {}
+        old_headers = selected(old_final.get("headers")) if isinstance(old_final, dict) else None
+        if old_report.get("observedHeader") != observed_header:
+            differences.append({"field": "fetchEventHeader", "baseline": old_report.get("observedHeader"), "candidate": observed_header})
+        current_final = final_headers.get("x-probe-header") if final_headers is not None else None
+        prior_final = old_headers.get("x-probe-header") if old_headers is not None else None
+        if current_final != prior_final:
+            differences.append({"field": "finalRequestHeader", "baseline": prior_final, "candidate": current_final})
+    return errors, differences
+
+
+def run_header_service_worker_redirect_scenario(device, extras, out, label, fixture_server, baseline=None):
+    """Run the opt-in app-header service-worker-synthesized redirect probe."""
+    args = {**extras, "headerServiceWorkerRedirectProbe": "true"}
+    result = device.run_instrumentation(FRAMEWORK_PACKAGE, COMPONENT, args, out, label, timeout=90)
+    with fixture_server.load_headers_lock:
+        entries = list(fixture_server.load_headers_requests.get(result.get("token"), []))
+    errors, differences = validate_header_service_worker_redirect(result, extras["baseUrl"], entries, baseline)
+    result["fixtureEvents"] = entries
+    result["checks"] = {"headerServiceWorkerRedirect": {"passed": not errors, "errors": errors}}
+    result["headerDifferences"] = differences
+    result["checksPassed"] = not errors
+    result["passed"] = bool(result.get("passed")) and not errors
+    if not result["passed"]:
+        result["status"] = "failed"
+    pathlib.Path(out, f"{label}-result.json").write_text(json.dumps(result, indent=2) + "\n")
+    return result
+
+
 def validate_header_redirect_cancellation(result, base_url, entries, gate_state, gate_events, baseline=None):
     """Check that releasing a held app-header redirect cannot beat replacement navigation."""
     errors, differences = [], []

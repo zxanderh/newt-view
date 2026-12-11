@@ -490,6 +490,57 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
                     + "w.onerror=()=>window.workerResult={done:true,body:'worker script failed'};</script>").encode()
                 self._send(200, body, content_type="text/html; charset=utf-8")
             return
+        service_worker_header = re.fullmatch(r"/load-header-sw/([A-Za-z0-9_-]{1,96})/(setup|sw\.js|main|report|final)", path)
+        if service_worker_header:
+            token, hop = service_worker_header.groups()
+            params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+            if hop == "report":
+                valid = (set(params) == {"token", "event", "header"} and params["token"] == [token]
+                         and params["event"] == ["fetch-main"] and len(params["header"]) == 1
+                         and len(params["header"][0]) <= 256)
+            else:
+                valid = params == {"token": [token]}
+            if not valid:
+                self._send(400, b"Invalid service worker redirect arguments")
+                return
+            with self.server.load_headers_lock:
+                self.server.load_headers_requests.setdefault(token, []).append({
+                    "path": path, "case": "service-worker-" + hop, "hop": hop, "method": self.command,
+                    "host": self.headers.get("Host"), "headers": list(self.headers.raw_items())})
+            if hop == "sw.js":
+                script = ("self.addEventListener('install',e=>self.skipWaiting());"
+                    "self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));"
+                    "self.addEventListener('fetch',e=>{const u=new URL(e.request.url);"
+                    "if(u.pathname.endsWith('/main')){e.respondWith((async()=>{"
+                    "const h=e.request.headers.get('X-Probe-Header')||'';"
+                    "await fetch('report?token=" + token + "&event=fetch-main&header='+encodeURIComponent(h),{cache:'no-store'});"
+                    "return Response.redirect('final?token=" + token + "',302);})());}});")
+                self._send(200, script.encode(), content_type="application/javascript; charset=utf-8")
+            elif hop == "setup":
+                script_url = "/load-header-sw/" + token + "/sw.js?token=" + token
+                scope = "/load-header-sw/" + token + "/"
+                body = ("<!doctype html><meta charset=utf-8><title>Service worker setup</title><script>"
+                    "window.swReady=false;const ready=()=>{if(navigator.serviceWorker.controller)window.swReady=true};"
+                    "navigator.serviceWorker.addEventListener('controllerchange',ready);"
+                    "navigator.serviceWorker.register(" + json.dumps(script_url) + ",{scope:" + json.dumps(scope) + "})"
+                    ".then(()=>navigator.serviceWorker.ready).then(ready).catch(e=>document.title='SW setup failed '+e);"
+                    "</script>").encode()
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            elif hop == "report":
+                event_name, observed_header = params["event"][0], params["header"][0]
+                with self.server.load_headers_lock:
+                    self.server.load_headers_requests[token].append({
+                        "path": path, "case": "service-worker-fetch-event", "event": event_name,
+                        "observedHeader": observed_header, "method": self.command,
+                        "host": self.headers.get("Host"), "headers": list(self.headers.raw_items())})
+                self._send(200, b"recorded", content_type="text/plain; charset=utf-8")
+            elif hop == "main":
+                body = b"<!doctype html><title>Uncontrolled service worker target</title><p>service-worker-not-controlled</p>"
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            elif hop == "final":
+                body = b"<!doctype html><meta charset=utf-8><title>Service worker redirect final</title><p id='sw-final'>service-worker-redirect-final</p>"
+                self._send(200, body, content_type="text/html; charset=utf-8")
+            return
         if path == "/load-header-status":
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token", "case", "status", "hop"}
