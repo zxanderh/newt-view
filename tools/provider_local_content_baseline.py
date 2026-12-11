@@ -469,6 +469,60 @@ def run_file_access_scenario(device, extras, out, label, baseline=None):
     return report
 
 
+def run_file_access_active_scenario(device, extras, out, label, baseline=None):
+    """Probe app-owned ordinary file classic script and stylesheet loads."""
+    args = {**extras, "ordinaryFileActive": "true"}
+    evidence = device.run_instrumentation(PACKAGE, FILE_ACCESS_COMPONENT, args, out, label, timeout=60)
+    errors = []
+    target = evidence.get("targetSdk")
+    uri = evidence.get("fixtureUri")
+    if not evidence.get("passed") or evidence.get("fixtureRemoved") is not True:
+        errors.append(evidence.get("detail", "ordinary file active instrumentation did not finish and clean up"))
+    if not isinstance(target, int) or not isinstance(uri, str) or not uri.startswith("file:///"):
+        errors.append("ordinary file fixture identity or target SDK missing")
+    else:
+        default = target < 30
+        enabled = evidence.get("fileActiveSetting")
+        if enabled != {"before": default, "setter": "returned", "after": True}:
+            errors.append("active file load did not enable ordinary file access")
+        disabled = evidence.get("fileActiveDisabledSetting")
+        if disabled != {"before": default, "setter": "returned", "after": False}:
+            errors.append("fresh active file view did not disable ordinary file access")
+        active = evidence.get("fileActive", {})
+        document = active.get("document") or {}
+        active_callbacks = [event.get("kind") for event in evidence.get("callbacks", [])
+                            if event.get("phase") == "fileActive"]
+        active_url = uri.removesuffix("index.html") + "active.html"
+        if (active.get("inputUrl") != active_url or active.get("url") != active_url
+                or document.get("href") != active_url
+                or document.get("text") != "ordinary file active resources 世界"
+                or document.get("scriptMarker") != "ordinary file classic script"
+                or document.get("computedColor") != "rgb(17, 34, 51)"
+                or active_callbacks != ["pageStarted", "pageFinished"]):
+            errors.append("enabled ordinary file page did not load its classic script and stylesheet")
+        blocked = evidence.get("fileActiveDisabled", {})
+        blocked_document = blocked.get("document") or {}
+        blocked_callbacks = [event.get("kind") for event in evidence.get("callbacks", [])
+                             if event.get("phase") == "fileActiveDisabled"]
+        if (blocked.get("inputUrl") != active_url or blocked_document.get("scriptMarker") is not None
+                or blocked_document.get("computedColor") is not None
+                or blocked_callbacks != ["pageStarted", "pageError:-1", "pageFinished"]):
+            errors.append("fresh disabled view loaded the ordinary file active fixture")
+        if baseline is not None:
+            stock_document = (baseline.get("fileActive", {}).get("document") or {})
+            for key in ("text", "scriptMarker", "computedColor"):
+                if document.get(key) != stock_document.get(key):
+                    errors.append(f"ordinary file active resource {key} differs from stock")
+            stock_blocked = (baseline.get("fileActiveDisabled", {}).get("document") or {})
+            if (blocked_document.get("scriptMarker") != stock_blocked.get("scriptMarker")
+                    or blocked_document.get("computedColor") != stock_blocked.get("computedColor")):
+                errors.append("disabled ordinary file active result differs from stock")
+    report = {**evidence, "status": "failed" if errors else "passed", "passed": not errors,
+              "checks": {"fileAccessActiveResources": {"passed": not errors, "errors": errors}}}
+    (out / f"{label}-contract.json").write_text(json.dumps(report, indent=2) + "\n")
+    return report
+
+
 def main():
     import provider_trial as trial
 

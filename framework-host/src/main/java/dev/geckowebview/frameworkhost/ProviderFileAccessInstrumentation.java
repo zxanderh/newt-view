@@ -32,11 +32,13 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
     private WebView view;
     private String provider;
     private volatile String phase = "startup";
+    private boolean ordinaryFileActive;
     private long deadline;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
         provider = args.getString("expectedProvider");
+        ordinaryFileActive = "true".equals(args.getString("ordinaryFileActive"));
         start();
     }
 
@@ -124,7 +126,9 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             current.set(view.getUrl()); original.set(view.getOriginalUrl());
             view.evaluateJavascript("JSON.stringify({href:location.href,origin:location.origin,url:document.URL,"
                 + "text:document.body?.textContent||'',imageComplete:!!document.getElementById('relative')?.complete,"
-                + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0})", value -> {
+                + "imageNaturalWidth:document.getElementById('relative')?.naturalWidth||0,"
+                + "scriptMarker:window.fileActiveMarker||null,"
+                + "computedColor:document.getElementById('styleProbe')?getComputedStyle(document.getElementById('styleProbe')).color:null})", value -> {
                     raw.set(value); evaluated.countDown();
                 });
         });
@@ -160,6 +164,13 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             write(after, "<!doctype html><meta charset='utf-8'><p>new file sentinel 世界</p>"
                 .getBytes(StandardCharsets.UTF_8));
             write(new File(fixture, "relative.png"), PNG);
+            String activePage = "<!doctype html><meta charset='utf-8'><link rel='stylesheet' href='active.css'>"
+                + "<p id='styleProbe'>ordinary file active resources 世界</p><script src='active.js'></script>";
+            write(new File(fixture, "active.html"), activePage.getBytes(StandardCharsets.UTF_8));
+            write(new File(fixture, "active.js"), "window.fileActiveMarker='ordinary file classic script';"
+                .getBytes(StandardCharsets.UTF_8));
+            write(new File(fixture, "active.css"), "#styleProbe{color:rgb(17,34,51)}"
+                .getBytes(StandardCharsets.UTF_8));
             String uri = Uri.fromFile(new File(fixture, "index.html")).toString();
 
             startFreshView();
@@ -175,6 +186,14 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
             phase = "fileDisabledAgain";
             result.put("fileDisabledAgainSetting", accessSetting(false));
             result.put("fileDisabledAgain", loadFile("fileDisabledAgain", Uri.fromFile(after).toString()));
+            if (ordinaryFileActive) {
+                startFreshView();
+                result.put("fileActiveSetting", accessSetting(true));
+                result.put("fileActive", loadFile("fileActive", Uri.fromFile(new File(fixture, "active.html")).toString()));
+                startFreshView();
+                result.put("fileActiveDisabledSetting", accessSetting(false));
+                result.put("fileActiveDisabled", loadFile("fileActiveDisabled", Uri.fromFile(new File(fixture, "active.html")).toString()));
+            }
             result.put("fixtureUri", uri).put("status", "passed");
             passed = true;
         } catch (Throwable error) {
@@ -186,6 +205,9 @@ public final class ProviderFileAccessInstrumentation extends Instrumentation {
                 new File(fixture, "index.html").delete();
                 new File(fixture, "after.html").delete();
                 new File(fixture, "relative.png").delete();
+                new File(fixture, "active.html").delete();
+                new File(fixture, "active.js").delete();
+                new File(fixture, "active.css").delete();
                 boolean removed = fixture.delete();
                 passed &= removed;
                 try {

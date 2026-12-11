@@ -56,6 +56,7 @@ from provider_load_data_scenario import run_load_data_scenario
 from provider_local_content_baseline import (
     run_android_resource_frames_scenario,
     run_android_resource_scenario,
+    run_file_access_active_scenario,
     run_file_access_scenario,
     run_local_content_scenario,
 )
@@ -100,7 +101,8 @@ INSTRUMENTATION_SCENARIOS = (
     "saved-state", "saved-state-presentation", "settings", "cookie-core",
     "cookie-policy", "cookie-global-policy", "https-trust", "https-pin-mismatch", "https-hostname-mismatch", "cleartext-policy", "load-data", "load-headers", "redirect-matrix", "post-url", "dom-storage", "image-lifecycle",
     "css-images", "scroll-metrics", "popup", "popup-touch", "popup-reuse", "local-content-grants",
-    "android-resources", "android-resources-active", "android-resources-frames", "file-access", "redirect-header-status",
+    "android-resources", "android-resources-active", "android-resources-frames", "file-access", "file-access-active",
+    "redirect-header-status",
     "redirect-header-image", "redirect-header-worker", "redirect-header-service-worker",
     "redirect-header-cancel", "post-url-https",
     *LOCAL_CONTENT_SCENARIOS,
@@ -1196,7 +1198,7 @@ def execute(args, *, device_factory=Device):
                 if scenario in INSTRUMENTATION_SCENARIOS or scenario in ACTIVITY_SCENARIOS:
                     base_url = None
                     if scenario not in ("threads", "lifecycle", "local-content-grants", "android-resources",
-                                        "file-access"):
+                                        "file-access", "file-access-active"):
                         fixtures = cookie_policy_tls_fixture.fixtures if scenario == "post-url-https" else waydroid.fixtures
                         base_url, fixture_server = fixture_stack.enter_context(fixtures(device))
                         extras["baseUrl"] = base_url
@@ -1308,6 +1310,10 @@ def execute(args, *, device_factory=Device):
                     elif scenario == "file-access":
                         baseline_result = run_file_access_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-file-access")
+                    elif scenario == "file-access-active":
+                        baseline_result = run_file_access_active_scenario(device,
+                            {**extras, "expectedProvider": provider_before["package"]}, out,
+                            "baseline-file-access-active")
                     elif scenario == "https-trust":
                         baseline_result = run_https_trust_scenario(device,
                             {**extras, "expectedProvider": provider_before["package"]}, out, "baseline-https-trust", https_server,
@@ -1468,6 +1474,9 @@ def execute(args, *, device_factory=Device):
                         "provider-android-resources-frames")
                 elif scenario == "file-access":
                     navigation_result = run_file_access_scenario(device,
+                        {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
+                elif scenario == "file-access-active":
+                    navigation_result = run_file_access_active_scenario(device,
                         {**extras, "expectedProvider": TARGET_PACKAGE}, out, "provider-navigation", baseline_result)
                 elif scenario == "https-trust":
                     navigation_result = run_https_trust_scenario(device,
