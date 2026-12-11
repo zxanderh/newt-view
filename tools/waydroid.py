@@ -25,6 +25,7 @@ import zlib
 import local_content_origin_fixture
 import provider_popup_reuse_scenario
 import provider_post_scenario
+import provider_download_scenario
 from zoneinfo import ZoneInfo
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -177,6 +178,7 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
     @staticmethod
     def initialize_state(server):
         provider_post_scenario.initialize(server)
+        provider_download_scenario.initialize(server)
         server.storage_reports = {}
         server.storage_report_condition = threading.Condition()
         server.origin_storage_reports = {}
@@ -234,6 +236,8 @@ class Fixtures(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
+        if provider_download_scenario.handle(self, parsed):
+            return
         if parsed.path == "/android-packaged-frame-control":
             params = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
             if (set(params) != {"token"} or len(params["token"]) != 1

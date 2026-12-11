@@ -31,6 +31,7 @@
     <instrumentation android:name=".ProviderSettingsInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework settings observations" />
     <instrumentation android:name=".ProviderDomStorageInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework DOM storage observations" />
     <instrumentation android:name=".ProviderPostInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework postUrl observations" />
+    <instrumentation android:name=".ProviderDownloadInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework DownloadListener observations" />
     <instrumentation android:name=".ProviderLoadHeadersInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework load URL header observations" />
     <instrumentation android:name=".ProviderHeaderRedirectInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Stock header redirect observations" />
     <instrumentation android:name=".ProviderImageLifecycleInstrumentation" android:targetPackage="dev.geckowebview.frameworkhost" android:label="Framework image lifecycle observations" />
