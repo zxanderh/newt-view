@@ -4,7 +4,7 @@ import threading
 import urllib.parse
 
 BODY = b"provider-download-contract\n"
-CONTENT_DISPOSITION = 'attachment; filename="download-contract.txt"'
+CONTENT_DISPOSITION = 'attachment; FILENAME="download-contract.txt"; probe=original'
 MIME_TYPE = "application/octet-stream"
 
 

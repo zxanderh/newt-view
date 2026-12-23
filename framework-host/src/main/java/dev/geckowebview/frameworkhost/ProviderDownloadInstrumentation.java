@@ -12,6 +12,7 @@ import org.json.JSONObject;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Captures the framework DownloadListener contract for one attachment response. */
 public final class ProviderDownloadInstrumentation extends Instrumentation {
@@ -35,18 +36,24 @@ public final class ProviderDownloadInstrumentation extends Instrumentation {
             host = (HostActivity) startActivitySync(new Intent(getTargetContext(), HostActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             view = host.webView;
+            AtomicReference<RuntimeException> setupFailure = new AtomicReference<>();
             runOnMainSync(() -> {
-                view.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
-                    try {
-                        callbacks.put(new JSONObject().put("url", url).put("userAgent", userAgent)
-                            .put("contentDisposition", contentDisposition).put("mimeType", mimeType)
-                            .put("contentLength", contentLength).put("owner", host.webView == view)
-                            .put("onUi", Looper.myLooper() == Looper.getMainLooper()));
-                    } catch (Exception error) { throw new RuntimeException(error); }
-                    arrived.countDown();
-                });
-                view.loadUrl(base + "/download-probe?token=" + token);
+                try {
+                    view.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                        try {
+                            callbacks.put(new JSONObject().put("url", url).put("userAgent", userAgent)
+                                .put("contentDisposition", contentDisposition).put("mimeType", mimeType)
+                                .put("contentLength", contentLength).put("owner", host.webView == view)
+                                .put("onUi", Looper.myLooper() == Looper.getMainLooper()));
+                        } catch (Exception error) { throw new RuntimeException(error); }
+                        arrived.countDown();
+                    });
+                    view.loadUrl(base + "/download-probe?token=" + token);
+                } catch (RuntimeException error) {
+                    setupFailure.set(error);
+                }
             });
+            if (setupFailure.get() != null) throw setupFailure.get();
             require(arrived.await(Math.max(0, deadline - SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS),
                 "DownloadListener timed out");
             // Allow an accidental duplicate callback to arrive before enforcing exactly one.
