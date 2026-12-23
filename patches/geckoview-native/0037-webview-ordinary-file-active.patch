@@ -1,0 +1,45 @@
+--- a/dom/security/nsContentSecurityManager.cpp
++++ b/dom/security/nsContentSecurityManager.cpp
+@@ -1652,16 +1652,18 @@
+     // within nsCorsListenerProxy
+ #ifdef MOZ_WIDGET_ANDROID
+     // The parent authenticates the current WebView document and its file
+-    // resource scope before opening an image or a packaged subresource.
++    // resource scope before opening an image or an active file resource.
+     using Channel = GeckoViewContentChannel;
+     const auto type = loadInfo->GetExternalContentPolicyType();
+-    const bool packagedResource =
+-        Channel::GetAndroidResource(uri) != Channel::AndroidResource::None &&
++    const bool packaged =
++        Channel::GetAndroidResource(uri) != Channel::AndroidResource::None;
++    const bool fileActive =
++        (packaged || Channel::IsOrdinaryFile(uri)) &&
+         (type == ExtContentPolicy::TYPE_SCRIPT ||
+-         type == ExtContentPolicy::TYPE_STYLESHEET ||
+-         type == ExtContentPolicy::TYPE_SUBDOCUMENT);
++         type == ExtContentPolicy::TYPE_STYLESHEET);
++    const bool packagedFrame = packaged && type == ExtContentPolicy::TYPE_SUBDOCUMENT;
+     if ((uri->SchemeIs("content") || uri->SchemeIs("file")) &&
+-        (type == ExtContentPolicy::TYPE_IMAGE || packagedResource)) {
++        (type == ExtContentPolicy::TYPE_IMAGE || fileActive || packagedFrame)) {
+       if (XRE_IsParentProcess()) {
+         if (Channel::IsMarkedWebViewRequest(aChannel)) {
+           return NS_OK;
+--- a/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
++++ b/mobile/android/components/geckoview/GeckoViewContentChannelParent.cpp
+@@ -227,11 +227,11 @@
+   }
+   bool allowed = false;
+   const auto type = loadInfo->GetExternalContentPolicyType();
+-  const bool packagedActive =
+-      androidResource && (type == ExtContentPolicy::TYPE_SCRIPT ||
+-                          type == ExtContentPolicy::TYPE_STYLESHEET);
++  const bool fileActive =
++      fileRequest && (type == ExtContentPolicy::TYPE_SCRIPT ||
++                      type == ExtContentPolicy::TYPE_STYLESHEET);
+   if (Channel::HasWebViewEmbedder(context) &&
+-      (type == ExtContentPolicy::TYPE_IMAGE || packagedActive) &&
++      (type == ExtContentPolicy::TYPE_IMAGE || fileActive) &&
+       loadInfo->GetBrowsingContextID() == context->Id()) {
+     auto* window = context->GetCurrentWindowGlobal();
+     if (window && window->IsCurrentGlobal() &&
